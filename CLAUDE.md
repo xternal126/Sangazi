@@ -30,10 +30,16 @@
   3. 다른 효과에 이미 포함된 조건이라 추가 가치가 없지는 않은가?
 - 유닛은 주사위 1개. 비쌀수록 주사위는 작게, 방어 수는 약수가 적게.
 
-## 명령어 (M1에서 만들고 여기에 갱신)
-- `npm test` — 단위 테스트
-- `npm run build` — `dist/sangaji.html` 생성
-- `npm run sim` — 밸런스 리포트
+## 명령어
+- `npm test` — 단위 테스트 (vitest, `test/`)
+- `npm run typecheck` — 타입 검사
+- `npm run build` — 타입 검사 후 `dist/sangaji.html` 생성 (단일 파일)
+- `npm run sim` — 밸런스 리포트 (M2에서 추가 예정)
+
+## core 사용법 요약
+- core는 data를 import하지 않는다. 로스터는 `GameContent`(`src/data/index.ts`의 `CONTENT`)로 넘긴다 → 시뮬에서 수치만 바꾼 로스터를 쉽게 돌릴 수 있다.
+- 전투: `createBattle(content, {deck, enemies, commander, seed})` → `playCard` / `attack` / `retreat` / `endTurn`. 상태는 JSON 직렬화 가능, 난수 시드가 상태 안에 있어 재현된다. 각 행동은 `BattleEvent[]`를 돌려준다 (UI 연출·시뮬 통계용).
+- 적 의도: `enemyIntent(state, enemy)`. 효과 발동률: `triggerProb(effect, dice, def)`. 로스터 검사: `validateContent(content)`.
 
 ## 참고 자료
 - `reference/sangaji-v3.html`: 동작하는 v3 프로토타입. 화면 구성, 약수 문양 SVG(`emblemSVG`), 산가지 표기(`rodSVG`), 저장 처리 참고용. **로스터(카드·적 수치)는 가져오지 않는다.**
