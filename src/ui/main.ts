@@ -87,7 +87,7 @@ const topBar = () =>
 function withCommand(id: string, accept: (replaceUid?: number) => void) {
   if (commandCheck(C, run!, id) === null) return accept();
   const opts = replaceOptions(C, run!, id);
-  const d = C.cards[id];
+  const d = C.cards[id] as UnitCardDef;
   if (!opts.length) return toast(`지휘력 부족 (${commandLabel()}) — 유닛 하나를 빼도 ${d.name}(코스트 ${d.cost})가 들어가지 않습니다`);
   const units = sortCards(C, run!.deck.filter((k) => opts.includes(k.uid)));
   openOv(
@@ -445,7 +445,7 @@ function dexOv() {
   const u = (r: number) => (id: string) => C.cards[id].type === "unit" && C.cards[id].rarity === r;
   const sp = (t: string) => (id: string) => { const d = C.cards[id]; return d.type === "spell" && d.target === t; };
   const enemies = Object.values(C.enemies)
-    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + C.effects[x].label).join("")}</span></span></div>`)
+    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + C.effects[x].label).join("")}${e.note ? " · " + e.note : ""}</span></span></div>`)
     .join("");
   openOv(
     `<h2>카드 도감</h2><div class="hint" style="text-align:center">◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>
@@ -527,7 +527,9 @@ function rulesHTML(): string {
   return `<h2>규칙</h2><div class="panel rules">
   <b>명중</b>: 공격 유닛의 주사위 <b>합</b>이 대상 <b>방어 수의 약수</b>면 명중. 방어 수가 크다고 단단한 게 아니라, 약수가 적을수록(소수일수록) 맞히기 어렵습니다. 1은 모든 수의 약수입니다.<br>
   <b>크기</b>: 주사위는 작을수록 잘 맞힙니다. 비싼 유닛일수록 작은 주사위와 단단한 방어 수를 가집니다.<br>
-  <b>EP</b>: 매 턴 ${R.epStart}부터 1씩 늘어 최대 ${R.epCap}. 출격은 코스트만큼, 공격 ${R.attackCost}, 퇴각 ${R.retreatCost}.<br>
+  <b>산판</b>: 유닛이나 적이 공격하면 굴린 합이 산판에 놓입니다 (명중 여부와 무관). ${R.boardSize}칸이 차면 가장 오래된 수가 밀려납니다. 산판은 전투 내내 남고, 적이 놓은 수(빨강)도 똑같이 쓸 수 있습니다.<br>
+  <b>주문 비용</b>: 주문은 산판의 수로 냅니다. ◆소수 ◇합성수 ●짝수 ○홀수 ■제곱수 ▲삼각수 ✿피보나치 2ⁿ 2의 거듭제곱 ⑽10 이상 ♦적의 수 ★아무 수 · ＝＝같은 수 둘 · 연속3 연속한 수 셋 · Σ30 합 30 이상. 산판의 수를 탭하면 어떤 수로 낼지 바꿀 수 있습니다.<br>
+  <b>행동</b>: 출격은 진영 칸이 빌 때까지 자유. 유닛마다 턴당 1번 공격. 퇴각은 그 유닛의 공격 대신 손패로 돌아갑니다. 순서가 자유라 공격으로 수를 쌓은 뒤 주문을 쓰는 것이 기본입니다.<br>
   <b>턴</b>: 매 턴 ${R.drawPerTurn}장을 뽑고, 턴 종료 시 손패는 버림 더미로. 진영의 유닛은 남습니다 (최대 ${R.fieldSize}).<br>
   <b>적 의도</b>: 적은 가장 맞히기 쉬운 내 유닛을 노립니다. 진영이 비었거나 맞힐 유닛이 없으면 지휘관을 직격합니다 (도발 유닛이 있으면 예외).<br>
   <b>보기</b>: 내 유닛을 탭하면 적마다 명중 확률과 약수가 보입니다. <span style="color:var(--green)">초록</span>은 사정거리 안, <span style="color:var(--gold)">금색</span>은 판정 변환으로 늘어난 수.<br>

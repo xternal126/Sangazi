@@ -2,18 +2,53 @@ import type { DieSpec } from "./dice";
 import type { Transform } from "./judge";
 import type { Rng } from "./rng";
 
+/* ---------- 수의 계열 ---------- */
+
+/** 산판 수의 계열 (비용 조건·공명) */
+export type NumClass =
+  | "any"
+  | "prime"
+  | "composite"
+  | "even"
+  | "odd"
+  | "square"
+  | "triangular"
+  | "fibonacci"
+  | "pow2"
+  | "big" // 10 이상
+  | "enemy"; // 적이 놓은 수
+
 /* ---------- 효과 (눈의 성질) ---------- */
 
 /** 굴린 합이 만족해야 할 조건 */
-export type Condition = "any" | "prime" | "even" | "odd" | "square" | "high" | "fibonacci";
+export type Condition = Exclude<NumClass, "enemy" | "big"> | "high";
 
 export type EffectAction =
-  | { kind: "extraAttack" } // 한 번 더 공격할 수 있음 (EP는 따로 듦)
-  | { kind: "gainEp"; n: number } // 플레이어 쪽만 의미
+  // 직접 효과
+  | { kind: "extraAttack" } // 한 번 더 공격
   | { kind: "heal"; n: number } // 공격자 회복
   | { kind: "bonusDamage"; n: number } // 명중 시 피해 증가
   | { kind: "stun" } // 명중 시 대상 다음 행동 불가
-  | { kind: "poison"; n: number }; // 명중 시 대상에 독 n
+  | { kind: "poison"; n: number } // 명중 시 대상에 독 n
+  // 공급: 굴린 뒤 산판에 수를 더 놓는다
+  | { kind: "place"; n: number } // 정한 수
+  | { kind: "dupIfPresent" } // 굴린 수가 이미 산판에 있으면 하나 더
+  | { kind: "nextTriangular" } // 다음 삼각수
+  | { kind: "factorRoll" } // 굴린 합성수 대신 그 소인수들을 놓는다
+  | { kind: "fibNext" } // 굴린 수와 산판 맨 끝 수가 이웃 피보나치면 다음 항
+  | { kind: "twinPrime" } // 쌍둥이 소수 짝
+  // 변환
+  | { kind: "mergePair" } // 같은 수 둘을 합쳐 두 배로
+  | { kind: "splitLargest" } // 가장 큰 수를 반으로 쪼갬
+  | { kind: "eatDivisor"; heal: number } // 자기 방어 수의 약수 하나를 지우고 회복
+  | { kind: "eatEnemyPoison"; n: number } // 적의 수 하나를 먹고 대상에 독
+  | { kind: "startFactor" } // (턴 시작) 합성수 하나 분해
+  | { kind: "startMersenne" } // (턴 시작) 가장 큰 2의 거듭제곱 −1
+  // 공명: 산판 상태를 읽음
+  | { kind: "resOddDamage"; cap: number } // 산판의 홀수 개수(최대 cap)만큼 피해 +
+  | { kind: "resSquareGuard"; need: number } // 제곱수 need개 이상이면 받는 피해 −1
+  | { kind: "resPrimeStun"; need: number } // 소수 need개 이상이면 마비
+  | { kind: "resRunDamage" }; // 가장 긴 연속 수 길이 −1만큼 피해 +
 
 export interface EffectDef {
   id: string;
@@ -21,6 +56,8 @@ export interface EffectDef {
   when: Condition;
   /** true면 명중했을 때만 발동. 대상에 거는 행동(피해·마비·독)은 이 값과 무관하게 명중이 필요하다. */
   onHit?: boolean;
+  /** 발동 시점. 기본은 공격 시 */
+  at?: "attack" | "turnStart" | "passive";
   action: EffectAction;
 }
 
@@ -32,6 +69,7 @@ export interface UnitCardDef {
   type: "unit";
   id: string;
   name: string;
+  /** 지휘력 코스트 (덱에 넣을 때의 부담). 전투 중 출격 비용은 없다 */
   cost: number;
   rarity: Rarity;
   def: number;
@@ -43,26 +81,56 @@ export interface UnitCardDef {
 
 export type SpellTarget = "ally" | "enemy" | "none";
 
+/** 주문 비용: 산판의 수로 낸다. 낸 수는 사라진다 (keep이면 남는다) */
+export type Cost =
+  | { kind: "free" }
+  | { kind: "class"; cls: NumClass; count: number; distinct?: boolean; min?: number; max?: number }
+  | { kind: "pair" } // 같은 수 2개
+  | { kind: "twin" } // 쌍둥이 소수 쌍 (차이 2)
+  | { kind: "run"; len: number } // 연속한 정수
+  | { kind: "fibRun"; len: number } // 연속한 피보나치 항
+  | { kind: "sum"; min: number } // 합이 min 이상
+  | { kind: "all"; min: number }; // 산판 전부 (min개 이상)
+
+/** 주문 작업. x = 낸 수 (한 개를 낼 때 그 값) */
 export type SpellOp =
-  | { op: "shrinkDie" } // 아군: 면 한 단계 ▼
-  | { op: "growDie" } // 적: 면 한 단계 ▲
-  | { op: "addDie"; die: DieSpec } // 적: 주사위 추가 (1의 열쇠를 잃게 함)
-  | { op: "multiplyDef"; factor: number } // 적: 방어 수 배가
-  | { op: "reduceDef" } // 아군: 방어 수 ÷ 최소 소인수 (합성수만)
-  | { op: "transform"; t: Transform } // 아군: 이번 턴 판정 변환
-  | { op: "shield" } // 아군: 받는 합이 제곱수면 1회 무효
-  | { op: "taunt" } // 아군: 다음 적 턴에 이 유닛만 노림
-  | { op: "revive" } // 아군: 다음 치명상을 HP 1로 버팀
-  | { op: "grantEffect"; effect: string } // 아군: 이번 전투 동안 효과 부여
-  | { op: "draw"; n: number }; // 즉시: 드로우
+  // 산판 (대상 없음)
+  | { op: "placeFactors" } // 낸 합성수의 소인수들을 놓는다
+  | { op: "placeDouble" } // 2x
+  | { op: "placeSum" } // 낸 수들의 합
+  | { op: "placeSquare" } // x²
+  | { op: "placeReverse" } // 자리 뒤집기
+  | { op: "placeN"; n: number; count: number }
+  | { op: "pin" } // 낸 수를 고정 (keep 비용과 함께)
+  | { op: "boardPlus" } // 이번 전투 산판 +1칸
+  | { op: "draw"; n: number }
+  | { op: "damageAll"; n: number; stunPrime?: boolean }
+  // 아군
+  | { op: "shrinkDie" } // 면 한 단계 ▼
+  | { op: "transform"; t: Transform } // 이번 턴 판정 변환
+  | { op: "taunt" }
+  | { op: "revive" } // 다음 치명상을 HP 1로 버팀
+  | { op: "grantEffect"; effect: string }
+  | { op: "bonusAttack" } // 이번 턴 공격 1회 더
+  | { op: "setKey" } // 다음 공격 합을 x로 (1 제외)
+  | { op: "divideDef" } // 방어 수 ÷ x (나눠떨어질 때)
+  | { op: "armorSqrt" } // 보호막 +√x
+  // 적
+  | { op: "growDie" }
+  | { op: "addDie"; die: DieSpec }
+  | { op: "multiplyDef"; factor?: number } // factor 없으면 ×x
+  | { op: "damage"; n: number; addMinPaid?: boolean }
+  | { op: "stunIfDivides" }; // x가 방어 수의 약수면 마비
 
 export interface SpellCardDef {
   type: "spell";
   id: string;
   name: string;
-  cost: number;
   rarity: Rarity;
   target: SpellTarget;
+  pay: Cost;
+  /** 낸 수를 지우지 않고 남긴다 (고정 등) */
+  keep?: boolean;
   ops: SpellOp[];
   /** 쓰면 이번 전투에서 소멸 */
   exhaust?: boolean;
@@ -81,22 +149,42 @@ export interface EnemyDef {
   hp: number;
   dmg: number;
   effects: string[];
-  shield?: boolean;
+  /** 시작 보호막 */
+  armor?: number;
+  /** 산판 기믹 (적 턴에 발동) */
+  gimmick?: EnemyGimmick;
+  /** 살아 있는 동안 산판 칸 증감 */
+  boardDelta?: number;
+  /** 도감·화면용 기믹 설명 */
+  note?: string;
   boss?: boolean;
   /** every 턴마다 enemy를 소환 (적이 max 미만일 때) */
   summon?: { every: number; enemy: string; max: number };
 }
 
+export type EnemyGimmick =
+  | "splitDice" // 주사위를 하나하나 따로 놓음
+  | "eatDivisor" // 자기 방어 수의 약수를 먹고 생명 +1
+  | "seal" // 가장 큰 수 봉인
+  | "eatOdd" // 홀수 하나를 지우고 아군에 독
+  | "unpair" // 같은 수 쌍을 하나로
+  | "shuffle" // 산판 순서 섞기
+  | "succ" // 모든 수 +1
+  | "primeArmor" // 산판 소수 2개마다 받는 피해 −1 (상시)
+  | "twinRage" // 짝이 쓰러지면 주사위 축소
+  | "mersenne" // 2의 거듭제곱 −1
+  | "carmichael" // 소수 p → 3p
+  | "perfect" // 자기 약수를 먹어 보호막
+  | "goldbach"; // 짝수 → 두 소수
+
 /* ---------- 규칙 수치 ---------- */
 
 export interface Rules {
-  epStart: number; // 1턴 EP
-  epCap: number; // EP 상한
   drawPerTurn: number;
   handMax: number;
   fieldSize: number;
-  attackCost: number;
-  retreatCost: number;
+  boardSize: number; // 산판 기본 칸 수
+  maxNum: number; // 산판 수 상한
   maxExtraAttacks: number; // 한 턴 추가 공격 상한 (유닛·적 공통)
   poisonCap: number;
   minFace: number; // 주사위 축소 하한
@@ -163,8 +251,9 @@ export interface GameContent {
 export interface Status {
   poison: number;
   stunned: boolean; // 다음 행동 불가
-  shield: boolean;
+  armor: number; // 보호막 (피해를 먼저 흡수)
   taunt: boolean;
+  key?: number; // 다음 공격 합 고정 (열쇠 꺼내기)
   revive: boolean;
   transforms: Transform[]; // 이번 턴
 }
@@ -188,6 +277,7 @@ export interface Unit extends Combatant {
   cardId: string;
   attacked: boolean; // 이번 턴 공격 끝
   extra: number; // 이번 턴 받은 추가 공격 수
+  bonus: number; // 주문으로 받은 공격 횟수
   dazed: boolean; // 마비로 이번 턴 공격 불가
 }
 
@@ -214,8 +304,10 @@ export type Phase = "player" | "won" | "lost";
 export interface BattleState {
   rng: Rng;
   turn: number;
-  ep: number;
-  epMax: number;
+  /** 산판. 앞쪽이 오래된 수 */
+  board: BoardNum[];
+  /** 주문으로 늘린 칸 수 */
+  boardBonus: number;
   drawPile: BattleCard[];
   hand: BattleCard[];
   discard: BattleCard[];
@@ -230,6 +322,14 @@ export interface BattleState {
   scale?: EnemyScale;
 }
 
+export interface BoardNum {
+  n: number;
+  from: "ally" | "enemy";
+  pin?: boolean;
+  /** 봉인한 적 uid (그 적이 쓰러지면 풀림). 봉인된 수는 칸만 차지 */
+  seal?: string;
+}
+
 export interface EnemyScale {
   hpMult: number;
   dmgAdd: number;
@@ -238,7 +338,7 @@ export interface EnemyScale {
 /* ---------- 이벤트 (UI 연출·로그·시뮬 통계용) ---------- */
 
 export type BattleEvent =
-  | { type: "turnStart"; turn: number; ep: number }
+  | { type: "turnStart"; turn: number }
   | { type: "draw"; count: number }
   | { type: "deploy"; unit: string; cardId: string }
   | { type: "retreat"; unit: string }
@@ -250,20 +350,28 @@ export type BattleEvent =
       faces: number[];
       sum: number;
       hit: boolean;
-      shielded: boolean;
+      absorbed: number;
       damage: number;
       triggered: string[];
       extraAttack: boolean;
-      epGained: number;
       killed: boolean;
       revived: boolean;
     }
-  | { type: "commanderHit"; attacker: string; damage: number }
+  | { type: "spellHit"; target: string; damage: number; killed: boolean }
+  | { type: "commanderHit"; attacker: string; damage: number; sum: number }
+  | { type: "place"; n: number; from: "ally" | "enemy" }
+  | { type: "pushOut"; n: number }
+  /** 산판 변화. who = 유닛·적 uid 또는 카드 id, what = 설명 키 */
+  | { type: "board"; who: string; what: BoardWhat; before: number[]; after: number[] }
   | { type: "poisonTick"; target: string; killed: boolean }
   | { type: "stunSkip"; target: string }
   | { type: "destroyed"; target: string }
   | { type: "summon"; enemy: string }
   | { type: "won" }
   | { type: "lost" };
+
+export type BoardWhat =
+  | "factor" | "merge" | "split" | "eat" | "dec" | "seal" | "unseal" | "unpair" | "shuffle" | "succ"
+  | "carmichael" | "goldbach" | "pay" | "pin" | "full";
 
 export type ActionResult = { ok: true; events: BattleEvent[] } | { ok: false; reason: string };

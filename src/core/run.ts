@@ -7,7 +7,7 @@ import { adjustMod, stepFace } from "./dice";
 import { createRng, nextFloat, nextInt, pick, Rng, shuffle } from "./rng";
 import type { BattleState, CardInstance, EnemyScale, Encounters, GameContent, NodeType, Rarity, UnitCardDef } from "./types";
 
-export const RUN_VERSION = 2;
+export const RUN_VERSION = 3;
 
 export interface MapNode {
   type: NodeType;

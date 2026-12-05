@@ -4,6 +4,7 @@
  * 결과를 reports/latest.md에 저장하고 콘솔에도 출력한다.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
+import { costLabel } from "../src/core/board";
 import { hitProb } from "../src/core/judge";
 import type { Encounters, GameContent, UnitCardDef } from "../src/core/types";
 import { validateContent } from "../src/core/validate";
@@ -106,8 +107,33 @@ const adds = Object.values(c.cards)
   })
   .sort((a, b) => a.dt - b.dt);
 out.push(`## 3. 시작 덱 + 카드 2장 (1층)`, ``, `턴은 줄수록 좋음 · 사용: 전투당 사용 횟수 (시작 덱에 있던 같은 카드 포함)`, ``);
-out.push(table(["카드", "코", "Δ턴", "Δ승률", "Δ피해", "사용"], adds.map(({ d, dt, dw, dh, used }) => [d.name, d.cost, sgn(dt), sgn(dw * 100, 0) + "%p", sgn(dh), used.toFixed(1)])));
+out.push(table(["카드", "코", "Δ턴", "Δ승률", "Δ피해", "사용"], adds.map(({ d, dt, dw, dh, used }) => [d.name, d.type === "unit" ? d.cost : costLabel(d.pay), sgn(dt), sgn(dw * 100, 0) + "%p", sgn(dh), used.toFixed(1)])));
 out.push(``);
+
+// 3b. 아키타입 묶음: 시작 덱 + 계열 카드 묶음 → 같은 계열 카드끼리 시너지가 나는지
+const ARCH: [string, string[]][] = [
+  ["체 (소수)", ["factor", "sieve", "factorize", "sieve_all", "bless"]],
+  ["배가 (2ⁿ)", ["power", "even", "twice", "double", "contract"]],
+  ["수열 (피보나치)", ["fibo", "fibo", "sum", "spiral", "spiral"]],
+  ["계단 (연속)", ["surveyor", "gauss", "induction", "sum", "twice"]],
+  ["제곱 (쌍)", ["square", "jupan", "sq_shield", "oath", "squaring"]],
+  ["큰 수 (합)", ["sangaji", "sangaji", "law", "add_die", "sum"]],
+  ["반격 (적의 수)", ["euler", "counter", "counter", "taunt", "reduce"]],
+  ["쌍둥이", ["twin", "twin", "twin_star", "twin_star", "bless"]],
+];
+const archBase = evalDeck(STARTER, N, [1, 2], 3);
+out.push(`## 3b. 아키타입 묶음 (시작 덱 + 5장, 1~2층)`, ``, `시작 덱만: 승률 ${pct(archBase.win)} · ${f1(archBase.turns)}턴 · 사용: 묶음 카드의 전투당 사용 횟수`, ``);
+out.push(
+  table(
+    ["묶음", "승률", "턴", "피해", "사용"],
+    ARCH.map(([name, ids]) => {
+      const r = evalDeck([...STARTER, ...ids], N, [1, 2], 3);
+      const used = [...new Set(ids)].map((id) => `${c.cards[id].name} ${((r.stats[id]?.played ?? 0) / r.battles).toFixed(1)}`).join(", ");
+      return [name, pct(r.win), f1(r.turns), f1(r.hpLost), used];
+    }),
+  ),
+  ``,
+);
 
 // 4. 원정
 out.push(`## 4. 원정 (${c.floors.length}층 본편)`, ``, `smart: 덱을 생각해서 고르는 봇 · random: 무작위로 고르는 봇 · 목표: random 40% ~ smart 80%`, ``);

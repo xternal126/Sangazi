@@ -15,7 +15,7 @@ export function validateContent(c: GameContent): string[] {
     } else {
       for (const op of d.ops) {
         const side = OP_SIDE[op.op];
-        if (side !== d.target) out.push(`${id}: ${op.op}는 ${side} 대상 작업인데 카드 대상은 ${d.target}`);
+        if (side !== d.target && side !== "none") out.push(`${id}: ${op.op}는 ${side} 대상 작업인데 카드 대상은 ${d.target}`);
         if (op.op === "grantEffect" && !c.effects[op.effect]) out.push(`${id}: 없는 효과 ${op.effect}`);
       }
     }
@@ -23,6 +23,7 @@ export function validateContent(c: GameContent): string[] {
   for (const [id, e] of Object.entries(c.enemies)) {
     for (const s of e.dice) parseDie(s);
     for (const x of e.effects) if (!c.effects[x]) out.push(`${id}: 없는 효과 ${x}`);
+    if (e.boss && !e.note) out.push(`${id}: 보스 기믹 설명(note) 없음`);
     if (e.summon && !c.enemies[e.summon.enemy]) out.push(`${id}: 없는 소환 대상`);
   }
   return out;

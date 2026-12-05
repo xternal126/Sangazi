@@ -1,6 +1,7 @@
 export * from "./types";
 export * from "./rng";
 export * from "./numtheory";
+export * from "./board";
 export * from "./dice";
 export * from "./judge";
 export * from "./effects";

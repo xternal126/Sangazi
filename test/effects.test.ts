@@ -32,15 +32,16 @@ describe("효과 발동", () => {
   });
   it("명중 무관 효과는 빗나가도 발동", () => {
     expect(triggerProb(E.prime_extra, ["1d6"], 7)).toBeCloseTo(0.5);
-    expect(triggerProb(E.even_ep, ["1d8"], 7)).toBeCloseTo(0.5);
+    expect(triggerProb(E.even_two, ["1d8"], 7)).toBeCloseTo(0.5);
   });
-  it("onHit 효과", () => {
-    expect(triggerProb(E.hit_heal, ["1d6"], 7)).toBeCloseTo(1 / 6);
+  it("공명 피해는 명중이 필요", () => {
+    expect(triggerProb(E.odd_res, ["1d6"], 7)).toBeCloseTo(1 / 6); // 1만 명중·홀수
   });
   it("임시 로스터 유닛 효과의 조건 발동률이 20% 이상", () => {
     for (const c of Object.values(CONTENT.cards)) {
       if (c.type !== "unit") continue;
       for (const id of (c as UnitCardDef).effects) {
+        if (E[id].at) continue; // 턴 시작·상시 효과
         const p = conditionProb(E[id].when, [c.die]);
         expect(p, `${c.name} ${id}`).toBeGreaterThanOrEqual(0.2);
       }

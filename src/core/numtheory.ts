@@ -38,7 +38,43 @@ export function divisors(n: number): number[] {
   return [...lo, ...hi];
 }
 
-const FIB = new Set([1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144]);
+/** 피보나치 수 (1은 한 번만) */
+export const FIB_LIST = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987];
+const FIB = new Set(FIB_LIST);
 export function isFibonacci(n: number): boolean {
   return FIB.has(n);
+}
+
+export function isTriangular(n: number): boolean {
+  if (n < 1) return false;
+  const k = Math.round((Math.sqrt(8 * n + 1) - 1) / 2);
+  return (k * (k + 1)) / 2 === n;
+}
+
+/** n보다 큰 다음 삼각수 */
+export function nextTriangular(n: number): number {
+  let k = 1;
+  while ((k * (k + 1)) / 2 <= n) k++;
+  return (k * (k + 1)) / 2;
+}
+
+export function isPow2(n: number): boolean {
+  return n >= 1 && Number.isInteger(n) && (n & (n - 1)) === 0;
+}
+
+/** 소인수분해 (중복 포함, 오름차순). n<2면 [] */
+export function primeFactors(n: number): number[] {
+  const out: number[] = [];
+  for (let d = 2; d * d <= n; d++)
+    while (n % d === 0) {
+      out.push(d);
+      n /= d;
+    }
+  if (n > 1) out.push(n);
+  return out;
+}
+
+/** 두 자리 이상 수의 자리 뒤집기 (10 → 1) */
+export function reverseDigits(n: number): number {
+  return +String(n).split("").reverse().join("");
 }

@@ -1,59 +1,73 @@
 import type { Encounters, EnemyDef } from "../core/types";
 
 /**
- * 적 로스터. 각 적의 방어 수는 "어떤 열쇠가 통하는가"라는 문제이고, 주사위는 "누구를 노리는가"를 정한다.
- * 층이 깊어질수록 방어 수는 커지고 작은 약수가 드물어진다.
+ * 적 로스터 (산판 개편안). 방어 수는 "어떤 열쇠가 통하는가", 주사위는 "누구를 노리는가 + 어떤 수를 산판에 주는가".
+ * 기믹은 산판을 흔든다.
  */
 const list: EnemyDef[] = [
   // ── 1층
-  { id: "f1_even", name: "짝수병", def: 12, dice: ["1d6"], hp: 3, dmg: 1, effects: [] },
-  { id: "f1_odd", name: "홀수병", def: 15, dice: ["1d6"], hp: 3, dmg: 1, effects: [] },
-  { id: "f1_sentry", name: "소수 파수꾼", def: 7, dice: ["1d4"], hp: 4, dmg: 1, effects: [] },
-  { id: "f1_sting", name: "독침병", def: 18, dice: ["1d8"], hp: 3, dmg: 1, effects: ["hit_poison"] },
-  { id: "f1_shield", name: "제곱 방패병", def: 36, dice: ["1d4"], hp: 5, dmg: 1, effects: [], shield: true },
-  { id: "f1_twin11", name: "쌍둥이 형 11", def: 11, dice: ["1d8"], hp: 5, dmg: 1, effects: ["prime_stun"] },
-  { id: "f1_twin13", name: "쌍둥이 아우 13", def: 13, dice: ["1d8"], hp: 5, dmg: 1, effects: ["prime_extra"] },
-  { id: "f1_boss", name: "메르센 31", def: 31, dice: ["1d6", "1d4"], hp: 6, dmg: 3, effects: ["prime_extra"], boss: true, summon: { every: 3, enemy: "f1_even", max: 3 } },
+  { id: "f1_even", name: "짝수 졸개", def: 12, dice: ["1d6"], hp: 3, dmg: 1, effects: [] },
+  { id: "f1_odd", name: "홀수 졸개", def: 15, dice: ["1d6"], hp: 3, dmg: 1, effects: [] },
+  { id: "f1_sentry", name: "파수꾼", def: 7, dice: ["1d4"], hp: 4, dmg: 1, effects: [] },
+  { id: "f1_noise", name: "잡음", def: 24, dice: ["3d4"], hp: 4, dmg: 1, effects: [], gimmick: "splitDice", note: "주사위를 하나하나 따로 놓는다" },
+  { id: "f1_thief", name: "약수 도둑", def: 18, dice: ["1d6"], hp: 4, dmg: 1, effects: [], gimmick: "eatDivisor", note: "18의 약수를 먹고 생명 +1" },
+  { id: "f1_shield", name: "방패꾼", def: 36, dice: ["1d4"], hp: 4, dmg: 1, effects: [], armor: 2, note: "보호막 2" },
+  { id: "f1_minion", name: "이진 졸개", def: 16, dice: ["1d4"], hp: 2, dmg: 1, effects: [] },
+  {
+    id: "f1_boss", name: "메르센 31", def: 31, dice: ["1d6", "1d4"], hp: 8, dmg: 3, effects: [], boss: true, gimmick: "mersenne",
+    note: "2ⁿ을 2ⁿ−1로 바꾼다 · 3턴마다 소환", summon: { every: 3, enemy: "f1_minion", max: 3 },
+  },
   // ── 2층
-  { id: "f2_golem", name: "합성 골렘", def: 60, dice: ["2d6"], hp: 8, dmg: 2, effects: [] },
   { id: "f2_knight", name: "13의 기사", def: 13, dice: ["1d12"], hp: 6, dmg: 2, effects: [] },
-  { id: "f2_fog", name: "독안개", def: 21, dice: ["1d8"], hp: 5, dmg: 1, effects: ["hit_poison"] },
-  { id: "f2_numb", name: "마비술사", def: 25, dice: ["1d6"], hp: 5, dmg: 1, effects: ["prime_stun"] },
-  { id: "f2_shield", name: "큰 제곱 방패병", def: 49, dice: ["1d6"], hp: 7, dmg: 1, effects: [], shield: true },
-  { id: "f2_twin17", name: "쌍둥이 소수 17", def: 17, dice: ["1d10"], hp: 7, dmg: 1, effects: ["prime_stun"] },
-  { id: "f2_twin19", name: "쌍둥이 소수 19", def: 19, dice: ["1d10"], hp: 7, dmg: 1, effects: ["prime_extra"] },
-  { id: "f2_guard", name: "완전수 수호자", def: 28, dice: ["1d8", "1d8"], hp: 10, dmg: 2, effects: ["square_heal"] },
-  { id: "f2_boss", name: "카마이클 561", def: 561, dice: ["1d12"], hp: 9, dmg: 3, effects: ["prime_extra"], boss: true, summon: { every: 3, enemy: "f2_fog", max: 3 } },
+  { id: "f2_sealer", name: "봉인술사", def: 25, dice: ["1d6"], hp: 5, dmg: 1, effects: [], gimmick: "seal", note: "가장 큰 수를 봉인 (쓰러뜨리면 풀림)" },
+  { id: "f2_witch", name: "독술사", def: 21, dice: ["1d8"], hp: 5, dmg: 1, effects: [], gimmick: "eatOdd", note: "홀수를 지우고 아군에 독" },
+  { id: "f2_breaker", name: "짝꿍 파괴자", def: 16, dice: ["1d8"], hp: 5, dmg: 1, effects: [], gimmick: "unpair", note: "같은 수 쌍을 하나로" },
+  { id: "f2_shuffler", name: "뒤섞개", def: 30, dice: ["2d6"], hp: 6, dmg: 1, effects: [], gimmick: "shuffle", note: "산판 순서를 섞는다" },
+  { id: "f2_press", name: "판 압착기", def: 49, dice: ["1d6"], hp: 7, dmg: 2, effects: [], boardDelta: -1, note: "살아 있는 동안 산판 −1칸" },
+  {
+    id: "f2_boss_c", name: "카마이클 561", def: 561, dice: ["1d12"], hp: 10, dmg: 3, effects: [], boss: true, gimmick: "carmichael",
+    note: "가짜 소수: 소수 p를 3p로 바꾼다 · 3턴마다 소환", summon: { every: 3, enemy: "f2_witch", max: 3 },
+  },
+  {
+    id: "f2_boss_p", name: "완전수 496", def: 496, dice: ["1d8"], hp: 12, dmg: 2, effects: [], boss: true, gimmick: "perfect",
+    note: "자기 약수를 2개까지 먹어 보호막", summon: { every: 4, enemy: "f2_breaker", max: 3 },
+  },
   // ── 3층
   { id: "f3_knight", name: "소수 기사 23", def: 23, dice: ["1d10"], hp: 8, dmg: 2, effects: [] },
-  { id: "f3_hcn", name: "고합성수 120", def: 120, dice: ["3d4"], hp: 12, dmg: 2, effects: [] },
-  { id: "f3_wall", name: "서로소 성벽", def: 77, dice: ["1d8"], hp: 8, dmg: 1, effects: [], shield: true },
-  { id: "f3_witch", name: "독술사", def: 55, dice: ["1d8"], hp: 7, dmg: 1, effects: ["hit_poison"] },
-  { id: "f3_ghost", name: "유령 수 221", def: 221, dice: ["1d12"], hp: 8, dmg: 2, effects: ["prime_extra"] },
-  { id: "f3_p29", name: "소수 형제 29", def: 29, dice: ["1d8"], hp: 8, dmg: 2, effects: ["prime_stun"] },
-  { id: "f3_p37", name: "소수 형제 37", def: 37, dice: ["1d8"], hp: 8, dmg: 2, effects: ["prime_extra"] },
-  { id: "f3_boss", name: "메르센 127", def: 127, dice: ["1d8", "1d6"], hp: 10, dmg: 4, effects: ["prime_extra"], boss: true, summon: { every: 3, enemy: "f3_witch", max: 3 } },
+  { id: "f3_peano", name: "페아노의 그림자", def: 37, dice: ["1d8"], hp: 7, dmg: 2, effects: [], gimmick: "succ", note: "턴마다 산판의 모든 수 +1" },
+  { id: "f3_ghost", name: "유령 수 221", def: 221, dice: ["1d12"], hp: 8, dmg: 2, effects: [], gimmick: "primeArmor", note: "산판의 소수 2개마다 받는 피해 −1" },
+  { id: "f3_hcn", name: "고합성수 120", def: 120, dice: ["3d4"], hp: 12, dmg: 2, effects: [], gimmick: "splitDice", note: "주사위를 하나하나 따로 놓는다" },
+  { id: "f3_twin29", name: "쌍둥이 소수 29", def: 29, dice: ["1d8"], hp: 8, dmg: 2, effects: [], gimmick: "twinRage", note: "짝이 쓰러지면 주사위 축소" },
+  { id: "f3_twin31", name: "쌍둥이 소수 31", def: 31, dice: ["1d8"], hp: 8, dmg: 2, effects: [], gimmick: "twinRage", note: "짝이 쓰러지면 주사위 축소" },
+  {
+    id: "f3_boss_g", name: "골드바흐", def: 58, dice: ["2d6"], hp: 12, dmg: 3, effects: [], boss: true, gimmick: "goldbach",
+    note: "가장 큰 짝수를 두 소수로 쪼갠다 · 3턴마다 소환", summon: { every: 3, enemy: "f3_knight", max: 3 },
+  },
+  {
+    id: "f3_boss_m", name: "메르센 127", def: 127, dice: ["1d8", "1d6"], hp: 12, dmg: 4, effects: [], boss: true, gimmick: "mersenne", boardDelta: -1,
+    note: "산판 −1칸 · 2ⁿ을 2ⁿ−1로 · 3턴마다 소환", summon: { every: 3, enemy: "f3_peano", max: 3 },
+  },
 ];
 
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(list.map((e) => [e.id, e]));
 
 export const FLOORS: Encounters[] = [
   {
-    early: [["f1_even", "f1_odd"], ["f1_sentry", "f1_even"], ["f1_sting", "f1_odd"]],
-    late: [["f1_shield", "f1_sentry"], ["f1_sting", "f1_sting", "f1_even"], ["f1_odd", "f1_odd", "f1_sentry"]],
-    elite: [["f1_twin11", "f1_twin13"], ["f1_shield", "f1_sentry", "f1_sting"]],
-    boss: [["f1_boss", "f1_even"]],
+    early: [["f1_even", "f1_odd"], ["f1_sentry", "f1_even"], ["f1_thief", "f1_odd"]],
+    late: [["f1_shield", "f1_sentry"], ["f1_noise", "f1_even", "f1_odd"], ["f1_thief", "f1_thief"], ["f1_noise", "f1_sentry"]],
+    elite: [["f1_shield", "f1_thief", "f1_sentry"], ["f1_noise", "f1_noise", "f1_sentry"]],
+    boss: [["f1_boss", "f1_minion"]],
   },
   {
-    early: [["f2_golem", "f2_numb"], ["f2_knight", "f2_fog"], ["f2_shield", "f2_numb"]],
-    late: [["f2_golem", "f2_fog"], ["f2_knight", "f2_numb"], ["f2_shield", "f2_knight"]],
-    elite: [["f2_twin17", "f2_twin19"], ["f2_guard", "f2_numb"]],
-    boss: [["f2_boss", "f2_numb"]],
+    early: [["f2_knight", "f2_witch"], ["f2_sealer", "f2_breaker"], ["f2_shuffler", "f2_knight"]],
+    late: [["f2_sealer", "f2_knight"], ["f2_witch", "f2_shuffler"], ["f2_breaker", "f2_knight", "f2_witch"]],
+    elite: [["f2_press", "f2_knight"], ["f2_press", "f2_sealer"]],
+    boss: [["f2_boss_c", "f2_witch"], ["f2_boss_p", "f2_breaker"]],
   },
   {
-    early: [["f3_knight", "f3_witch"], ["f3_hcn", "f3_wall"], ["f3_ghost", "f3_witch"]],
-    late: [["f3_hcn", "f3_knight"], ["f3_ghost", "f3_wall", "f3_witch"], ["f3_knight", "f3_knight"]],
-    elite: [["f3_p29", "f3_p37"], ["f3_hcn", "f3_ghost"]],
-    boss: [["f3_boss", "f3_witch"]],
+    early: [["f3_knight", "f3_peano"], ["f3_ghost", "f3_knight"], ["f3_hcn", "f3_peano"]],
+    late: [["f3_hcn", "f3_knight"], ["f3_ghost", "f3_peano"], ["f3_knight", "f3_knight"]],
+    elite: [["f3_twin29", "f3_twin31"], ["f3_hcn", "f3_ghost"]],
+    boss: [["f3_boss_g", "f3_knight"], ["f3_boss_m", "f3_peano"]],
   },
 ];

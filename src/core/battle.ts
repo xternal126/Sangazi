@@ -2,12 +2,13 @@
  * 전투 진행. DOM 의존 없음. 상태는 JSON 직렬화 가능하고 난수는 상태 안의 시드로 재현된다.
  * 모든 행동 함수는 상태를 직접 바꾸고 이벤트 목록을 돌려준다.
  */
-import { roll } from "./dice";
+import { canPay, countClass, fitBoard, goldbachSplit, fibIndex, longestRun, payCandidates, place, removeAt } from "./board";
+import { roll, stepFace } from "./dice";
 import { effectTriggers } from "./effects";
 import { hitProb, judge } from "./judge";
-import { isSquare } from "./numtheory";
+import { FIB_LIST, isPow2, isPrime, nextTriangular, primeFactors } from "./numtheory";
 import { createRng, shuffle } from "./rng";
-import { applyOp, OP_SIDE } from "./spells";
+import { applyOp, OP_SIDE, SpellCtx } from "./spells";
 import type {
   ActionResult,
   BattleEvent,
@@ -16,7 +17,9 @@ import type {
   Combatant,
   Enemy,
   EnemyScale,
+  EffectAction,
   GameContent,
+  SpellCardDef,
   Status,
   Unit,
   UnitCardDef,
@@ -25,7 +28,7 @@ import type {
 const freshStatus = (): Status => ({
   poison: 0,
   stunned: false,
-  shield: false,
+  armor: 0,
   taunt: false,
   revive: false,
   transforms: [],
@@ -45,7 +48,7 @@ export function makeEnemy(c: GameContent, id: string, uid: string, scale?: Enemy
   const hp = scale ? Math.round(t.hp * scale.hpMult) : t.hp;
   const dmg = t.dmg + (scale?.dmgAdd ?? 0);
   const status = freshStatus();
-  status.shield = !!t.shield;
+  status.armor = t.armor ?? 0;
   return {
     side: "enemy",
     uid,
@@ -81,6 +84,7 @@ export function makeUnit(c: GameContent, card: CardInstance): Unit {
     status: freshStatus(),
     attacked: false,
     extra: 0,
+    bonus: 0,
     dazed: false,
   };
 }
@@ -90,8 +94,8 @@ export function createBattle(c: GameContent, setup: BattleSetup): { state: Battl
   const s: BattleState = {
     rng,
     turn: 0,
-    ep: 0,
-    epMax: 0,
+    board: [],
+    boardBonus: 0,
     drawPile: shuffle(rng, setup.deck.map((k) => ({ uid: k.uid, id: k.id, die: k.die }))),
     hand: [],
     discard: [],
@@ -120,7 +124,8 @@ export function findEnemy(s: BattleState, uid: string): Enemy | undefined {
 }
 
 export function canAttack(c: GameContent, s: BattleState, u: Unit): boolean {
-  return s.phase === "player" && !u.attacked && !u.dazed && s.ep >= c.rules.attackCost;
+  void c;
+  return s.phase === "player" && !u.dazed && (!u.attacked || u.bonus > 0);
 }
 
 export type Intent =
@@ -173,9 +178,17 @@ function destroyUnit(s: BattleState, u: Unit, events: BattleEvent[]) {
   events.push({ type: "destroyed", target: u.uid });
 }
 
-function destroyEnemy(s: BattleState, e: Enemy, events: BattleEvent[]) {
+function destroyEnemy(c: GameContent, s: BattleState, e: Enemy, events: BattleEvent[]) {
   s.enemies = s.enemies.filter((x) => x !== e);
   events.push({ type: "destroyed", target: e.uid });
+  const sealed = s.board.filter((b) => b.seal === e.uid);
+  if (sealed.length) {
+    for (const b of sealed) delete b.seal;
+    events.push({ type: "board", who: e.uid, what: "unseal", before: [], after: sealed.map((b) => b.n) });
+  }
+  if (c.enemies[e.enemyId]?.gimmick === "twinRage")
+    for (const o of s.enemies)
+      if (c.enemies[o.enemyId]?.gimmick === "twinRage") o.dice[0] = stepFace(o.dice[0], -1, c.rules.minFace, c.rules.maxFace);
 }
 
 function checkEnd(s: BattleState, events: BattleEvent[]): boolean {
@@ -193,51 +206,117 @@ function checkEnd(s: BattleState, events: BattleEvent[]): boolean {
   return false;
 }
 
-/** 피해를 주고 치명상 버티기를 처리. 쓰러졌으면 true */
-function applyDamage(t: Combatant, dmg: number): { killed: boolean; revived: boolean } {
-  t.hp -= dmg;
-  if (t.hp > 0) return { killed: false, revived: false };
+/** 피해를 주고(보호막 먼저) 치명상 버티기를 처리 */
+function applyDamage(t: Combatant, dmg: number): { killed: boolean; revived: boolean; absorbed: number } {
+  const absorbed = Math.min(t.status.armor, dmg);
+  t.status.armor -= absorbed;
+  t.hp -= dmg - absorbed;
+  if (t.hp > 0) return { killed: false, revived: false, absorbed };
   if (t.status.revive) {
     t.status.revive = false;
     t.hp = 1;
-    return { killed: false, revived: true };
+    return { killed: false, revived: true, absorbed };
   }
   t.hp = 0;
-  return { killed: true, revived: false };
+  return { killed: true, revived: false, absorbed };
 }
 
-/** 공격 한 번을 굴리고 판정·효과를 적용한다. 파괴 처리는 호출 측에서. */
+/** 받는 피해 감소 (공명·기믹) */
+export function damageReduction(c: GameContent, s: BattleState, t: Unit | Enemy): number {
+  let r = 0;
+  if (t.side === "enemy") {
+    if (c.enemies[t.enemyId]?.gimmick === "primeArmor") r += Math.floor(countClass(s, "prime") / 2);
+  } else {
+    for (const id of t.effects) {
+      const a = c.effects[id]?.action;
+      if (a?.kind === "resSquareGuard" && countClass(s, "square") >= a.need) r += 1;
+    }
+  }
+  return r;
+}
+
+const firstIdx = (s: BattleState, f: (n: number, i: number) => boolean) => s.board.findIndex((b, i) => !b.seal && f(b.n, i));
+
+/** 조건에 맞는 가장 큰 수의 인덱스 */
+function largestIdx(s: BattleState, f: (n: number) => boolean): number {
+  let best = -1;
+  s.board.forEach((b, i) => {
+    if (!b.seal && f(b.n) && (best < 0 || b.n > s.board[best].n)) best = i;
+  });
+  return best;
+}
+
+/** 같은 수 쌍 (가장 큰 값). [오래된, 새] 인덱스 */
+function findPair(s: BattleState, maxVal = Infinity): [number, number] | null {
+  let best: [number, number] | null = null;
+  for (let i = 0; i < s.board.length; i++)
+    for (let j = i + 1; j < s.board.length; j++) {
+      const a = s.board[i], b = s.board[j];
+      if (a.seal || b.seal || a.n !== b.n || a.n > maxVal) continue;
+      if (!best || a.n > s.board[best[0]].n) best = [i, j];
+    }
+  return best;
+}
+
+/** 공격 한 번을 굴리고 판정·효과·산판을 적용한다. 파괴 처리는 호출 측에서. */
 export function resolveAttack(
   c: GameContent,
   s: BattleState,
   a: Unit | Enemy,
   t: Unit | Enemy,
+  events: BattleEvent[] = [],
 ): Extract<BattleEvent, { type: "attack" }> {
-  const r = roll(a.dice, s.rng);
-  let hit = judge(r.sum, t.def, a.status.transforms);
-  let shielded = false;
-  if (hit && t.status.shield && isSquare(r.sum)) {
-    hit = false;
-    shielded = true;
-    t.status.shield = false;
+  const from = a.side === "player" ? "ally" : "enemy";
+  const R = c.rules;
+  let faces: number[];
+  let sum: number;
+  let max: number;
+  let keyed = false;
+  if (a.status.key) {
+    sum = a.status.key;
+    faces = [sum];
+    max = sum;
+    keyed = true;
+    delete a.status.key;
+  } else {
+    const r = roll(a.dice, s.rng);
+    faces = r.faces;
+    sum = r.sum;
+    max = r.max;
   }
-  let damage = a.dmg;
-  let extraAttack = false;
-  let epGained = 0;
-  let stun = false;
-  let poison = 0;
+  const hit = judge(sum, t.def, a.status.transforms);
   const triggered: string[] = [];
+  const acts: EffectAction[] = [];
   for (const id of a.effects) {
     const e = c.effects[id];
-    if (!e || !effectTriggers(e, r.sum, r.max, hit)) continue;
+    if (!e || (e.at && e.at !== "attack") || !effectTriggers(e, sum, max, hit)) continue;
     triggered.push(id);
-    const act = e.action;
+    acts.push(e.action);
+  }
+  const has = (k: string) => acts.some((x) => x.kind === k);
+  const lastBefore = [...s.board].reverse().find((b) => !b.seal)?.n;
+  const present = s.board.some((b) => !b.seal && b.n === sum);
+
+  // 산판에 놓기
+  const sub: BattleEvent[] = [];
+  if (!keyed) {
+    const gm = a.side === "enemy" ? c.enemies[a.enemyId]?.gimmick : undefined;
+    if (gm === "splitDice") for (const f of faces) place(c, s, f, from, sub);
+    else if (has("factorRoll") && sum >= 4 && !isPrime(sum)) {
+      const fs = primeFactors(sum);
+      for (const f of fs) place(c, s, f, from, sub);
+      sub.push({ type: "board", who: a.uid, what: "factor", before: [sum], after: fs });
+    } else place(c, s, sum, from, sub);
+  }
+
+  let damage = a.dmg;
+  let extraAttack = false;
+  let stun = false;
+  let poison = 0;
+  for (const act of acts) {
     switch (act.kind) {
       case "extraAttack":
         extraAttack = true;
-        break;
-      case "gainEp":
-        if (a.side === "player") epGained += act.n;
         break;
       case "heal":
         a.hp = Math.min(a.maxHp, a.hp + act.n);
@@ -251,39 +330,129 @@ export function resolveAttack(
       case "poison":
         poison += act.n;
         break;
+      case "place":
+        place(c, s, act.n, from, sub);
+        break;
+      case "dupIfPresent":
+        if (present && !keyed) place(c, s, sum, from, sub);
+        break;
+      case "nextTriangular":
+        place(c, s, nextTriangular(sum), from, sub);
+        break;
+      case "fibNext": {
+        const i = fibIndex(sum), j = lastBefore === undefined ? -2 : fibIndex(lastBefore);
+        if (i >= 0 && j >= 0 && Math.abs(i - j) === 1) place(c, s, FIB_LIST[Math.max(i, j) + 1], from, sub);
+        break;
+      }
+      case "twinPrime":
+        if (isPrime(sum + 2)) place(c, s, sum + 2, from, sub);
+        else if (isPrime(sum - 2)) place(c, s, sum - 2, from, sub);
+        break;
+      case "mergePair": {
+        const p = findPair(s, R.maxNum / 2);
+        if (p) {
+          const v = s.board[p[0]].n;
+          removeAt(s, p);
+          place(c, s, v * 2, from, sub);
+          sub.push({ type: "board", who: a.uid, what: "merge", before: [v, v], after: [v * 2] });
+        }
+        break;
+      }
+      case "splitLargest": {
+        const i = largestIdx(s, (n) => n >= 2);
+        if (i >= 0) {
+          const v = s.board[i].n;
+          removeAt(s, [i]);
+          const parts = [Math.floor(v / 2), Math.ceil(v / 2)];
+          for (const x of parts) place(c, s, x, from, sub);
+          sub.push({ type: "board", who: a.uid, what: "split", before: [v], after: parts });
+        }
+        break;
+      }
+      case "eatDivisor": {
+        const i = firstIdx(s, (n) => a.baseDef % n === 0);
+        if (i >= 0) {
+          sub.push({ type: "board", who: a.uid, what: "eat", before: [s.board[i].n], after: [] });
+          removeAt(s, [i]);
+          a.hp = Math.min(a.maxHp, a.hp + act.heal);
+        }
+        break;
+      }
+      case "eatEnemyPoison": {
+        const i = s.board.findIndex((b) => !b.seal && b.from === "enemy");
+        if (i >= 0) {
+          sub.push({ type: "board", who: a.uid, what: "eat", before: [s.board[i].n], after: [] });
+          removeAt(s, [i]);
+          poison += act.n;
+        }
+        break;
+      }
+      case "resOddDamage":
+        damage += Math.min(act.cap, countClass(s, "odd"));
+        break;
+      case "resPrimeStun":
+        if (countClass(s, "prime") >= act.need) stun = true;
+        break;
+      case "resRunDamage":
+        damage += Math.max(0, longestRun(s) - 1);
+        break;
+      default:
+        break;
     }
   }
-  s.ep += epGained;
+  damage = Math.max(0, damage - damageReduction(c, s, t));
   let killed = false;
   let revived = false;
+  let absorbed = 0;
   if (hit) {
     if (stun) t.status.stunned = true;
-    if (poison) t.status.poison = Math.min(c.rules.poisonCap, t.status.poison + poison);
-    ({ killed, revived } = applyDamage(t, damage));
+    if (poison) t.status.poison = Math.min(R.poisonCap, t.status.poison + poison);
+    ({ killed, revived, absorbed } = applyDamage(t, damage));
   }
-  return {
+  const ev: Extract<BattleEvent, { type: "attack" }> = {
     type: "attack",
     attacker: a.uid,
     target: t.uid,
-    faces: r.faces,
-    sum: r.sum,
+    faces,
+    sum,
     hit,
-    shielded,
-    damage: hit ? damage : 0,
+    absorbed,
+    damage: hit ? damage - absorbed : 0,
     triggered,
     extraAttack,
-    epGained,
     killed,
     revived,
   };
+  events.push(ev, ...sub);
+  return ev;
 }
 
 /* ---------------- 턴 진행 ---------------- */
 
+function turnStartEffects(c: GameContent, s: BattleState, u: Unit, events: BattleEvent[]) {
+  for (const id of u.effects) {
+    const e = c.effects[id];
+    if (!e || e.at !== "turnStart") continue;
+    if (e.action.kind === "startFactor") {
+      const i = firstIdx(s, (n) => n >= 4 && !isPrime(n));
+      if (i < 0) continue;
+      const v = s.board[i].n;
+      const fs = primeFactors(v);
+      removeAt(s, [i]);
+      for (const f of fs) place(c, s, f, "ally", events);
+      events.push({ type: "board", who: u.uid, what: "factor", before: [v], after: fs });
+    } else if (e.action.kind === "startMersenne") {
+      const i = largestIdx(s, (n) => n >= 2 && isPow2(n));
+      if (i < 0) continue;
+      const v = s.board[i].n;
+      s.board[i].n = v - 1;
+      events.push({ type: "board", who: u.uid, what: "dec", before: [v], after: [v - 1] });
+    }
+  }
+}
+
 export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEvent[]) {
   s.turn++;
-  s.epMax = Math.min(c.rules.epCap, c.rules.epStart + s.turn - 1);
-  s.ep = s.epMax;
   for (const u of [...s.field]) {
     if (u.status.poison > 0) {
       u.status.poison--;
@@ -294,29 +463,103 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
   }
   for (const u of s.field) {
     u.extra = 0;
+    u.bonus = 0;
     u.status.transforms = [];
     u.dazed = u.status.stunned;
     u.status.stunned = false;
     u.attacked = false;
   }
-  events.push({ type: "turnStart", turn: s.turn, ep: s.ep });
+  events.push({ type: "turnStart", turn: s.turn });
+  for (const u of s.field) turnStartEffects(c, s, u, events);
   events.push({ type: "draw", count: drawCards(c, s, c.rules.drawPerTurn) });
 }
 
-/** 손패의 카드를 낸다. 유닛은 출격, 주문은 대상(targetUid)에 적용. */
-export function playCard(c: GameContent, s: BattleState, cardUid: number, targetUid?: string): ActionResult {
+/** 주문의 지불 선택. prefer에 든 산판 인덱스를 반드시 포함하는 후보 중 효과가 있는 첫 번째 */
+export interface PayChoice {
+  idx: number[];
+  values: number[];
+}
+
+/** 이 주문이 이 대상에 쓸 수 있는 지불 후보들 (효과 있는 것만) */
+export function payOptions(c: GameContent, s: BattleState, d: SpellCardDef, target: Combatant | null, limit = 40): PayChoice[] {
+  const out: PayChoice[] = [];
+  let cands = payCandidates(s, d.pay);
+  // ⓝ 비용(한 개)은 큰 수부터 시도
+  if (d.pay.kind === "class" && d.pay.count === 1) cands = [...cands].sort((a, b) => s.board[b[0]].n - s.board[a[0]].n);
+  for (const idx of cands) {
+    const values = idx.map((i) => s.board[i].n);
+    if (spellEffectReason(c, s, d, target, idx, values) === null) out.push({ idx, values });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function spellEffectReason(c: GameContent, s: BattleState, d: SpellCardDef, target: Combatant | null, idx: number[], values: number[]): string | null {
+  // 지불 후의 상태로 시험 (복사본)
+  const copy = JSON.parse(JSON.stringify(s)) as BattleState;
+  if (!d.keep) removeAt(copy, idx);
+  const t = target ? ([...copy.field, ...copy.enemies].find((x) => x.uid === target.uid) ?? null) : null;
+  const ctx: SpellCtx = { paid: values, paidIdx: idx, events: [], hurt: () => {} };
+  let any = false;
+  let reason = "효과가 없습니다";
+  for (const op of d.ops) {
+    if (op.op === "draw") {
+      if (copy.drawPile.length + copy.discard.length > 0 && copy.hand.length - 1 < c.rules.handMax) any = true;
+      else reason = "뽑을 카드가 없습니다";
+      continue;
+    }
+    if (OP_SIDE[op.op] !== d.target && OP_SIDE[op.op] !== "none") continue;
+    const why = applyOp(c, copy, op, t, ctx, false);
+    if (why === null) any = true;
+    else reason = why;
+  }
+  return any ? null : reason;
+}
+
+export interface PlayOpts {
+  /** 낼 산판 인덱스를 정확히 지정 */
+  pay?: number[];
+  /** 이 인덱스들을 포함하는 지불을 우선 */
+  prefer?: number[];
+}
+
+/** 지불 선택 미리보기 (UI·봇). 낼 수 없으면 이유 */
+export function choosePayment(
+  c: GameContent,
+  s: BattleState,
+  d: SpellCardDef,
+  target: Combatant | null,
+  o: PlayOpts = {},
+): PayChoice | string {
+  if (o.pay) {
+    const ok = payCandidates(s, d.pay).some((x) => x.length === o.pay!.length && x.every((i) => o.pay!.includes(i)));
+    if (!ok) return "그 수로는 낼 수 없습니다";
+    const values = o.pay.map((i) => s.board[i].n);
+    const why = spellEffectReason(c, s, d, target, o.pay, values);
+    return why ?? { idx: o.pay, values };
+  }
+  if (!canPay(s, d.pay)) return "산판에 낼 수가 없습니다";
+  const opts = payOptions(c, s, d, target);
+  if (!opts.length) {
+    const first = payCandidates(s, d.pay)[0];
+    return spellEffectReason(c, s, d, target, first, first.map((i) => s.board[i].n)) ?? "효과가 없습니다";
+  }
+  const pre = o.prefer ?? [];
+  return opts.find((p) => pre.every((i) => p.idx.includes(i))) ?? (pre.length ? "그 수로는 낼 수 없습니다" : opts[0]);
+}
+
+/** 손패의 카드를 낸다. 유닛은 출격, 주문은 산판의 수로 비용을 내고 대상(targetUid)에 적용. */
+export function playCard(c: GameContent, s: BattleState, cardUid: number, targetUid?: string, o: PlayOpts = {}): ActionResult {
   if (s.phase !== "player") return { ok: false, reason: "전투가 끝났습니다" };
   const card = s.hand.find((k) => k.uid === cardUid);
   if (!card) return { ok: false, reason: "손패에 없는 카드" };
   const d = c.cards[card.id];
-  if (s.ep < d.cost) return { ok: false, reason: `EP 부족 (필요 ${d.cost})` };
   const events: BattleEvent[] = [];
 
   if (d.type === "unit") {
     if (s.field.length >= c.rules.fieldSize) return { ok: false, reason: `진영이 가득 찼습니다 (최대 ${c.rules.fieldSize})` };
     const u = card.unit ?? makeUnit(c, card);
     card.unit = undefined;
-    s.ep -= d.cost;
     s.hand = s.hand.filter((k) => k !== card);
     s.field.push(u);
     events.push({ type: "deploy", unit: u.uid, cardId: card.id });
@@ -332,38 +575,39 @@ export function playCard(c: GameContent, s: BattleState, cardUid: number, target
     if (!target) return { ok: false, reason: "적 유닛을 고르세요" };
   }
 
-  // 효과가 하나도 없으면 소모하지 않는다 (손해 카드 금지)
-  let anyEffect = false;
-  let reason = "효과가 없습니다";
-  for (const op of d.ops) {
-    if (op.op === "draw") {
-      if (s.drawPile.length + s.discard.length > 0 && s.hand.length - 1 < c.rules.handMax) anyEffect = true;
-      else reason = "뽑을 카드가 없습니다";
-      continue;
-    }
-    if (OP_SIDE[op.op] !== d.target) continue;
-    const why = applyOp(c, op, target, true);
-    if (why === null) anyEffect = true;
-    else reason = why;
-  }
-  if (!anyEffect) return { ok: false, reason };
+  const pay = choosePayment(c, s, d, target, o);
+  if (typeof pay === "string") return { ok: false, reason: pay };
 
-  s.ep -= d.cost;
   s.hand = s.hand.filter((k) => k !== card);
   (d.exhaust ? s.exhaust : s.discard).push(card);
   events.push({ type: "spell", cardId: card.id, target: target?.uid });
+  if (pay.values.length && !d.keep) {
+    events.push({ type: "board", who: card.id, what: "pay", before: pay.values, after: [] });
+    removeAt(s, pay.idx);
+  }
+  const ctx: SpellCtx = {
+    paid: pay.values,
+    paidIdx: pay.idx,
+    events,
+    hurt: (e, n) => {
+      if (!s.enemies.includes(e)) return;
+      const { killed } = applyDamage(e, n);
+      events.push({ type: "spellHit", target: e.uid, damage: n, killed });
+      if (killed) destroyEnemy(c, s, e, events);
+    },
+  };
   for (const op of d.ops) {
     if (op.op === "draw") events.push({ type: "draw", count: drawCards(c, s, op.n) });
-    else if (OP_SIDE[op.op] === d.target) applyOp(c, op, target, false);
+    else if (OP_SIDE[op.op] === d.target || OP_SIDE[op.op] === "none") applyOp(c, s, op, target, ctx, false);
   }
+  checkEnd(s, events);
   return { ok: true, events };
 }
 
 /** 주문을 쓸 수 있는지 미리 확인 (UI 표시·봇용) */
-export function canPlay(c: GameContent, s: BattleState, cardUid: number, targetUid?: string): string | null {
-  const snapshot = JSON.stringify(s);
-  const copy = JSON.parse(snapshot) as BattleState;
-  const r = playCard(c, copy, cardUid, targetUid);
+export function canPlay(c: GameContent, s: BattleState, cardUid: number, targetUid?: string, o: PlayOpts = {}): string | null {
+  const copy = JSON.parse(JSON.stringify(s)) as BattleState;
+  const r = playCard(c, copy, cardUid, targetUid, o);
   return r.ok ? null : r.reason;
 }
 
@@ -373,29 +617,122 @@ export function attack(c: GameContent, s: BattleState, unitUid: string, enemyUid
   const e = findEnemy(s, enemyUid);
   if (!u || !e) return { ok: false, reason: "대상이 없습니다" };
   if (u.dazed) return { ok: false, reason: "마비 상태 — 이번 턴 공격 불가" };
-  if (u.attacked) return { ok: false, reason: "이번 턴 이미 공격했습니다" };
-  if (s.ep < c.rules.attackCost) return { ok: false, reason: "EP 부족" };
-  s.ep -= c.rules.attackCost;
-  const ev = resolveAttack(c, s, u, e);
-  const events: BattleEvent[] = [ev];
-  if (ev.extraAttack && u.extra < c.rules.maxExtraAttacks) u.extra++;
+  if (u.attacked && u.bonus <= 0) return { ok: false, reason: "이번 턴 이미 공격했습니다" };
+  const events: BattleEvent[] = [];
+  const usedBonus = u.attacked;
+  const ev = resolveAttack(c, s, u, e, events);
+  if (usedBonus) u.bonus--;
+  else if (ev.extraAttack && u.extra < c.rules.maxExtraAttacks) u.extra++;
   else u.attacked = true;
-  if (ev.killed) destroyEnemy(s, e, events);
+  if (ev.killed) destroyEnemy(c, s, e, events);
   checkEnd(s, events);
   return { ok: true, events };
 }
 
-/** 퇴각: 유닛을 손패로 돌린다 (HP·강화 유지). */
+/** 퇴각: 이번 턴 공격 대신 유닛을 손패로 돌린다 (HP·강화 유지). */
 export function retreat(c: GameContent, s: BattleState, unitUid: string): ActionResult {
   if (s.phase !== "player") return { ok: false, reason: "전투가 끝났습니다" };
   const u = findUnit(s, unitUid);
   if (!u) return { ok: false, reason: "유닛이 없습니다" };
-  if (s.ep < c.rules.retreatCost) return { ok: false, reason: "EP 부족" };
+  if (u.attacked) return { ok: false, reason: "이미 공격한 유닛은 퇴각할 수 없습니다" };
   if (s.hand.length >= c.rules.handMax) return { ok: false, reason: "손패가 가득 찼습니다" };
-  s.ep -= c.rules.retreatCost;
+  u.attacked = true;
   s.field = s.field.filter((x) => x !== u);
   s.hand.push({ uid: u.cardUid, id: u.cardId, die: u.dice[0], unit: u });
   return { ok: true, events: [{ type: "retreat", unit: u.uid }] };
+}
+
+/** 적의 산판 기믹 (자기 행동 뒤) */
+function enemyGimmick(c: GameContent, s: BattleState, e: Enemy, events: BattleEvent[]) {
+  const g = c.enemies[e.enemyId]?.gimmick;
+  const R = c.rules;
+  const ev = (what: Extract<BattleEvent, { type: "board" }>["what"], before: number[], after: number[]) =>
+    events.push({ type: "board", who: e.uid, what, before, after });
+  switch (g) {
+    case "eatDivisor": {
+      const i = firstIdx(s, (n) => e.baseDef % n === 0);
+      if (i < 0) return;
+      ev("eat", [s.board[i].n], []);
+      removeAt(s, [i]);
+      e.hp++;
+      e.maxHp = Math.max(e.maxHp, e.hp);
+      return;
+    }
+    case "seal": {
+      if (s.board.filter((b) => b.seal === e.uid).length >= 2) return;
+      const i = largestIdx(s, () => true);
+      if (i < 0) return;
+      s.board[i].seal = e.uid;
+      ev("seal", [s.board[i].n], []);
+      return;
+    }
+    case "eatOdd": {
+      const i = firstIdx(s, (n) => n % 2 === 1);
+      if (i < 0) return;
+      ev("eat", [s.board[i].n], []);
+      removeAt(s, [i]);
+      const t = [...s.field].sort((a, b) => b.hp - a.hp)[0];
+      if (t) t.status.poison = Math.min(R.poisonCap, t.status.poison + 1);
+      return;
+    }
+    case "unpair": {
+      const p = findPair(s);
+      if (!p) return;
+      ev("unpair", [s.board[p[0]].n], []);
+      removeAt(s, [p[0]]);
+      return;
+    }
+    case "shuffle":
+      if (s.board.length < 2) return;
+      s.board = shuffle(s.rng, s.board);
+      ev("shuffle", [], []);
+      return;
+    case "succ": {
+      const before = s.board.map((b) => b.n);
+      for (const b of s.board) if (b.n < R.maxNum) b.n++;
+      if (before.length) ev("succ", before, s.board.map((b) => b.n));
+      return;
+    }
+    case "mersenne": {
+      const i = largestIdx(s, (n) => n >= 2 && isPow2(n));
+      if (i < 0) return;
+      const v = s.board[i].n;
+      s.board[i].n = v - 1;
+      ev("dec", [v], [v - 1]);
+      return;
+    }
+    case "carmichael": {
+      const i = largestIdx(s, (n) => isPrime(n) && n * 3 <= R.maxNum);
+      if (i < 0) return;
+      const v = s.board[i].n;
+      s.board[i].n = v * 3;
+      ev("carmichael", [v], [v * 3]);
+      return;
+    }
+    case "perfect": {
+      for (let k = 0; k < 2; k++) {
+        const i = firstIdx(s, (n) => e.baseDef % n === 0);
+        if (i < 0) return;
+        ev("eat", [s.board[i].n], []);
+        removeAt(s, [i]);
+        e.status.armor++;
+      }
+      return;
+    }
+    case "goldbach": {
+      const i = largestIdx(s, (n) => n >= 4 && n % 2 === 0);
+      if (i < 0) return;
+      const v = s.board[i].n;
+      const pq = goldbachSplit(v);
+      if (!pq) return;
+      removeAt(s, [i]);
+      for (const x of pq) place(c, s, x, "enemy", events);
+      ev("goldbach", [v], pq);
+      return;
+    }
+    default:
+      return;
+  }
 }
 
 /** 턴 종료: 적 턴을 진행하고 다음 플레이어 턴을 시작한다. */
@@ -412,7 +749,7 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
       e.status.poison--;
       const { killed } = applyDamage(e, 1);
       events.push({ type: "poisonTick", target: e.uid, killed });
-      if (killed) destroyEnemy(s, e, events);
+      if (killed) destroyEnemy(c, s, e, events);
     }
   }
   if (checkEnd(s, events)) return { ok: true, events };
@@ -427,16 +764,19 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
     for (let n = 0; n <= c.rules.maxExtraAttacks; n++) {
       const intent = enemyIntent(s, e);
       if (intent.kind !== "unit") {
+        const r = roll(e.dice, s.rng);
         s.commander.hp -= e.dmg;
-        events.push({ type: "commanderHit", attacker: e.uid, damage: e.dmg });
+        events.push({ type: "commanderHit", attacker: e.uid, damage: e.dmg, sum: r.sum });
+        if (c.enemies[e.enemyId]?.gimmick === "splitDice") for (const f of r.faces) place(c, s, f, "enemy", events);
+        else place(c, s, r.sum, "enemy", events);
         break;
       }
       const t = findUnit(s, intent.target)!;
-      const ev = resolveAttack(c, s, e, t);
-      events.push(ev);
+      const ev = resolveAttack(c, s, e, t, events);
       if (ev.killed) destroyUnit(s, t, events);
       if (!ev.extraAttack || !s.enemies.includes(e)) break;
     }
+    enemyGimmick(c, s, e, events);
     if (checkEnd(s, events)) return { ok: true, events };
   }
 
@@ -450,6 +790,7 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
       events.push({ type: "summon", enemy: ne.uid });
     }
   }
+  fitBoard(c, s, events);
   for (const u of s.field) u.status.taunt = false;
   startPlayerTurn(c, s, events);
   return { ok: true, events };

@@ -1,32 +1,19 @@
 import { DieSpec, distribution, sumRange } from "./dice";
 import { judge, Transform } from "./judge";
-import { isFibonacci, isPrime, isSquare } from "./numtheory";
+import { inClass } from "./board";
 import type { Condition, EffectDef } from "./types";
 
 /** 굴림 합이 조건을 만족하는가. max는 합의 최댓값 (큰 눈 판정용) */
 export function conditionHolds(cond: Condition, sum: number, max: number): boolean {
-  switch (cond) {
-    case "any":
-      return true;
-    case "prime":
-      return isPrime(sum);
-    case "even":
-      return sum % 2 === 0;
-    case "odd":
-      return sum % 2 !== 0;
-    case "square":
-      return isSquare(sum);
-    case "high":
-      return sum > max * 0.75; // 상위 ¼
-    case "fibonacci":
-      return isFibonacci(sum);
-  }
+  if (cond === "high") return sum > max * 0.75; // 상위 ¼
+  return inClass(cond, sum);
 }
+
+const NEEDS_HIT = new Set(["bonusDamage", "stun", "poison", "resOddDamage", "resPrimeStun", "resRunDamage", "eatEnemyPoison"]);
 
 /** 이 효과가 명중을 필요로 하는가 (대상에 거는 행동은 항상 명중 필요) */
 export function requiresHit(e: EffectDef): boolean {
-  const k = e.action.kind;
-  return !!e.onHit || k === "bonusDamage" || k === "stun" || k === "poison";
+  return !!e.onHit || NEEDS_HIT.has(e.action.kind);
 }
 
 export function effectTriggers(e: EffectDef, sum: number, max: number, hit: boolean): boolean {

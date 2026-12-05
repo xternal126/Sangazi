@@ -21,7 +21,7 @@ export interface BattleOutcome {
   timeout: boolean;
 }
 
-const MAX_TURNS = 30;
+const MAX_TURNS = 60;
 
 /** 전투 하나를 봇으로 끝까지 진행 */
 export function simBattle(

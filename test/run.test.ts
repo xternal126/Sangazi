@@ -193,13 +193,26 @@ describe("지휘력·층·무한 모드", () => {
     expect(run.floor).toBe(C.floors.length + 1);
     expect(floorScale(C, run.floor)!.hpMult).toBeGreaterThan(1);
   });
-  it("v1 저장을 v2로 옮긴다", () => {
+  it("v1 저장을 최신 버전으로 옮긴다", () => {
     const run = newRun(C, 23) as any;
     delete run.floor;
     delete run.command;
     delete run.endless;
     run.version = 1;
     const back = loadRun(C, JSON.stringify(run))!;
-    expect(back).toMatchObject({ version: 2, floor: 1, command: C.run.commandStart, endless: false });
+    expect(back).toMatchObject({ version: 3, floor: 1, command: C.run.commandStart, endless: false });
+  });
+  it("v2 저장의 진행 중 전투(EP 방식)는 처음부터 다시 시작", () => {
+    const run = newRun(C, 29);
+    const n = reachableNodes(run).find((o) => run.map.rows[o.r][o.c]?.enemies)!;
+    enterNode(C, run, n.r, n.c);
+    const old = JSON.parse(JSON.stringify(run));
+    old.version = 2;
+    delete old.battle.board;
+    old.battle.ep = 3;
+    const back = loadRun(C, JSON.stringify(old))!;
+    expect(back.screen).toBe("battle");
+    expect(back.battle!.board).toEqual([]);
+    expect(back.battle!.turn).toBe(1);
   });
 });

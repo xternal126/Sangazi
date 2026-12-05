@@ -40,7 +40,8 @@
 
 ## core 사용법 요약
 - core는 data를 import하지 않는다. 로스터는 `GameContent`(`src/data/index.ts`의 `CONTENT`)로 넘긴다 → 시뮬에서 수치만 바꾼 로스터를 쉽게 돌릴 수 있다.
-- 전투: `createBattle(content, {deck, enemies, commander, seed})` → `playCard` / `attack` / `retreat` / `endTurn`. 상태는 JSON 직렬화 가능, 난수 시드가 상태 안에 있어 재현된다. 각 행동은 `BattleEvent[]`를 돌려준다 (UI 연출·시뮬 통계용).
+- 전투: `createBattle(content, {deck, enemies, commander, seed})` → `playCard(c, s, cardUid, target?, {pay?|prefer?})` / `attack` / `retreat` / `endTurn`. EP 없음: 출격 무료, 유닛당 턴 1공격, 주문은 산판의 수로 지불.
+- 산판: `src/core/board.ts` (`place`, `payCandidates`, `inClass`, `costLabel`). 상태 `s.board`(앞이 오래된 수). 지불 미리보기 `choosePayment`·`payOptions` (battle.ts). 상태는 JSON 직렬화 가능, 난수 시드가 상태 안에 있어 재현된다. 각 행동은 `BattleEvent[]`를 돌려준다 (UI 연출·시뮬 통계용).
 - 원정: `src/core/run.ts` (`newRun` → `enterNode` → `finishBattle` → `takeReward` / 상점·휴식·개조 함수). 수치는 `src/data/run.ts`.
 - 저장: `src/core/save.ts` (`RUN_VERSION`, `MIGRATIONS`, 없어진 카드·적 정리, 전투 중 저장 가능). localStorage 키 `sangazi_run`.
 - 적 의도: `enemyIntent(state, enemy)`. 효과 발동률: `triggerProb(effect, dice, def)`. 로스터 검사: `validateContent(content)`.

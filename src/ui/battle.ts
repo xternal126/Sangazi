@@ -2,10 +2,11 @@
  * 전투 화면. core 상태를 그리고, 입력을 core 행동으로 넘기고, 돌려받은 이벤트로 연출한다.
  */
 import { attack, canAttack, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat } from "../core/battle";
+import { boardSize, canPay, CLASS_NAME, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
 import { divisors } from "../core/numtheory";
 import { hitProb, hittingSums } from "../core/judge";
-import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, Unit } from "../core/types";
+import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, NumClass, SpellCardDef, Unit } from "../core/types";
 import { cardHTML as cardView, sortCards } from "./cardview";
 import { popAt, sleep, stampAt, toast } from "./fx";
 import { bitsHTML, emblemSVG, INK, RED, rodSVG } from "./svg";
@@ -28,6 +29,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   const s = o.state;
   let sel: string | null = null; // 공격 준비 유닛
   let selCard: number | null = null; // 대상 고르는 중인 주문
+  let prefer: number[] = []; // 지불에 꼭 쓸 산판 인덱스
   let busy = false;
   let last = "";
   const log: string[] = [];
@@ -65,16 +67,18 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     const defTxt = u.def !== u.baseDef ? `${u.def}<small>*</small>` : `${u.def}`;
     const st = u.status;
     const icons =
-      (st.shield ? "🛡️" : "") + (st.taunt ? "🏹" : "") + (st.revive ? "💎" : "") + (st.transforms.length ? "✨" : "") +
+      (st.armor ? `🛡️${st.armor}` : "") + (st.key ? `🔑${st.key}` : "") + (!isE && (u as Unit).bonus ? `+${(u as Unit).bonus}⚔` : "") + (st.taunt ? "🏹" : "") + (st.revive ? "💎" : "") + (st.transforms.length ? "✨" : "") +
       (st.poison > 0 ? `🩸${st.poison}` : "") + (st.stunned || (!isE && (u as Unit).dazed) ? "😵" : "") +
       (!isE && (u as Unit).extra ? `⟳${(u as Unit).extra}` : "");
     let below = "";
     if (isE) {
       const e = u as Enemy;
       const it = enemyIntent(s, e);
-      if (it.kind === "stunned") below = `<div class="intent">😵 다음 턴 행동 불가</div>`;
-      else if (it.kind === "commander") below = `<div class="intent">→ <b>지휘관 직격 -${e.dmg}</b></div>`;
-      else below = `<div class="intent">→ ${name(it.target)} <b>${pct(it.prob)}</b> · 피해${e.dmg}</div>`;
+      const note = c.enemies[e.enemyId]?.note;
+      if (note) below += `<div class="gm">${note}</div>`;
+      if (it.kind === "stunned") below += `<div class="intent">😵 다음 턴 행동 불가</div>`;
+      else if (it.kind === "commander") below += `<div class="intent">→ <b>지휘관 직격 -${e.dmg}</b></div>`;
+      else below += `<div class="intent">→ ${name(it.target)} <b>${pct(it.prob)}</b> · 피해${e.dmg}</div>`;
       if (atk) {
         const p = hitProb(atk.dice, e.def, atk.status.transforms);
         const rg = sumRange(atk.dice);
@@ -107,8 +111,26 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
 
   function cardHTML(k: BattleCard): string {
     const d = c.cards[k.id];
-    const cls = (s.ep < d.cost ? " na" : "") + (selCard === k.uid ? " sel" : "");
+    const na = d.type === "unit" ? s.field.length >= c.rules.fieldSize : d.pay.kind !== "free" && !canPay(s, d.pay);
+    const cls = (na ? " na" : "") + (selCard === k.uid ? " sel" : "");
     return cardView(c, k, { cls, attrs: ` data-a="hand" data-card="${k.uid}"` });
+  }
+
+  /** 지불 미리보기: prefer를 포함하는 첫 후보 */
+  function previewPay(d: SpellCardDef): number[] {
+    const cands = payCandidates(s, d.pay);
+    if (d.pay.kind === "class" && d.pay.count === 1) cands.sort((a, b) => s.board[b[0]].n - s.board[a[0]].n);
+    return cands.find((x) => prefer.every((i) => x.includes(i))) ?? [];
+  }
+
+  function boardHTML(payIdx: number[]): string {
+    const size = boardSize(c, s);
+    const cells = s.board.map((b, i) => {
+      const cls = "bn" + (b.from === "enemy" ? " en" : "") + (b.pin ? " pin" : "") + (b.seal ? " seal" : "") + (payIdx.includes(i) ? " pay" : "") + (prefer.includes(i) ? " pref" : "");
+      return `<div class="${cls}" data-a="bnum" data-i="${i}">${b.n}${b.pin ? "<i>📌</i>" : ""}${b.seal ? "<i>🔒</i>" : ""}</div>`;
+    });
+    for (let i = s.board.length; i < size; i++) cells.push('<div class="bn empty"></div>');
+    return `<div class="zl">산판 (${s.board.length}/${size}) <small>왼쪽이 오래된 수 · 빨강은 적의 수</small></div><div class="board" style="grid-template-columns:repeat(${Math.max(size, s.board.length)},1fr)">${cells.join("")}</div>`;
   }
 
   function render() {
@@ -122,21 +144,22 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     let hint: string;
     if (s.phase !== "player") hint = "전투 종료";
     else if (busy) hint = "…";
-    else if (scDef) hint = `${scDef.name}: ${spellTarget === "ally" ? "아군" : "적"} 유닛을 탭하세요`;
-    else if (atk) hint = `${atk.name} 공격 태세 — 적을 탭 (${c.rules.attackCost}EP) · 초록 약수가 사정거리 안`;
-    else hint = "손패 유닛을 내거나, 내 유닛을 탭해 공격 준비";
-    const pips = "●".repeat(Math.max(0, Math.min(s.ep, s.epMax))) + "○".repeat(Math.max(0, s.epMax - s.ep)) + (s.ep > s.epMax ? ` +${s.ep - s.epMax}` : "");
+    else if (scDef && scDef.type === "spell")
+      hint = `${scDef.name} (${costText(scDef.pay)}): ${spellTarget === "none" ? "카드를 한 번 더 탭하면 사용" : (spellTarget === "ally" ? "아군" : "적") + " 유닛을 탭"} · 산판 수를 탭해 지불 수 바꾸기`;
+    else if (atk) hint = `${atk.name} 공격 태세 — 적을 탭 · 초록 약수가 사정거리 안`;
+    else hint = "유닛을 내고, 내 유닛을 탭해 공격 → 굴린 수가 산판에 쌓임";
+    const payIdx = scDef && scDef.type === "spell" ? previewPay(scDef) : [];
     const empties = Math.max(0, c.rules.fieldSize - s.field.length);
     app.innerHTML = `
     <div class="bar"><span data-uid="cmd">지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</span><span>${o.title} · ${s.turn}턴</span><button class="ghost" data-a="menu">메뉴</button></div>
     <div class="zl">적 진영</div>
     <div class="field">${s.enemies.map((e) => unitHTML(e, atk, spellTarget)).join("")}</div>
-    <div class="mid"><div class="ep">EP ${pips}</div><div class="hint">${hint}</div><div class="last">${last || "&nbsp;"}</div></div>
+    <div class="mid">${boardHTML(payIdx)}<div class="hint">${hint}</div><div class="last">${last || "&nbsp;"}</div></div>
     <div class="zl">내 진영 (${s.field.length}/${c.rules.fieldSize})</div>
     <div class="field">${s.field.map((u) => unitHTML(u, atk, spellTarget)).join("")}${'<div class="slot0">빈 칸</div>'.repeat(empties)}</div>
     <div class="hand">${s.hand.map((k) => cardHTML(k)).join("") || '<span class="hint">손패 없음</span>'}</div>
     <div class="btns">
-      <button data-a="retreat" ${atk && s.ep >= c.rules.retreatCost && !busy ? "" : "disabled"}>퇴각 ${c.rules.retreatCost}EP</button>
+      <button data-a="retreat" ${atk && !atk.attacked && !busy ? "" : "disabled"}>퇴각</button>
       <button data-a="cancel" class="ghost" ${atk || sc ? "" : "disabled"}>취소</button>
       <button data-a="pile" class="ghost">덱${s.drawPile.length}·버림${s.discard.length}</button>
       <button data-a="endturn" class="end" ${busy || s.phase !== "player" ? "disabled" : ""}>턴 종료</button>
@@ -181,9 +204,16 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
             stampAt(ev.target);
             const cur = hp.get(ev.target);
             if (cur) setHp(ev.target, ev.revived ? 1 : cur[0] - ev.damage);
-          } else popAt(ev.target, ev.shielded ? "🛡️" : "✕", "miss");
+          } else popAt(ev.target, "✕", "miss");
           await sleep(slow ? 900 : 380);
           break;
+        case "spellHit": {
+          popAt(ev.target, `-${ev.damage}`, "hit");
+          const cur = hp.get(ev.target);
+          if (cur) setHp(ev.target, cur[0] - ev.damage);
+          await sleep(500);
+          break;
+        }
         case "commanderHit": {
           cmdHp -= ev.damage;
           const el = app.querySelector('[data-uid="cmd"]');
@@ -240,11 +270,13 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       if (!k) return;
       const d = c.cards[k.id];
       if (selCard === uid) {
+        if (d.type === "spell" && d.target === "none") return castOn(undefined, "none");
         selCard = null;
+        prefer = [];
         return render();
       }
-      if (s.ep < d.cost) return toast(`EP 부족 (필요 ${d.cost})`);
-      if (d.type === "unit" || d.target === "none") {
+      if (d.type === "spell" && d.pay.kind !== "free" && !canPay(s, d.pay)) return toast(`산판에 낼 수가 없습니다 (${costText(d.pay)})`);
+      if (d.type === "unit") {
         const r = playCard(c, s, uid);
         if (!r.ok) return toast(r.reason);
         sel = null;
@@ -254,6 +286,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       }
       if (d.target === "ally" && !s.field.length) return toast("진영에 유닛이 없습니다");
       selCard = uid;
+      prefer = [];
       sel = null;
       render();
     },
@@ -268,7 +301,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       }
       if (u.dazed) return toast("마비 상태 — 이번 턴 공격 불가");
       if (u.attacked) return toast("이번 턴 이미 공격했습니다");
-      if (!canAttack(c, s, u)) return toast(`EP 부족 (공격 ${c.rules.attackCost}EP)`);
+      if (!canAttack(c, s, u)) return toast("공격할 수 없습니다");
       sel = uid;
       render();
     },
@@ -292,9 +325,32 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       record(r.events);
       render();
     },
+    bnum(el) {
+      const i = +el.dataset.i!;
+      const b = s.board[i];
+      if (!b) return;
+      const k = selCard != null ? s.hand.find((x) => x.uid === selCard) : undefined;
+      const d = k ? c.cards[k.id] : undefined;
+      if (!d || d.type !== "spell") {
+        const cls = (Object.keys(CLASS_NAME) as NumClass[]).filter((x) => x !== "any" && inClass(x, b.n, b.from)).map((x) => CLASS_NAME[x]);
+        return toast(`${b.n}: ${cls.join(", ") || "특별한 계열 없음"}${b.seal ? " · 봉인됨" : ""}${b.pin ? " · 고정" : ""}`);
+      }
+      if (b.seal) return toast("봉인된 수는 낼 수 없습니다");
+      if (prefer.includes(i)) prefer = prefer.filter((x) => x !== i);
+      else {
+        const next = [...prefer, i];
+        if (!payCandidates(s, d.pay).some((x) => next.every((j) => x.includes(j)))) {
+          // 한 개짜리 비용이면 바꿔 끼우기
+          if (payCandidates(s, d.pay).some((x) => x.includes(i))) prefer = [i];
+          else return toast(`${b.n}은(는) 이 비용에 쓸 수 없습니다 (${costText(d.pay)})`);
+        } else prefer = next;
+      }
+      render();
+    },
     cancel() {
       sel = null;
       selCard = null;
+      prefer = [];
       render();
     },
     pile: showPile,
@@ -305,6 +361,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     endturn() {
       sel = null;
       selCard = null;
+      prefer = [];
       // 손패를 비운 화면에서 적 턴을 보여준다
       const r = endTurn(c, s);
       if (!r.ok) return toast(r.reason);
@@ -315,17 +372,20 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     },
   };
 
-  function castOn(uid: string, side: "ally" | "enemy") {
+  function castOn(uid: string | undefined, side: "ally" | "enemy" | "none") {
     const k = s.hand.find((x) => x.uid === selCard);
     if (!k) return;
     const d = c.cards[k.id];
-    if (d.type !== "spell" || d.target !== side) return toast(side === "ally" ? "적 유닛을 탭하세요" : "아군 유닛을 탭하세요");
-    const r = playCard(c, s, k.uid, uid);
+    if (d.type !== "spell") return;
+    if (d.target !== side) return toast(d.target === "none" ? "카드를 한 번 더 탭하면 사용" : d.target === "enemy" ? "적 유닛을 탭하세요" : "아군 유닛을 탭하세요");
+    const r = playCard(c, s, k.uid, uid, { prefer });
     if (!r.ok) return toast(r.reason);
     selCard = null;
+    prefer = [];
+    if (r.events.some((e) => e.type === "spellHit" || e.type === "won")) return void play(r.events, false);
     record(r.events);
     render();
-    popAt(uid, "✦", "good");
+    if (uid) popAt(uid, "✦", "good");
   }
 
   const onClick = (e: Event) => {

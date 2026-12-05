@@ -83,7 +83,7 @@ function choose(c: GameContent, run: RunState, ids: string[], strat: Strategy, r
 function botModTarget(c: GameContent, run: RunState): number | null {
   const units = run.deck
     .filter((k) => c.cards[k.id].type === "unit" && modResult(c, k, "down"))
-    .sort((a, b) => c.cards[b.id].cost - c.cards[a.id].cost);
+    .sort((a, b) => (c.cards[b.id] as UnitCardDef).cost - (c.cards[a.id] as UnitCardDef).cost);
   return units[0]?.uid ?? null;
 }
 

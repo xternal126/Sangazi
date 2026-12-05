@@ -13,6 +13,8 @@ export const SAVE_KEY = "sangazi_run";
 const MIGRATIONS: Record<number, (raw: any) => any> = {
   // v1 → v2: 층·지휘력·무한 모드 추가
   1: (raw) => ({ ...raw, floor: 1, command: null, endless: false }),
+  // v2 → v3: 산판 개편 (EP 폐지). 진행 중 전투는 처음부터 다시
+  2: (raw) => ({ ...raw, battle: null }),
 };
 
 export function serializeRun(run: RunState): string {
@@ -73,6 +75,7 @@ function battleValid(c: GameContent, b: BattleState, ended = false): boolean {
   const cards = [...b.drawPile, ...b.hand, ...b.discard, ...b.exhaust];
   return (
     (ended || b.phase === "player") &&
+    Array.isArray(b.board) &&
     cards.every((k) => c.cards[k.id]) &&
     b.field.every((u) => c.cards[u.cardId]) &&
     b.enemies.every((e) => c.enemies[e.enemyId])

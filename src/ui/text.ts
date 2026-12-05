@@ -6,10 +6,23 @@ export function fxClass(e: EffectDef): string {
   switch (e.action.kind) {
     case "extraAttack":
     case "bonusDamage":
+    case "resOddDamage":
+    case "resRunDamage":
       return "fx-atk";
-    case "gainEp":
+    case "place":
+    case "dupIfPresent":
+    case "nextTriangular":
+    case "factorRoll":
+    case "fibNext":
+    case "twinPrime":
+    case "mergePair":
+    case "splitLargest":
+    case "startFactor":
+    case "startMersenne":
       return "fx-ep";
     case "heal":
+    case "resSquareGuard":
+    case "eatDivisor":
       return "fx-heal";
     default:
       return "fx-deb";
@@ -32,8 +45,7 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
     case "attack": {
       const faces = `[${ev.faces.join(",")}]`;
       let t = `<b>${name(ev.attacker)}</b> 🎲${faces}=<b>${ev.sum}</b> → ${name(ev.target)}(${defOf(ev.target)}): `;
-      if (ev.shielded) t += "🛡️ 방패로 무효";
-      else if (ev.hit) t += `<b class="hitc">명중 -${ev.damage}</b>`;
+      if (ev.hit) t += `<b class="hitc">명중 -${ev.damage}</b>` + (ev.absorbed ? ` 🛡️${ev.absorbed}` : "");
       else t += "빗나감";
       const fx = ev.triggered.map((id) => c.effects[id]?.label).filter(Boolean);
       if (fx.length) t += ` <small>(${fx.join(", ")})</small>`;
@@ -43,7 +55,14 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
       return t;
     }
     case "commanderHit":
-      return `<b>${name(ev.attacker)}</b> → 진영을 우회해 지휘관 직격 <b class="hitc">-${ev.damage}</b>`;
+      return `<b>${name(ev.attacker)}</b> 🎲${ev.sum} → 지휘관 직격 <b class="hitc">-${ev.damage}</b>`;
+    case "spellHit":
+      return `✦ ${name(ev.target)} <b class="hitc">-${ev.damage}</b>${ev.killed ? " 💀" : ""}`;
+    case "place":
+    case "pushOut":
+      return null;
+    case "board":
+      return boardText(c, ev, name);
     case "poisonTick":
       return `🩸 ${name(ev.target)} 독 -1${ev.killed ? " 💀" : ""}`;
     case "stunSkip":
@@ -65,6 +84,43 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
     case "lost":
       return "💀 지휘관이 쓰러졌습니다";
     case "draw":
+      return null;
+  }
+}
+
+const L = (a: number[]) => a.join("·");
+
+function boardText(c: GameContent, ev: Extract<BattleEvent, { type: "board" }>, name: (uid: string) => string): string | null {
+  const who = c.cards[ev.who]?.name ?? name(ev.who);
+  switch (ev.what) {
+    case "pay":
+      return null;
+    case "factor":
+      return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)} 분해`;
+    case "merge":
+      return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)} 합침`;
+    case "split":
+      return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)} 쪼갬`;
+    case "eat":
+      return `🧮 ${who}: ${L(ev.before)} 먹음`;
+    case "dec":
+      return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)}`;
+    case "seal":
+      return `🔒 ${who}: ${L(ev.before)} 봉인`;
+    case "unseal":
+      return `🔓 봉인 풀림: ${L(ev.after)}`;
+    case "unpair":
+      return `🧮 ${who}: ${L(ev.before)} 쌍을 깨뜨림`;
+    case "shuffle":
+      return `🧮 ${who}: 산판을 섞음`;
+    case "succ":
+      return `🧮 ${who}: 모든 수 +1`;
+    case "carmichael":
+      return `🧮 ${who}: 소수 ${L(ev.before)} → ${L(ev.after)}`;
+    case "goldbach":
+      return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)}`;
+    case "pin":
+    case "full":
       return null;
   }
 }
