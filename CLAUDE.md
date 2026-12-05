@@ -34,7 +34,9 @@
 - `npm test` — 단위 테스트 (vitest, `test/`)
 - `npm run typecheck` — 타입 검사
 - `npm run build` — 타입 검사 후 `dist/sangaji.html` 생성 (단일 파일)
-- `npm run sim` — 밸런스 리포트 (M2에서 추가 예정)
+- `npm run sim -- [N=20] [원정=300]` — 밸런스 리포트 → `reports/latest.md` (기본 약 12초)
+  - `sim/bot.ts`: 휴리스틱 봇. 주문은 카드별 규칙 없이 상태 평가값(공격 기대값 − 적 위협) 증가로 고른다 → 새 카드도 그대로 평가됨
+  - `sim/expedition.ts`: 원정은 고정 경로 근사. M4에서 실제 지도·상점 로직을 core로 옮기면 그걸 쓰게 바꾼다
 
 ## core 사용법 요약
 - core는 data를 import하지 않는다. 로스터는 `GameContent`(`src/data/index.ts`의 `CONTENT`)로 넘긴다 → 시뮬에서 수치만 바꾼 로스터를 쉽게 돌릴 수 있다.

@@ -7,6 +7,9 @@ const list: EnemyDef[] = [
   { id: "prime7", name: "소수 파수꾼 7", def: 7, dice: ["1d4"], hp: 4, dmg: 1, effects: [] },
   { id: "square_guard", name: "제곱 방패병", def: 49, dice: ["1d6"], hp: 5, dmg: 1, effects: [], shield: true },
   { id: "stinger", name: "독침병", def: 27, dice: ["1d8"], hp: 3, dmg: 1, effects: ["hit_poison"] },
+  // 정예: 서로 다른 소수 방어 둘
+  { id: "twin11", name: "쌍둥이 소수 11", def: 11, dice: ["1d8"], hp: 5, dmg: 1, effects: ["prime_stun"] },
+  { id: "twin13", name: "쌍둥이 소수 13", def: 13, dice: ["1d8"], hp: 5, dmg: 1, effects: ["prime_extra"] },
   {
     id: "mersenne31",
     name: "메르센 31",
@@ -25,5 +28,6 @@ export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(list.map((e)
 export const ENCOUNTERS = {
   early: [["even_soldier", "odd_soldier"], ["prime7", "even_soldier"], ["stinger", "odd_soldier"]],
   late: [["square_guard", "prime7"], ["stinger", "stinger", "even_soldier"]],
+  elite: [["twin11", "twin13"]],
   boss: [["mersenne31", "even_soldier"]],
 };
