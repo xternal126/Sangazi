@@ -32,18 +32,18 @@ const list: CardDef[] = [
   { type: "spell", id: "bless", name: "소수의 축복", cost: 2, rarity: 2, target: "ally", ops: [{ op: "grantEffect", effect: "prime_extra" }], text: "이번 전투: 소수가 나오면 추가 공격" },
   { type: "spell", id: "descent", name: "무한강하법", cost: 2, rarity: 2, target: "ally", ops: [{ op: "shrinkDie" }, { op: "transform", t: "notCoprime" }], text: "주사위 한 단계 축소 + 이번 턴 서로소가 아니어도 명중" },
   // ── 주문 · 아군 보호
-  { type: "spell", id: "reduce", name: "약분", cost: 1, rarity: 0, target: "ally", ops: [{ op: "reduceDef" }], text: "아군 방어 수 ÷ 최소 소인수 (합성수만) — 약수가 줄어 맞기 어려워짐" },
+  { type: "spell", id: "reduce", name: "약분", cost: 1, rarity: 0, target: "ally", ops: [{ op: "reduceDef" }], text: "아군 방어 수 ÷ 최소 소인수 (합성수만)" },
   { type: "spell", id: "sq_shield", name: "제곱 방패", cost: 1, rarity: 0, target: "ally", ops: [{ op: "shield" }], text: "받는 합이 제곱수면 1회 무효" },
   { type: "spell", id: "taunt", name: "도발", cost: 1, rarity: 0, target: "ally", ops: [{ op: "taunt" }], text: "다음 적 턴, 적이 이 유닛만 노림" },
   { type: "spell", id: "oath", name: "불멸의 서약", cost: 1, rarity: 1, target: "ally", ops: [{ op: "revive" }], text: "다음 치명상을 HP 1로 버팀" },
   // ── 주문 · 적 약화
-  { type: "spell", id: "double", name: "배가", cost: 1, rarity: 0, target: "enemy", ops: [{ op: "multiplyDef", factor: 2 }], text: "적 방어 수 ×2 — 약수가 늘어남" },
-  { type: "spell", id: "triple", name: "세제곱근의 역", cost: 1, rarity: 1, target: "enemy", ops: [{ op: "multiplyDef", factor: 3 }], text: "적 방어 수 ×3 — 3의 배수 열쇠가 생김" },
-  { type: "spell", id: "add_die", name: "덧셈", cost: 1, rarity: 0, target: "enemy", ops: [{ op: "addDie", die: "1d4" }], text: "적에게 1d4 추가 — 1의 열쇠를 잃음" },
+  { type: "spell", id: "double", name: "배가", cost: 1, rarity: 0, target: "enemy", ops: [{ op: "multiplyDef", factor: 2 }], text: "적 방어 수 ×2" },
+  { type: "spell", id: "triple", name: "세제곱근의 역", cost: 1, rarity: 1, target: "enemy", ops: [{ op: "multiplyDef", factor: 3 }], text: "적 방어 수 ×3" },
+  { type: "spell", id: "add_die", name: "덧셈", cost: 1, rarity: 0, target: "enemy", ops: [{ op: "addDie", die: "1d4" }], text: "적에게 1d4 추가" },
   { type: "spell", id: "expand", name: "확장", cost: 1, rarity: 0, target: "enemy", ops: [{ op: "growDie" }], text: "적 첫 주사위 한 단계 확장" },
   // ── 주문 · 즉시
-  { type: "spell", id: "insight", name: "직관", cost: 0, rarity: 0, target: "none", ops: [{ op: "draw", n: 1 }], exhaust: true, text: "1장 뽑기 · 소멸" },
-  { type: "spell", id: "induction", name: "귀납법", cost: 0, rarity: 1, target: "none", ops: [{ op: "draw", n: 2 }], exhaust: true, text: "2장 뽑기 · 소멸" },
+  { type: "spell", id: "insight", name: "직관", cost: 0, rarity: 0, target: "none", ops: [{ op: "draw", n: 1 }], exhaust: true, text: "1장 뽑기" },
+  { type: "spell", id: "induction", name: "귀납법", cost: 0, rarity: 1, target: "none", ops: [{ op: "draw", n: 2 }], exhaust: true, text: "2장 뽑기" },
 ];
 
 export const CARDS: Record<string, CardDef> = Object.fromEntries(list.map((c) => [c.id, c]));
