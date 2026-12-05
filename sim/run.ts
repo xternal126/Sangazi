@@ -5,18 +5,18 @@
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { hitProb } from "../src/core/judge";
-import type { GameContent, UnitCardDef } from "../src/core/types";
+import type { Encounters, GameContent, UnitCardDef } from "../src/core/types";
 import { validateContent } from "../src/core/validate";
-import { CONTENT, STARTER_DECK } from "../src/data";
+import { CONTENT } from "../src/data";
 import { deckOf, simBattle, Stats } from "./battle";
-import { simRun } from "./expedition";
-import type { Encounters } from "../src/core/types";
+import { simRun, Strategy } from "./expedition";
 
 const N = +(process.argv[2] ?? 20);
 const RUNS = +(process.argv[3] ?? 300);
 
 const c: GameContent = CONTENT;
-const enc = c.encounters;
+const HP = c.run.commanderHp;
+const STARTER = c.run.starterDeck;
 const problems = validateContent(c);
 if (problems.length) {
   console.error("로스터 검사 실패:\n" + problems.join("\n"));
@@ -36,25 +36,29 @@ interface DeckEval {
   battles: number;
 }
 
-function evalDeck(ids: string[], n: number, seed = 1): DeckEval {
+/** floors: 평가할 층 번호들 (1부터) */
+function evalDeck(ids: string[], n: number, floors: number[], seed = 1): DeckEval {
   const stats: Stats = {};
   let w = 0, turns = 0, hpLost = 0, tot = 0, to = 0;
   const per: DeckEval["per"] = {};
-  for (const [kind, wt] of WEIGHTS) {
-    for (const enemies of enc[kind]) {
-      let ww = 0, tt = 0;
-      const m = n * wt;
-      for (let i = 0; i < m; i++) {
-        const r = simBattle(c, deckOf(ids), enemies, 30, 30, seed * 100003 + tot, stats);
-        ww += +r.win;
-        tt += r.turns;
-        hpLost += 30 - r.hp;
-        to += +r.timeout;
-        tot++;
+  for (const f of floors) {
+    const enc = c.floors[f - 1];
+    for (const [kind, wt] of WEIGHTS) {
+      for (const enemies of enc[kind]) {
+        let ww = 0, tt = 0;
+        const m = n * wt;
+        for (let i = 0; i < m; i++) {
+          const r = simBattle(c, deckOf(ids), enemies, HP, HP, seed * 100003 + tot, stats);
+          ww += +r.win;
+          tt += r.turns;
+          hpLost += HP - r.hp;
+          to += +r.timeout;
+          tot++;
+        }
+        w += ww;
+        turns += tt;
+        per[`${f}층 ${kind}:${enemies.map((id) => c.enemies[id].def).join("·")}`] = { win: ww / m, turns: tt / m };
       }
-      w += ww;
-      turns += tt;
-      per[`${kind}:${enemies.map((id) => c.enemies[id].def).join("·")}`] = { win: ww / m, turns: tt / m };
     }
   }
   return { win: w / tot, turns: turns / tot, hpLost: hpLost / tot, timeout: to / tot, per, stats, battles: tot };
@@ -68,57 +72,79 @@ const table = (head: string[], rows: (string | number)[][]) =>
 
 const t0 = Date.now();
 const out: string[] = [];
-out.push(`# 밸런스 리포트`, ``, `전투당 반복 ${N} (가중 초반3·후반3·정예2·보스4) · 원정 ${RUNS}회 · 임시 로스터`, ``);
+out.push(`# 밸런스 리포트`, ``, `전투당 반복 ${N} (가중 초반3·후반3·정예2·보스4) · 원정 ${RUNS}회 · ${c.floors.length}층 · 지휘력 ${c.run.commandStart}`, ``);
 
-// 1. 코스트 곡선
-const allEnemies = Object.values(c.enemies);
+// 1. 코스트 곡선 (1층 기준)
+const f1Enemies = [...new Set(Object.values(c.floors[0]).flat(2) as string[])].map((id) => c.enemies[id]);
 const units = Object.values(c.cards).filter((d): d is UnitCardDef => d.type === "unit");
 const curve = units
   .map((u) => {
-    const atk = allEnemies.reduce((a, e) => a + hitProb([u.die], e.def), 0) / allEnemies.length;
-    const dfn = allEnemies.reduce((a, e) => a + hitProb(e.dice, u.def), 0) / allEnemies.length;
-    const r = evalDeck(Array(6).fill(u.id), N);
+    const atk = f1Enemies.reduce((a, e) => a + hitProb([u.die], e.def), 0) / f1Enemies.length;
+    const dfn = f1Enemies.reduce((a, e) => a + hitProb(e.dice, u.def), 0) / f1Enemies.length;
+    const r = evalDeck(Array(6).fill(u.id), N, [1]);
     return { u, atk, dfn, r };
   })
   .sort((a, b) => a.u.cost - b.u.cost || a.r.turns - b.r.turns);
-out.push(`## 1. 코스트 곡선 (같은 유닛 6장 덱)`, ``, `공격: 적 평균 명중률 · 피격: 적이 이 유닛을 맞힐 확률`, ``);
-out.push(table(["유닛", "코", "주사위", "공격", "피격", "턴", "승률"], curve.map(({ u, atk, dfn, r }) => [u.name, u.cost, u.die, pct(atk), pct(dfn), f1(r.turns), pct(r.win)])));
+out.push(`## 1. 코스트 곡선 (같은 유닛 6장 덱, 1층 적)`, ``, `공격: 적 평균 명중률 · 피격: 적이 이 유닛을 맞힐 확률`, ``);
+out.push(table(["유닛", "코", "주사위", "방어", "공격", "피격", "턴", "승률"], curve.map(({ u, atk, dfn, r }) => [u.name, u.cost, u.die, u.def, pct(atk), pct(dfn), f1(r.turns), pct(r.win)])));
 const byCost = new Map<number, number[]>();
 for (const { u, r } of curve) byCost.set(u.cost, [...(byCost.get(u.cost) ?? []), r.turns]);
 out.push(``, `코스트별 평균 턴: ` + [...byCost].map(([k, v]) => `${k}→${f1(v.reduce((a, b) => a + b) / v.length)}`).join(" · "), ``);
 
 // 2. 시작 덱
-const base = evalDeck(STARTER_DECK, N);
-out.push(`## 2. 시작 덱`, ``, `전체 승률 ${pct(base.win)} · 평균 ${f1(base.turns)}턴 · 지휘관 피해 ${f1(base.hpLost)} · 30턴 시간초과 ${pct(base.timeout)}`, ``);
+const base = evalDeck(STARTER, N, [1]);
+out.push(`## 2. 시작 덱 (1층)`, ``, `전체 승률 ${pct(base.win)} · 평균 ${f1(base.turns)}턴 · 지휘관 피해 ${f1(base.hpLost)} · 30턴 초과 ${pct(base.timeout)}`, ``);
 out.push(table(["전투 (방어 수)", "승률", "턴"], Object.entries(base.per).map(([k, v]) => [k, pct(v.win), f1(v.turns)])));
 out.push(``);
 
 // 3. 카드 2장 추가
 const adds = Object.values(c.cards)
   .map((d) => {
-    const r = evalDeck([...STARTER_DECK, d.id, d.id], N);
+    const r = evalDeck([...STARTER, d.id, d.id], N, [1]);
     const used = (r.stats[d.id]?.played ?? 0) / r.battles;
     return { d, dt: r.turns - base.turns, dw: r.win - base.win, dh: r.hpLost - base.hpLost, used };
   })
   .sort((a, b) => a.dt - b.dt);
-out.push(`## 3. 시작 덱 + 카드 2장`, ``, `턴·승률·지휘관 피해 변화 (턴은 줄수록 좋음) · 사용: 전투당 사용 횟수`, ``);
+out.push(`## 3. 시작 덱 + 카드 2장 (1층)`, ``, `턴은 줄수록 좋음 · 사용: 전투당 사용 횟수 (시작 덱에 있던 같은 카드 포함)`, ``);
 out.push(table(["카드", "코", "Δ턴", "Δ승률", "Δ피해", "사용"], adds.map(({ d, dt, dw, dh, used }) => [d.name, d.cost, sgn(dt), sgn(dw * 100, 0) + "%p", sgn(dh), used.toFixed(1)])));
 out.push(``);
 
 // 4. 원정
-let wins = 0, hpSum = 0;
-const lost: Record<string, number> = {};
-for (let i = 0; i < RUNS; i++) {
-  const r = simRun(c, 7777 + i);
-  if (r.win) {
-    wins++;
-    hpSum += r.hp;
-  } else lost[r.lostAt!] = (lost[r.lostAt!] ?? 0) + 1;
+out.push(`## 4. 원정 (${c.floors.length}층 본편)`, ``, `smart: 덱을 생각해서 고르는 봇 · random: 무작위로 고르는 봇 · 목표: random 40% ~ smart 80%`, ``);
+const rows: (string | number)[][] = [];
+const lostBy: Record<Strategy, Record<string, number>> = { smart: {}, random: {} };
+for (const strat of ["smart", "random"] as Strategy[]) {
+  let wins = 0, hpSum = 0, unitSum = 0;
+  for (let i = 0; i < RUNS; i++) {
+    const r = simRun(c, 7777 + i, strat);
+    if (r.win) {
+      wins++;
+      hpSum += r.hp;
+    } else {
+      const key = `${r.floor}층 ${r.lostAt!.split(":")[1]}`;
+      lostBy[strat][key] = (lostBy[strat][key] ?? 0) + 1;
+    }
+    unitSum += r.deck.filter((id) => c.cards[id].type === "unit").length;
+  }
+  rows.push([strat, `**${pct(wins / RUNS)}**`, wins ? f1(hpSum / wins) : "-", f1(unitSum / RUNS)]);
 }
-out.push(`## 4. 원정 (실제 지도, 봇 경로 선택)`, ``, `승률 **${pct(wins / RUNS)}** · 클리어 시 평균 지휘관 HP ${wins ? f1(hpSum / wins) : "-"}/${c.run.commanderHp}`, ``);
-const lostRows = Object.entries(lost).sort((a, b) => +a[0].split(":")[0] - +b[0].split(":")[0]);
-if (lostRows.length) out.push(table(["패배 지점", "비율"], lostRows.map(([k, v]) => [k, ((v / RUNS) * 100).toFixed(1) + "%"])));
-out.push(``, `_소요 ${((Date.now() - t0) / 1000).toFixed(1)}초_`, ``);
+out.push(table(["봇", "승률", "클리어 HP", "최종 유닛 수"], rows), ``);
+const keys = [...new Set([...Object.keys(lostBy.smart), ...Object.keys(lostBy.random)])].sort();
+if (keys.length) out.push(table(["패배 지점", "smart", "random"], keys.map((k) => [k, pct((lostBy.smart[k] ?? 0) / RUNS), pct((lostBy.random[k] ?? 0) / RUNS)])), ``);
+
+// 5. 무한 모드
+const EXTRA = 10;
+const endlessRuns = Math.max(20, Math.floor(RUNS / 5));
+let floorSum = 0, cleared = 0;
+for (let i = 0; i < endlessRuns; i++) {
+  const r = simRun(c, 99 + i, "smart", EXTRA);
+  if (r.floor > c.floors.length) {
+    cleared++;
+    floorSum += Math.min(r.floor, c.floors.length + EXTRA + 1) - 1;
+  }
+}
+out.push(`## 5. 무한 모드 (smart, 본편 클리어한 판만)`, ``, `평균 도달 층 ${cleared ? f1(floorSum / cleared) : "-"} (${cleared}/${endlessRuns}판, 최대 ${c.floors.length + EXTRA})`, ``);
+out.push(`_소요 ${((Date.now() - t0) / 1000).toFixed(1)}초_`, ``);
 
 const md = out.join("\n");
 mkdirSync("reports", { recursive: true });

@@ -13,7 +13,7 @@ export const RUN: RunConfig = {
   nodeOdds: { battle: 0.5, elite: 0.16, shop: 0.16, rest: 0.18 },
   battleGold: [15, 25],
   eliteGold: [35, 45],
-  rewardRarity: { normal: [0.6, 0.3, 0.1], elite: [0.1, 0.55, 0.35], shop: [0.5, 0.35, 0.15] },
+  rewardRarity: { normal: [0.6, 0.3, 0.1], elite: [0.1, 0.55, 0.35], boss: [0, 0.4, 0.6], shop: [0.5, 0.35, 0.15] },
   rewardChoices: 3,
   shopItems: 5,
   shopPrice: [40, 70, 110],
@@ -22,4 +22,8 @@ export const RUN: RunConfig = {
   restHealFrac: 0.3,
   minUnits: 3,
   modLimit: 3,
+  commandStart: 10,
+  commandGain: { elite: 1, boss: 3 },
+  floorHealFrac: 0.5,
+  endless: { hpPerFloor: 0.25, dmgEvery: 2 },
 };

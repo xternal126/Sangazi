@@ -129,7 +129,7 @@ export interface RunConfig {
   battleGold: [number, number];
   eliteGold: [number, number];
   /** 보상 희귀도 확률 [일반, 고급, 희귀] */
-  rewardRarity: { normal: [number, number, number]; elite: [number, number, number]; shop: [number, number, number] };
+  rewardRarity: { normal: [number, number, number]; elite: [number, number, number]; boss: [number, number, number]; shop: [number, number, number] };
   rewardChoices: number;
   shopItems: number;
   shopPrice: [number, number, number];
@@ -138,6 +138,13 @@ export interface RunConfig {
   restHealFrac: number;
   minUnits: number;
   modLimit: number; // ±보정 한계
+  /** 지휘력: 덱의 유닛 코스트 합 상한 */
+  commandStart: number;
+  commandGain: { elite: number; boss: number };
+  /** 다음 층으로 갈 때 회복 비율 */
+  floorHealFrac: number;
+  /** 무한 모드: 본편 층 수를 넘은 층마다 적 HP 배율 증가, dmgEvery 층마다 피해 +1 */
+  endless: { hpPerFloor: number; dmgEvery: number };
 }
 
 /** 로스터 전체. core는 data를 직접 import하지 않고 이것을 받아 쓴다. */
@@ -146,7 +153,8 @@ export interface GameContent {
   enemies: Record<string, EnemyDef>;
   effects: Record<string, EffectDef>;
   rules: Rules;
-  encounters: Encounters;
+  /** 층별 전투 구성. 길이 = 본편 층 수. 무한 모드는 마지막 층 구성을 강화해 쓴다 */
+  floors: Encounters[];
   run: RunConfig;
 }
 
@@ -218,6 +226,13 @@ export interface BattleState {
   phase: Phase;
   enemyTurns: number;
   nextEnemyUid: number;
+  /** 적 강화 (무한 모드). 없으면 그대로 */
+  scale?: EnemyScale;
+}
+
+export interface EnemyScale {
+  hpMult: number;
+  dmgAdd: number;
 }
 
 /* ---------- 이벤트 (UI 연출·로그·시뮬 통계용) ---------- */

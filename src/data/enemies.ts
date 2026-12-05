@@ -25,9 +25,12 @@ const list: EnemyDef[] = [
 
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(list.map((e) => [e.id, e]));
 
-export const ENCOUNTERS: Encounters = {
+const ENCOUNTERS: Encounters = {
   early: [["even_soldier", "odd_soldier"], ["prime7", "even_soldier"], ["stinger", "odd_soldier"]],
   late: [["square_guard", "prime7"], ["stinger", "stinger", "even_soldier"]],
   elite: [["twin11", "twin13"]],
   boss: [["mersenne31", "even_soldier"]],
 };
+
+/** 층별 구성 (임시: 세 층 모두 같음) */
+export const FLOORS: Encounters[] = [ENCOUNTERS, ENCOUNTERS, ENCOUNTERS];

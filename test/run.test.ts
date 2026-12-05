@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { endTurn } from "../src/core/battle";
 import {
-  buy, enterNode, finishBattle, leaveShop, modResult, newRun, reachable, reachableNodes, removeCard, restHeal, restModify,
-  RunState, shopModify, takeReward,
+  buy, commandCheck, continueEndless, enterNode, finishBattle, floorScale, leaveShop, modResult, newRun, reachable, reachableNodes,
+  removeCard, replaceOptions, restHeal, restModify, RunState, shopModify, takeReward, unitCost,
 } from "../src/core/run";
 import { loadRun, serializeRun } from "../src/core/save";
 import { CONTENT } from "../src/data";
@@ -57,7 +57,7 @@ describe("전투와 보상", () => {
     expect(run.gold).toBeGreaterThan(gold);
     expect(run.reward!.cards.length).toBe(3);
     const n = run.deck.length;
-    takeReward(run, 0);
+    takeReward(C, run, 0);
     expect(run.deck.length).toBe(n + 1);
     expect(run.screen).toBe("map");
   });
@@ -76,6 +76,7 @@ describe("상점·휴식·개조", () => {
   it("구매·제거·개조는 골드를 쓰고 상점마다 한 번", () => {
     const run = newRun(C, 2);
     run.gold = 1000;
+    run.command = 99;
     forceNode(run, "shop");
     const n = run.deck.length;
     expect(buy(C, run, 0).ok).toBe(true);
@@ -148,5 +149,57 @@ describe("저장·불러오기", () => {
     expect(loadRun(C, "{bad")).toBeNull();
     expect(loadRun(C, JSON.stringify({ ...newRun(C, 1), version: 99 }))).toBeNull();
     expect(loadRun(C, null)).toBeNull();
+  });
+});
+
+describe("지휘력·층·무한 모드", () => {
+  const winBattle = (run: RunState) => {
+    const b = run.battle!;
+    b.enemies = [];
+    b.phase = "won";
+    finishBattle(C, run);
+  };
+  it("유닛 코스트 합이 지휘력을 넘으면 교체해야 받는다", () => {
+    const run = newRun(C, 21);
+    run.command = unitCost(C, run.deck); // 꽉 참
+    forceNode(run, "battle");
+    winBattle(run);
+    run.reward!.cards = ["dirichlet", "double", "natural"];
+    expect(commandCheck(C, run, "dirichlet")).not.toBeNull();
+    expect(takeReward(C, run, 0).ok).toBe(false);
+    expect(commandCheck(C, run, "double")).toBeNull(); // 주문은 제한 없음
+    const opts = replaceOptions(C, run, "dirichlet");
+    expect(opts.length).toBe(0); // 4코스트를 넣으려면 1~2코스트 하나로는 부족
+    const natural = run.deck.find((k) => k.id === "natural")!;
+    expect(takeReward(C, run, 2, natural.uid).ok).toBe(true); // 같은 코스트끼리 교체
+    expect(unitCost(C, run.deck)).toBe(run.command);
+  });
+  it("보스를 깨면 지휘력이 늘고 다음 층으로, 마지막 층이면 클리어 → 무한 모드", () => {
+    const run = newRun(C, 22);
+    const cmd = run.command;
+    for (let f = 1; f <= C.floors.length; f++) {
+      expect(run.floor).toBe(f);
+      run.pos = { r: C.run.mapRows - 1, c: 1 };
+      const bossRow = run.map.rows.length - 1;
+      run.screen = "map";
+      expect(enterNode(C, run, bossRow, run.map.rows[bossRow].findIndex(Boolean)).ok).toBe(true);
+      winBattle(run);
+      expect(run.reward!.boss).toBe(true);
+      takeReward(C, run, null);
+    }
+    expect(run.screen).toBe("won");
+    expect(run.command).toBe(cmd + C.run.commandGain.boss * C.floors.length);
+    expect(continueEndless(C, run).ok).toBe(true);
+    expect(run.floor).toBe(C.floors.length + 1);
+    expect(floorScale(C, run.floor)!.hpMult).toBeGreaterThan(1);
+  });
+  it("v1 저장을 v2로 옮긴다", () => {
+    const run = newRun(C, 23) as any;
+    delete run.floor;
+    delete run.command;
+    delete run.endless;
+    run.version = 1;
+    const back = loadRun(C, JSON.stringify(run))!;
+    expect(back).toMatchObject({ version: 2, floor: 1, command: C.run.commandStart, endless: false });
   });
 });

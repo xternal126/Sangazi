@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CONTENT, ENCOUNTERS, STARTER_DECK } from "../src/data";
+import { CONTENT, FLOORS, STARTER_DECK } from "../src/data";
+const ENCOUNTERS = FLOORS[0];
 import { deckOf, simBattle } from "../sim/battle";
 import { simRun } from "../sim/expedition";
 

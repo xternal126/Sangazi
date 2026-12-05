@@ -6,8 +6,8 @@ import "./style.css";
 import { createBattle } from "../core/battle";
 import { hitProb } from "../core/judge";
 import {
-  buy, canRemove, currentNode, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun, reachable, removeCard,
-  restHeal, restHealAmount, restModify, RunState, shopModify, takeReward,
+  buy, canRemove, commandCheck, continueEndless, currentNode, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun,
+  reachable, removeCard, replaceOptions, restHeal, restHealAmount, restModify, RunState, shopModify, takeReward, unitCost,
 } from "../core/run";
 import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
 import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
@@ -77,9 +77,32 @@ function show(html: string, h: Handlers) {
 const ICON: Record<NodeType, string> = { battle: "⚔", elite: "☠", shop: "💰", rest: "🔥", boss: "👑" };
 const KIND_LABEL: Record<string, string> = { battle: "전투", early: "초반 전투", late: "후반 전투", elite: "☠ 정예", boss: "👑 보스" };
 
-const topBar = (extra = "") =>
-  `<div class="bar"><span>❤ ${run!.hp}/${run!.maxHp}</span><span>💰${run!.gold}</span>${extra}
+const floorLabel = () => (run!.floor > C.floors.length ? `∞${run!.floor}층` : `${run!.floor}/${C.floors.length}층`);
+const commandLabel = () => `⚑${unitCost(C, run!.deck)}/${run!.command}`;
+const topBar = () =>
+  `<div class="bar"><span>${floorLabel()}</span><span>❤ ${run!.hp}/${run!.maxHp}</span><span>💰${run!.gold}</span><span title="지휘력">${commandLabel()}</span>
   <button data-a="deck">덱 ${run!.deck.length}</button><button class="ghost" data-a="menu">메뉴</button></div>`;
+
+/** 지휘력을 넘는 유닛을 받을 때 내보낼 유닛 고르기. 넘지 않으면 바로 accept() */
+function withCommand(id: string, accept: (replaceUid?: number) => void) {
+  if (commandCheck(C, run!, id) === null) return accept();
+  const opts = replaceOptions(C, run!, id);
+  const d = C.cards[id];
+  if (!opts.length) return toast(`지휘력 부족 (${commandLabel()}) — 유닛 하나를 빼도 ${d.name}(코스트 ${d.cost})가 들어가지 않습니다`);
+  const units = sortCards(C, run!.deck.filter((k) => opts.includes(k.uid)));
+  openOv(
+    `<h2>지휘력 초과</h2><div class="panel">⚑ 지휘력 ${commandLabel()} — <b>${d.name}</b>(코스트 ${d.cost})를 넣으려면 유닛 하나를 내보내야 합니다</div>
+    <div class="grid">${units.map((k) => cardHTML(C, k, { attrs: ` data-a="out" data-uid="${k.uid}"` })).join("")}</div>`,
+    {
+      out: (el) => {
+        const uid = +el.dataset.uid!;
+        const name = C.cards[run!.deck.find((k) => k.uid === uid)!.id].name;
+        if (!confirm(`${name}을(를) 내보내고 ${d.name}을(를) 넣을까요?`)) return;
+        accept(uid);
+      },
+    },
+  );
+}
 
 const commonHandlers = (): Handlers => ({
   deck: () => deckOv(),
@@ -195,7 +218,7 @@ function battleScreen() {
   runBattleScreen(app, ov, {
     content: C,
     state: run!.battle!,
-    title: KIND_LABEL[node.type],
+    title: `${floorLabel()} ${KIND_LABEL[node.type]}`,
     initialEvents: [],
     onChange: save,
     onEnd: () => {
@@ -216,21 +239,25 @@ function rewardScreen() {
   const rw = run!.reward!;
   show(
     `<h2>${rw.elite ? "☠ 정예 격파!" : "승리!"}</h2>
-    <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}</div>
-    <div class="hint" style="text-align:center">카드 1장을 골라 덱에 추가</div>
+    <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}${rw.command ? ` · <b>⚑ 지휘력 +${rw.command}</b>` : ""}<br>⚑ 지휘력 ${commandLabel()}</div>
+    <div class="hint" style="text-align:center">카드 1장을 골라 덱에 추가${rw.boss ? " · 고르면 다음 층으로" : ""}</div>
     <div class="grid">${rw.cards.map((id, i) => cardHTML(C, { id }, { attrs: ` data-a="pick" data-i="${i}"` })).join("")}</div>
     <button class="big ghost" data-a="skip">건너뛰기</button>
     <button class="big ghost" data-a="deck">덱 보기 (${run!.deck.length}장)</button>`,
     {
       deck: () => deckOv(),
       pick: (el) => {
-        const id = rw.cards[+el.dataset.i!];
-        takeReward(run!, +el.dataset.i!);
-        toast(`${C.cards[id].name} 추가`);
-        go();
+        const i = +el.dataset.i!;
+        const id = rw.cards[i];
+        withCommand(id, (rep) => {
+          const r = takeReward(C, run!, i, rep);
+          if (!r.ok) return toast(r.reason);
+          toast(`${C.cards[id].name} 추가`);
+          go();
+        });
       },
       skip: () => {
-        takeReward(run!, null);
+        takeReward(C, run!, null);
         go();
       },
     },
@@ -262,11 +289,15 @@ function shopScreen() {
     {
       ...commonHandlers(),
       buy: (el) => {
-        const it = sh.items[+el.dataset.i!];
-        const r = buy(C, run!, +el.dataset.i!);
-        if (!r.ok) return toast(r.reason);
-        toast(`${C.cards[it.id].name} 구입`);
-        go();
+        const i = +el.dataset.i!;
+        const it = sh.items[i];
+        if (run!.gold < it.price) return toast("💰 부족");
+        withCommand(it.id, (rep) => {
+          const r = buy(C, run!, i, rep);
+          if (!r.ok) return toast(r.reason);
+          toast(`${C.cards[it.id].name} 구입`);
+          go();
+        });
       },
       remove: () => removeOv(),
       mod: () => modPickOv("shop"),
@@ -359,19 +390,26 @@ function restScreen() {
 
 function endScreen(win: boolean) {
   const r0 = run!;
+  const best = recordBest(r0.floor);
   show(
-    `<h1>${win ? "🏆 돌파" : "💀 원정 실패"}</h1>
+    `<h1>${win ? "🏆 원정 성공" : r0.endless ? "∞ 무한 모드 종료" : "💀 원정 실패"}</h1>
     <div class="panel"><div class="stat">
+      <span>도달</span><b>${r0.floor}층 ${r0.endless ? "(무한)" : ""}</b>
+      <span>최고 기록</span><b>${best}층</b>
       <span>지휘관</span><b>❤ ${r0.hp}/${r0.maxHp}</b>
       <span>치른 전투</span><b>${r0.stats.battles}회 · ${r0.stats.turns}턴</b>
-      <span>도달</span><b>${r0.path.length}/${r0.map.rows.length}칸</b>
-      <span>덱</span><b>${r0.deck.length}장 · 💰${r0.gold}</b></div></div>
-    <button class="big" data-a="new">새 원정</button>
+      <span>덱</span><b>${r0.deck.length}장 · ⚑${unitCost(C, r0.deck)}/${r0.command}</b></div></div>
+    ${win ? `<button class="big" data-a="endless">∞ 무한 모드로 계속</button><div class="hint" style="text-align:center">층마다 적이 강해집니다 · 최고 층 기록</div>` : ""}
+    <button class="big ${win ? "ghost" : ""}" data-a="new">새 원정</button>
     <button class="big ghost" data-a="deck">최종 덱 보기</button>
     <button class="big ghost" data-a="title">타이틀</button>`,
     {
       deck: () => deckOv(),
       title: () => title(),
+      endless: () => {
+        continueEndless(C, run!);
+        go();
+      },
       new: () => {
         run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
         go();
@@ -380,10 +418,22 @@ function endScreen(win: boolean) {
   );
 }
 
+/** 최고 도달 층 기록 (원정 저장과 별개) */
+function recordBest(floor: number): number {
+  try {
+    const prev = +(localStorage.getItem("sangazi_best") ?? 0);
+    const best = Math.max(prev, floor);
+    localStorage.setItem("sangazi_best", String(best));
+    return best;
+  } catch {
+    return floor;
+  }
+}
+
 /* ---------- 덱·도감 ---------- */
 
 function deckOv() {
-  openOv(`<h2>덱 (${run!.deck.length}장)</h2><div class="grid">${sortCards(C, run!.deck).map((k) => cardHTML(C, k)).join("")}</div>`);
+  openOv(`<h2>덱 (${run!.deck.length}장)</h2><div class="hint" style="text-align:center">⚑ 지휘력 ${commandLabel()} (유닛 코스트 합)</div><div class="grid">${sortCards(C, run!.deck).map((k) => cardHTML(C, k)).join("")}</div>`);
 }
 
 function dexOv() {
@@ -411,13 +461,13 @@ type DeckKind = "starter" | "all";
 let deckKind: DeckKind = "starter";
 
 function practice() {
-  const groups = Object.entries(C.encounters) as [keyof Encounters, string[][]][];
+  const groups = C.floors.flatMap((f, fi) => (Object.entries(f) as [keyof Encounters, string[][]][]).map(([k, list]) => [fi, k, list] as const));
   const rows = groups
-    .flatMap(([kind, list]) =>
+    .flatMap(([fi, kind, list]) =>
       list.map((enc, i) => {
         const ems = enc.map((id) => `<span>${emblemSVG(C.enemies[id].def, RED)}</span>`).join("");
-        return `<button class="enc" data-a="go" data-k="${kind}" data-i="${i}"><span class="ems">${ems}</span>
-          <span><span class="k">${KIND_LABEL[kind]}</span><br><span class="d">${enc.map((id) => C.enemies[id].def).join(" · ")}</span><br><span class="hint">${enc.map((id) => C.enemies[id].name).join(", ")}</span></span></button>`;
+        return `<button class="enc" data-a="go" data-f="${fi}" data-k="${kind}" data-i="${i}"><span class="ems">${ems}</span>
+          <span><span class="k">${fi + 1}층 ${KIND_LABEL[kind]}</span><br><span class="d">${enc.map((id) => C.enemies[id].def).join(" · ")}</span><br><span class="hint">${enc.map((id) => C.enemies[id].name).join(", ")}</span></span></button>`;
       }),
     )
     .join("");
@@ -433,17 +483,17 @@ function practice() {
         deckKind = el.dataset.d as DeckKind;
         practice();
       },
-      go: (el) => practiceBattle(el.dataset.k as keyof Encounters, +el.dataset.i!),
+      go: (el) => practiceBattle(+el.dataset.f!, el.dataset.k as keyof Encounters, +el.dataset.i!),
     },
   );
 }
 
-function practiceBattle(kind: keyof Encounters, i: number) {
+function practiceBattle(fi: number, kind: keyof Encounters, i: number) {
   const ids = deckKind === "starter" ? C.run.starterDeck : Object.keys(C.cards);
   const deck: CardInstance[] = ids.map((id, n) => ({ uid: n + 1, id }));
   const { state, events } = createBattle(C, {
     deck,
-    enemies: C.encounters[kind][i],
+    enemies: C.floors[fi][kind][i],
     commander: { hp: C.run.commanderHp, maxHp: C.run.commanderHp },
     seed: (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0,
   });
@@ -461,7 +511,7 @@ function practiceBattle(kind: keyof Encounters, i: number) {
         <div class="panel">${s.turn}턴 · 지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</div>
         <button class="big" data-a="again">다시 하기</button><button class="big ghost" data-a="practice">다른 상대</button>
         <button class="big ghost" data-a="title">타이틀</button>`,
-        { again: () => practiceBattle(kind, i), practice: () => practice(), title: () => title() },
+        { again: () => practiceBattle(fi, kind, i), practice: () => practice(), title: () => title() },
       );
     },
     onMenu: () => {
@@ -481,7 +531,8 @@ function rulesHTML(): string {
   <b>턴</b>: 매 턴 ${R.drawPerTurn}장을 뽑고, 턴 종료 시 손패는 버림 더미로. 진영의 유닛은 남습니다 (최대 ${R.fieldSize}).<br>
   <b>적 의도</b>: 적은 가장 맞히기 쉬운 내 유닛을 노립니다. 진영이 비었거나 맞힐 유닛이 없으면 지휘관을 직격합니다 (도발 유닛이 있으면 예외).<br>
   <b>보기</b>: 내 유닛을 탭하면 적마다 명중 확률과 약수가 보입니다. <span style="color:var(--green)">초록</span>은 사정거리 안, <span style="color:var(--gold)">금색</span>은 판정 변환으로 늘어난 수.<br>
-  <b>원정</b>: 지도의 숫자는 그 칸 적들의 방어 수. 보스는 처음부터 보입니다. 지휘관 HP는 원정 내내 이어집니다.<br>
+  <b>원정</b>: ${C.floors.length}층. 지도의 숫자는 그 칸 적들의 방어 수. 보스는 처음부터 보입니다. 지휘관 HP는 원정 내내 이어집니다. 본편을 깨면 무한 모드로 계속할 수 있습니다.<br>
+  <b>지휘력 ⚑</b>: 덱에 넣은 유닛의 코스트 합은 지휘력을 넘을 수 없습니다 (처음 ${C.run.commandStart}, 정예 +${C.run.commandGain.elite}, 보스 +${C.run.commandGain.boss}). 넘는 유닛을 받으려면 다른 유닛을 내보냅니다. 유닛을 아무렇게나 잃으면 곧 낼 유닛이 떨어집니다.<br>
   <b>개조</b>: 휴식처나 상점에서 유닛 주사위를 영구히 줄이거나(면▼) ±1 보정합니다.</div>`;
 }
 

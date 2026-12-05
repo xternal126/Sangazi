@@ -5,9 +5,9 @@
 import { createBattle } from "./battle";
 import { adjustMod, stepFace } from "./dice";
 import { createRng, nextFloat, nextInt, pick, Rng, shuffle } from "./rng";
-import type { BattleState, CardInstance, GameContent, NodeType, Rarity, UnitCardDef } from "./types";
+import type { BattleState, CardInstance, EnemyScale, Encounters, GameContent, NodeType, Rarity, UnitCardDef } from "./types";
 
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 
 export interface MapNode {
   type: NodeType;
@@ -42,9 +42,14 @@ export interface RunState {
   path: [number, number][];
   screen: Screen;
   battle: BattleState | null;
-  reward: { gold: number; cards: string[]; elite: boolean } | null;
+  reward: { gold: number; cards: string[]; elite: boolean; boss?: boolean; command?: number } | null;
   shop: { items: ShopItem[]; removed: boolean; modded: boolean } | null;
   stats: { battles: number; turns: number };
+  /** 현재 층 (1부터). 본편 층 수를 넘으면 무한 모드 */
+  floor: number;
+  /** 지휘력: 덱 유닛 코스트 합 상한 */
+  command: number;
+  endless: boolean;
 }
 
 export type ModOp = "down" | "plus" | "minus";
@@ -65,7 +70,7 @@ export function newRun(c: GameContent, seed: number): RunState {
     gold: c.run.startGold,
     deck: [],
     nextUid: 1,
-    map: genMap(c, rng),
+    map: genMap(c, rng, 1),
     pos: null,
     path: [],
     screen: "map",
@@ -73,6 +78,9 @@ export function newRun(c: GameContent, seed: number): RunState {
     reward: null,
     shop: null,
     stats: { battles: 0, turns: 0 },
+    floor: 1,
+    command: c.run.commandStart,
+    endless: false,
   };
   for (const id of c.run.starterDeck) addCard(run, id);
   return run;
@@ -93,9 +101,21 @@ function rollNodeType(c: GameContent, rng: Rng, r: number): NodeType {
   return "rest";
 }
 
-export function genMap(c: GameContent, rng: Rng): RunMap {
+/** 층의 전투 구성 (무한 모드는 마지막 층) */
+export function floorEncounters(c: GameContent, floor: number): Encounters {
+  return c.floors[Math.min(floor, c.floors.length) - 1];
+}
+
+/** 무한 모드 적 강화 */
+export function floorScale(c: GameContent, floor: number): EnemyScale | undefined {
+  const extra = floor - c.floors.length;
+  if (extra <= 0) return undefined;
+  return { hpMult: 1 + c.run.endless.hpPerFloor * extra, dmgAdd: Math.floor(extra / c.run.endless.dmgEvery) };
+}
+
+export function genMap(c: GameContent, rng: Rng, floor: number): RunMap {
   const R = c.run.mapRows, C = c.run.mapCols;
-  const enc = c.encounters;
+  const enc = floorEncounters(c, floor);
   const rows: (MapNode | null)[][] = [];
   for (let r = 0; r < R; r++) {
     const row: MapNode[] = [];
@@ -189,6 +209,7 @@ export function startNodeBattle(c: GameContent, run: RunState) {
     enemies: node.enemies!,
     commander: { hp: run.hp, maxHp: run.maxHp },
     seed: nextInt(run.rng, 2 ** 31),
+    scale: floorScale(c, run.floor),
   });
   run.battle = state;
   run.screen = "battle";
@@ -207,15 +228,82 @@ export function finishBattle(c: GameContent, run: RunState): RunResult {
     return OK;
   }
   const node = currentNode(run)!;
-  if (node.type === "boss") {
-    run.screen = "won";
-    return OK;
-  }
   const elite = node.type === "elite";
-  const gold = randInt(run.rng, elite ? c.run.eliteGold : c.run.battleGold);
+  const boss = node.type === "boss";
+  const gold = randInt(run.rng, elite || boss ? c.run.eliteGold : c.run.battleGold);
+  const command = boss ? c.run.commandGain.boss : elite ? c.run.commandGain.elite : 0;
   run.gold += gold;
-  run.reward = { gold, cards: rollCards(c, run.rng, c.run.rewardChoices, elite ? "elite" : "normal"), elite };
+  run.command += command;
+  run.reward = { gold, cards: rollCards(c, run.rng, c.run.rewardChoices, boss ? "boss" : elite ? "elite" : "normal"), elite, boss, command };
   run.screen = "reward";
+  return OK;
+}
+
+/** 보스를 깬 뒤: 다음 층으로, 또는 본편 클리어 */
+function afterBoss(c: GameContent, run: RunState) {
+  if (run.floor >= c.floors.length && !run.endless) {
+    run.screen = "won";
+    return;
+  }
+  nextFloor(c, run);
+}
+
+function nextFloor(c: GameContent, run: RunState) {
+  run.floor++;
+  run.map = genMap(c, run.rng, run.floor);
+  run.pos = null;
+  run.path = [];
+  run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * c.run.floorHealFrac));
+  run.screen = "map";
+}
+
+/** 본편 클리어 화면에서 무한 모드로 계속 */
+export function continueEndless(c: GameContent, run: RunState): RunResult {
+  if (run.screen !== "won") return fail("클리어 후에만 계속할 수 있습니다");
+  run.endless = true;
+  nextFloor(c, run);
+  return OK;
+}
+
+/* ---------------- 지휘력 ---------------- */
+
+export function unitCost(c: GameContent, deck: { id: string }[]): number {
+  let s = 0;
+  for (const k of deck) {
+    const d = c.cards[k.id];
+    if (d?.type === "unit") s += d.cost;
+  }
+  return s;
+}
+
+/**
+ * 카드를 덱에 넣을 수 있는지. 유닛이 지휘력을 넘으면 replaceUid(내보낼 유닛)가 필요하다.
+ * 문제 없으면 null.
+ */
+export function commandCheck(c: GameContent, run: RunState, addId: string, replaceUid?: number): string | null {
+  const d = c.cards[addId];
+  if (!d || d.type !== "unit") return null;
+  let deck = run.deck;
+  if (replaceUid !== undefined) {
+    const out = deck.find((k) => k.uid === replaceUid);
+    if (!out || c.cards[out.id].type !== "unit") return "교체할 유닛을 고르세요";
+    deck = deck.filter((k) => k !== out);
+  }
+  const after = unitCost(c, deck) + d.cost;
+  if (after > run.command) return `지휘력 초과 (${after}/${run.command})`;
+  return null;
+}
+
+/** 교체하면 들어갈 수 있게 되는 유닛 목록 */
+export function replaceOptions(c: GameContent, run: RunState, addId: string): number[] {
+  return run.deck.filter((k) => c.cards[k.id].type === "unit" && commandCheck(c, run, addId, k.uid) === null).map((k) => k.uid);
+}
+
+function addWithReplace(c: GameContent, run: RunState, id: string, replaceUid?: number): RunResult {
+  const why = commandCheck(c, run, id, replaceUid);
+  if (why) return fail(why);
+  if (replaceUid !== undefined && c.cards[id].type === "unit") run.deck = run.deck.filter((k) => k.uid !== replaceUid);
+  addCard(run, id);
   return OK;
 }
 
@@ -228,7 +316,7 @@ function rollRarity(rng: Rng, w: [number, number, number]): Rarity {
   return 2;
 }
 
-export function rollCards(c: GameContent, rng: Rng, n: number, kind: "normal" | "elite" | "shop"): string[] {
+export function rollCards(c: GameContent, rng: Rng, n: number, kind: "normal" | "elite" | "boss" | "shop"): string[] {
   const pools: string[][] = [[], [], []];
   for (const d of Object.values(c.cards)) pools[d.rarity].push(d.id);
   const out: string[] = [];
@@ -241,16 +329,19 @@ export function rollCards(c: GameContent, rng: Rng, n: number, kind: "normal" | 
   return out;
 }
 
-/** 보상 카드 선택. index가 null이면 건너뛰기 */
-export function takeReward(run: RunState, index: number | null): RunResult {
+/** 보상 카드 선택. index가 null이면 건너뛰기. 지휘력을 넘는 유닛은 replaceUid와 교체 */
+export function takeReward(c: GameContent, run: RunState, index: number | null, replaceUid?: number): RunResult {
   if (run.screen !== "reward" || !run.reward) return fail("보상이 없습니다");
   if (index !== null) {
     const id = run.reward.cards[index];
     if (!id) return fail("없는 카드");
-    addCard(run, id);
+    const r = addWithReplace(c, run, id, replaceUid);
+    if (!r.ok) return r;
   }
+  const boss = run.reward.boss;
   run.reward = null;
   run.screen = "map";
+  if (boss) afterBoss(c, run);
   return OK;
 }
 
@@ -265,15 +356,16 @@ export function genShop(c: GameContent, rng: Rng) {
   };
 }
 
-export function buy(c: GameContent, run: RunState, i: number): RunResult {
+export function buy(c: GameContent, run: RunState, i: number, replaceUid?: number): RunResult {
   const it = run.shop?.items[i];
   if (run.screen !== "shop" || !it) return fail("상점이 아닙니다");
   if (it.sold) return fail("이미 판매됨");
   if (run.gold < it.price) return fail("💰 부족");
   if (!c.cards[it.id]) return fail("없는 카드");
+  const r = addWithReplace(c, run, it.id, replaceUid);
+  if (!r.ok) return r;
   run.gold -= it.price;
   it.sold = true;
-  addCard(run, it.id);
   return OK;
 }
 

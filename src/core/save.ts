@@ -4,13 +4,16 @@
  * 진행 중 전투가 맞지 않으면 그 전투를 처음부터 다시 시작한다.
  */
 import { pick } from "./rng";
-import { currentNode, finishBattle, RUN_VERSION, RunState, startNodeBattle } from "./run";
+import { currentNode, finishBattle, floorEncounters, RUN_VERSION, RunState, startNodeBattle, unitCost } from "./run";
 import type { BattleState, GameContent } from "./types";
 
 export const SAVE_KEY = "sangazi_run";
 
 /** 버전 n → n+1 변환. 형식을 바꿀 때 여기에 추가하고 RUN_VERSION을 올린다. */
-const MIGRATIONS: Record<number, (raw: any) => any> = {};
+const MIGRATIONS: Record<number, (raw: any) => any> = {
+  // v1 → v2: 층·지휘력·무한 모드 추가
+  1: (raw) => ({ ...raw, floor: 1, command: null, endless: false }),
+};
 
 export function serializeRun(run: RunState): string {
   return JSON.stringify(run);
@@ -38,6 +41,9 @@ export function loadRun(c: GameContent, json: string | null): RunState | null {
 }
 
 function sanitize(c: GameContent, run: RunState): RunState {
+  // 지휘력이 없거나 이미 덱이 넘으면 현재 덱이 들어가게 맞춘다
+  if (typeof run.command !== "number") run.command = c.run.commandStart;
+  run.command = Math.max(run.command, unitCost(c, run.deck));
   const known = (id: string) => !!c.cards[id];
   run.deck = run.deck.filter((k) => known(k.id));
   if (run.reward) run.reward.cards = run.reward.cards.filter(known);
@@ -47,7 +53,7 @@ function sanitize(c: GameContent, run: RunState): RunState {
   run.map.rows.forEach((row, r) =>
     row.forEach((n) => {
       if (!n?.enemies || n.enemies.every((id) => c.enemies[id])) return;
-      const e = c.encounters;
+      const e = floorEncounters(c, run.floor);
       const pool = n.type === "boss" ? e.boss : n.type === "elite" ? e.elite : r <= c.run.earlyRows ? e.early : e.late;
       n.enemies = [...pick(run.rng, pool)];
     }),

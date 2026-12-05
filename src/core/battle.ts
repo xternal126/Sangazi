@@ -15,6 +15,7 @@ import type {
   CardInstance,
   Combatant,
   Enemy,
+  EnemyScale,
   GameContent,
   Status,
   Unit,
@@ -35,11 +36,14 @@ export interface BattleSetup {
   enemies: string[];
   commander: { hp: number; maxHp: number };
   seed: number;
+  scale?: EnemyScale;
 }
 
-export function makeEnemy(c: GameContent, id: string, uid: string): Enemy {
+export function makeEnemy(c: GameContent, id: string, uid: string, scale?: EnemyScale): Enemy {
   const t = c.enemies[id];
   if (!t) throw new Error(`알 수 없는 적: ${id}`);
+  const hp = scale ? Math.round(t.hp * scale.hpMult) : t.hp;
+  const dmg = t.dmg + (scale?.dmgAdd ?? 0);
   const status = freshStatus();
   status.shield = !!t.shield;
   return {
@@ -50,9 +54,9 @@ export function makeEnemy(c: GameContent, id: string, uid: string): Enemy {
     def: t.def,
     baseDef: t.def,
     dice: [...t.dice],
-    hp: t.hp,
-    maxHp: t.hp,
-    dmg: t.dmg,
+    hp,
+    maxHp: hp,
+    dmg,
     effects: [...t.effects],
     status,
     boss: !!t.boss,
@@ -98,8 +102,9 @@ export function createBattle(c: GameContent, setup: BattleSetup): { state: Battl
     phase: "player",
     enemyTurns: 0,
     nextEnemyUid: 1,
+    scale: setup.scale,
   };
-  for (const id of setup.enemies) s.enemies.push(makeEnemy(c, id, "e" + s.nextEnemyUid++));
+  for (const id of setup.enemies) s.enemies.push(makeEnemy(c, id, "e" + s.nextEnemyUid++, s.scale));
   const events: BattleEvent[] = [];
   startPlayerTurn(c, s, events);
   return { state: s, events };
@@ -440,7 +445,7 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
   for (const e of [...s.enemies]) {
     const sm = c.enemies[e.enemyId].summon;
     if (sm && s.enemyTurns % sm.every === 0 && s.enemies.length < sm.max) {
-      const ne = makeEnemy(c, sm.enemy, "e" + s.nextEnemyUid++);
+      const ne = makeEnemy(c, sm.enemy, "e" + s.nextEnemyUid++, s.scale);
       s.enemies.push(ne);
       events.push({ type: "summon", enemy: ne.uid });
     }

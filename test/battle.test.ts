@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { attack, createBattle, endTurn, enemyIntent, playCard, retreat } from "../src/core/battle";
 import { validateContent } from "../src/core/validate";
 import type { BattleState, CardInstance } from "../src/core/types";
-import { CONTENT, ENCOUNTERS, STARTER_DECK } from "../src/data";
+import { CONTENT, FLOORS, STARTER_DECK } from "../src/data";
+const ENCOUNTERS = FLOORS[0];
 import { arena, fixedEnemy, fixedUnit, testContent } from "./helpers";
 
 const deckOf = (ids: string[]): CardInstance[] => ids.map((id, i) => ({ uid: i + 1, id }));
