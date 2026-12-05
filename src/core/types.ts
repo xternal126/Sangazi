@@ -105,12 +105,49 @@ export interface Rules {
   maxDef: number; // 배가 상한
 }
 
+/** 전투 묶음 (지도 칸의 적 구성) */
+export interface Encounters {
+  early: string[][];
+  late: string[][];
+  elite: string[][];
+  boss: string[][];
+}
+
+export type NodeType = "battle" | "elite" | "shop" | "rest" | "boss";
+
+/** 원정 수치 */
+export interface RunConfig {
+  commanderHp: number;
+  startGold: number;
+  starterDeck: string[];
+  mapRows: number; // 보스 전 행 수 (첫 행은 전투, 마지막 행은 휴식)
+  mapCols: number;
+  earlyRows: number; // 이 행까지 초반 전투
+  eliteFromRow: number;
+  /** 중간 행의 칸 종류 확률 (누적 아님) */
+  nodeOdds: { battle: number; elite: number; shop: number; rest: number };
+  battleGold: [number, number];
+  eliteGold: [number, number];
+  /** 보상 희귀도 확률 [일반, 고급, 희귀] */
+  rewardRarity: { normal: [number, number, number]; elite: [number, number, number]; shop: [number, number, number] };
+  rewardChoices: number;
+  shopItems: number;
+  shopPrice: [number, number, number];
+  removePrice: number;
+  modPrice: number;
+  restHealFrac: number;
+  minUnits: number;
+  modLimit: number; // ±보정 한계
+}
+
 /** 로스터 전체. core는 data를 직접 import하지 않고 이것을 받아 쓴다. */
 export interface GameContent {
   cards: Record<string, CardDef>;
   enemies: Record<string, EnemyDef>;
   effects: Record<string, EffectDef>;
   rules: Rules;
+  encounters: Encounters;
+  run: RunConfig;
 }
 
 /* ---------- 전투 상태 (JSON 직렬화 가능) ---------- */

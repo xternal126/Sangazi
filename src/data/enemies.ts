@@ -1,4 +1,4 @@
-import type { EnemyDef } from "../core/types";
+import type { Encounters, EnemyDef } from "../core/types";
 
 /** 임시 적 로스터 (M1 동작 확인용) */
 const list: EnemyDef[] = [
@@ -25,7 +25,7 @@ const list: EnemyDef[] = [
 
 export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(list.map((e) => [e.id, e]));
 
-export const ENCOUNTERS = {
+export const ENCOUNTERS: Encounters = {
   early: [["even_soldier", "odd_soldier"], ["prime7", "even_soldier"], ["stinger", "odd_soldier"]],
   late: [["square_guard", "prime7"], ["stinger", "stinger", "even_soldier"]],
   elite: [["twin11", "twin13"]],

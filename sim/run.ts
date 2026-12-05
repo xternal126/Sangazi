@@ -7,15 +7,16 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { hitProb } from "../src/core/judge";
 import type { GameContent, UnitCardDef } from "../src/core/types";
 import { validateContent } from "../src/core/validate";
-import { CONTENT, ENCOUNTERS, STARTER_DECK } from "../src/data";
+import { CONTENT, STARTER_DECK } from "../src/data";
 import { deckOf, simBattle, Stats } from "./battle";
-import { Encounters, simRun } from "./expedition";
+import { simRun } from "./expedition";
+import type { Encounters } from "../src/core/types";
 
 const N = +(process.argv[2] ?? 20);
 const RUNS = +(process.argv[3] ?? 300);
 
 const c: GameContent = CONTENT;
-const enc = ENCOUNTERS as Encounters;
+const enc = c.encounters;
 const problems = validateContent(c);
 if (problems.length) {
   console.error("로스터 검사 실패:\n" + problems.join("\n"));
@@ -108,13 +109,13 @@ out.push(``);
 let wins = 0, hpSum = 0;
 const lost: Record<string, number> = {};
 for (let i = 0; i < RUNS; i++) {
-  const r = simRun(c, enc, STARTER_DECK, 7777 + i);
+  const r = simRun(c, 7777 + i);
   if (r.win) {
     wins++;
     hpSum += r.hp;
   } else lost[r.lostAt!] = (lost[r.lostAt!] ?? 0) + 1;
 }
-out.push(`## 4. 원정 (근사 경로)`, ``, `승률 **${pct(wins / RUNS)}** · 클리어 시 평균 지휘관 HP ${wins ? f1(hpSum / wins) : "-"}/30`, ``);
+out.push(`## 4. 원정 (실제 지도, 봇 경로 선택)`, ``, `승률 **${pct(wins / RUNS)}** · 클리어 시 평균 지휘관 HP ${wins ? f1(hpSum / wins) : "-"}/${c.run.commanderHp}`, ``);
 const lostRows = Object.entries(lost).sort((a, b) => +a[0].split(":")[0] - +b[0].split(":")[0]);
 if (lostRows.length) out.push(table(["패배 지점", "비율"], lostRows.map(([k, v]) => [k, ((v / RUNS) * 100).toFixed(1) + "%"])));
 out.push(``, `_소요 ${((Date.now() - t0) / 1000).toFixed(1)}초_`, ``);

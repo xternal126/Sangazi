@@ -107,3 +107,19 @@ button.end{background:var(--seal)}
 @keyframes popf{0%{opacity:0;transform:translate(-50%,-20%) scale(.6)}20%{opacity:1;transform:translate(-50%,-60%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-130%)}}
 @keyframes fl{0%{opacity:1}100%{opacity:0}}
 @keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(1.8)}25%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}80%{opacity:1}100%{opacity:0}}
+/* 지도 */
+.map{position:relative;width:100%;aspect-ratio:300/600;margin-top:4px}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.node{position:absolute;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:var(--card);border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;padding:0;min-height:0;color:var(--ink)}
+.node .nl{position:absolute;top:54px;font-size:11px;font-weight:800;color:var(--soft);white-space:nowrap}
+.node.av{border-color:var(--seal);border-width:3px;animation:pulse 1.4s infinite}
+.node.cur{background:var(--ink)}
+.node.past{opacity:.45}
+.node.boss{width:64px;height:64px;font-size:30px;border-color:var(--ink)}
+.node.boss .nl{top:-18px;color:var(--seal)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(166,48,60,.6)}70%{box-shadow:0 0 0 12px rgba(166,48,60,0)}100%{box-shadow:0 0 0 0 rgba(166,48,60,0)}}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:center;font-size:11px;color:var(--soft)}
+.chip.die.mod{background:#f3e3b5;color:#6b4c00}
+.cc .price{text-align:center;font-weight:800;color:var(--gold);margin-top:4px;position:relative}
+.modrow{display:flex;align-items:center;gap:6px;margin:8px 0;justify-content:center;flex-wrap:wrap}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;text-align:left;font-size:13px}

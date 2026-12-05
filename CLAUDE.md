@@ -36,11 +36,13 @@
 - `npm run build` — 타입 검사 후 `dist/sangaji.html` 생성 (단일 파일)
 - `npm run sim -- [N=20] [원정=300]` — 밸런스 리포트 → `reports/latest.md` (기본 약 12초)
   - `sim/bot.ts`: 휴리스틱 봇. 주문은 카드별 규칙 없이 상태 평가값(공격 기대값 − 적 위협) 증가로 고른다 → 새 카드도 그대로 평가됨
-  - `sim/expedition.ts`: 원정은 고정 경로 근사. M4에서 실제 지도·상점 로직을 core로 옮기면 그걸 쓰게 바꾼다
+  - `sim/expedition.ts`: `core/run.ts`의 실제 지도·보상·상점·휴식을 봇이 진행
 
 ## core 사용법 요약
 - core는 data를 import하지 않는다. 로스터는 `GameContent`(`src/data/index.ts`의 `CONTENT`)로 넘긴다 → 시뮬에서 수치만 바꾼 로스터를 쉽게 돌릴 수 있다.
 - 전투: `createBattle(content, {deck, enemies, commander, seed})` → `playCard` / `attack` / `retreat` / `endTurn`. 상태는 JSON 직렬화 가능, 난수 시드가 상태 안에 있어 재현된다. 각 행동은 `BattleEvent[]`를 돌려준다 (UI 연출·시뮬 통계용).
+- 원정: `src/core/run.ts` (`newRun` → `enterNode` → `finishBattle` → `takeReward` / 상점·휴식·개조 함수). 수치는 `src/data/run.ts`.
+- 저장: `src/core/save.ts` (`RUN_VERSION`, `MIGRATIONS`, 없어진 카드·적 정리, 전투 중 저장 가능). localStorage 키 `sangazi_run`.
 - 적 의도: `enemyIntent(state, enemy)`. 효과 발동률: `triggerProb(effect, dice, def)`. 로스터 검사: `validateContent(content)`.
 
 ## 참고 자료

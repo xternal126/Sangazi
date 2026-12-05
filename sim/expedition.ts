@@ -1,75 +1,139 @@
 /**
- * 원정 근사 시뮬. 실제 지도·상점 로직은 M4에서 core로 옮기고 이 파일이 그걸 쓰게 바꾼다.
- * 지금은 한 경로를 고정 순서로 근사한다: 초반 전투 3 → 휴식 → 후반 전투 + 정예 + 후반 전투 → 휴식 → 보스.
+ * 원정 시뮬: core/run.ts의 실제 지도·보상·상점·휴식 로직을 봇이 진행한다.
  */
-import { createRng, nextFloat, pick, Rng } from "../src/core/rng";
-import type { CardDef, GameContent, Rarity } from "../src/core/types";
-import { deckOf, simBattle } from "./battle";
+import { endTurn } from "../src/core/battle";
+import { nextInt } from "../src/core/rng";
+import {
+  buy, currentNode, enterNode, finishBattle, leaveShop, modResult, newRun, reachableNodes, removeCard, restHeal, restModify,
+  RunState, shopModify, takeReward,
+} from "../src/core/run";
+import type { CardDef, GameContent, UnitCardDef } from "../src/core/types";
+import { botTurn } from "./bot";
+import type { BattleOutcome } from "./battle";
 
-export interface Encounters {
-  early: string[][];
-  late: string[][];
-  elite: string[][];
-  boss: string[][];
-}
-
-export type Step = "early" | "late" | "elite" | "rest" | "boss";
-export const ROUTE: Step[] = ["early", "early", "early", "rest", "late", "elite", "late", "rest", "boss"];
-
-const COMMANDER_HP = 30;
-
-function rollRarity(r: Rng, kind: "normal" | "elite"): Rarity {
-  const x = nextFloat(r);
-  if (kind === "elite") return x < 0.55 ? 1 : x < 0.9 ? 2 : 0;
-  return x < 0.6 ? 0 : x < 0.9 ? 1 : 2;
-}
-
-function rewardChoices(c: GameContent, r: Rng, kind: "normal" | "elite"): string[] {
-  const pools: string[][] = [[], [], []];
-  for (const d of Object.values(c.cards)) pools[d.rarity].push(d.id);
-  const out: string[] = [];
-  for (let g = 0; out.length < 3 && g < 100; g++) {
-    const id = pick(r, pools[rollRarity(r, kind)]);
-    if (id && !out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-/** 봇 보상 선택: 유닛이 7장 미만이거나 비싼 유닛이면 가장 비싼 유닛, 아니면 고급 이상 주문 */
-function pickReward(c: GameContent, deck: string[], choices: string[]): string | null {
-  const card = (id: string): CardDef => c.cards[id];
-  const units = choices.filter((id) => card(id).type === "unit").sort((a, b) => card(b).cost - card(a).cost);
-  const nUnits = deck.filter((id) => card(id).type === "unit").length;
-  if (units.length && (nUnits < 7 || card(units[0]).cost >= 4)) return units[0];
-  const spells = choices.filter((id) => card(id).type === "spell" && card(id).rarity >= 1);
-  return spells[0] ?? null;
-}
+const MAX_TURNS = 30;
 
 export interface RunOutcome {
   win: boolean;
-  lostAt?: string; // "단계번호:종류"
+  /** 패배 지점: "행번호:칸종류" (1부터) */
+  lostAt?: string;
   hp: number;
   deck: string[];
+  path: string[];
 }
 
-export function simRun(c: GameContent, enc: Encounters, starter: string[], seed: number): RunOutcome {
-  const r = createRng(seed);
-  const deck = [...starter];
-  let hp = COMMANDER_HP;
-  for (let i = 0; i < ROUTE.length; i++) {
-    const step = ROUTE[i];
-    if (step === "rest") {
-      hp = Math.min(COMMANDER_HP, hp + Math.ceil(COMMANDER_HP * 0.3));
-      continue;
+/** 봇 보상 선택: 유닛이 7장 미만이거나 비싼 유닛이면 가장 비싼 유닛, 아니면 고급 이상 주문 */
+export function botPickCard(c: GameContent, deck: string[], choices: string[]): number | null {
+  const card = (id: string): CardDef => c.cards[id];
+  const idx = choices.map((_, i) => i);
+  const units = idx.filter((i) => card(choices[i]).type === "unit").sort((a, b) => card(choices[b]).cost - card(choices[a]).cost);
+  const nUnits = deck.filter((id) => card(id).type === "unit").length;
+  if (units.length && (nUnits < 7 || card(choices[units[0]]).cost >= 4)) return units[0];
+  const spells = idx.filter((i) => card(choices[i]).type === "spell" && card(choices[i]).rarity >= 1);
+  return spells[0] ?? null;
+}
+
+/** 개조할 유닛: 가장 비싼 유닛 중 면을 줄일 수 있는 것 */
+function botModTarget(c: GameContent, run: RunState): number | null {
+  const units = run.deck
+    .filter((k) => c.cards[k.id].type === "unit" && modResult(c, k, "down"))
+    .sort((a, b) => c.cards[b.id].cost - c.cards[a.id].cost);
+  return units[0]?.uid ?? null;
+}
+
+/** 가장 약한 카드 (제거용): 가장 싼 유닛 중 큰 주사위 */
+function botRemoveTarget(c: GameContent, run: RunState): number | null {
+  const units = run.deck
+    .filter((k) => c.cards[k.id].type === "unit")
+    .sort((a, b) => c.cards[a.id].cost - c.cards[b.id].cost || (c.cards[b.id] as UnitCardDef).def - (c.cards[a.id] as UnitCardDef).def);
+  return units[0]?.uid ?? null;
+}
+
+/** 경로 선택: HP가 낮으면 휴식, 돈이 있으면 상점, 그 외 전투 > 정예(HP 충분할 때) */
+function botChooseNode(c: GameContent, run: RunState): { r: number; c: number } {
+  const opts = reachableNodes(run);
+  const score = (o: { r: number; c: number }) => {
+    const t = run.map.rows[o.r][o.c]!.type;
+    const hpFrac = run.hp / run.maxHp;
+    switch (t) {
+      case "rest": return hpFrac < 0.6 ? 3 : 1;
+      case "shop": return run.gold >= c.run.shopPrice[1] ? 2.5 : 0.5;
+      case "elite": return hpFrac > 0.7 ? 2 : 0;
+      case "battle": return 1.5;
+      case "boss": return 9;
     }
-    const enemies = pick(r, enc[step]);
-    const out = simBattle(c, deckOf(deck), enemies, hp, COMMANDER_HP, Math.floor(nextFloat(r) * 2 ** 31));
-    if (!out.win) return { win: false, lostAt: `${i + 1}:${step}`, hp: out.hp, deck };
-    hp = out.hp;
-    if (step !== "boss") {
-      const p = pickReward(c, deck, rewardChoices(c, r, step === "elite" ? "elite" : "normal"));
-      if (p) deck.push(p);
+  };
+  let best = opts[0], bs = -1;
+  for (const o of opts) {
+    const s = score(o) + nextInt(run.rng, 100) / 1000;
+    if (s > bs) [bs, best] = [s, o];
+  }
+  return best;
+}
+
+function playBattle(c: GameContent, run: RunState): BattleOutcome {
+  const s = run.battle!;
+  while (s.phase === "player" && s.turn <= MAX_TURNS) {
+    botTurn(c, s);
+    if (s.phase !== "player") break;
+    endTurn(c, s);
+  }
+  if (s.phase === "player") s.phase = "lost"; // 시간 초과는 패배로 본다
+  return { win: s.phase === "won", turns: s.turn, hp: Math.max(0, s.commander.hp), timeout: false };
+}
+
+export function simRun(c: GameContent, seed: number): RunOutcome {
+  const run = newRun(c, seed);
+  const path: string[] = [];
+  for (let guard = 0; guard < 100; guard++) {
+    switch (run.screen) {
+      case "map": {
+        const o = botChooseNode(c, run);
+        enterNode(c, run, o.r, o.c);
+        path.push(currentNode(run)!.type);
+        break;
+      }
+      case "battle":
+        playBattle(c, run);
+        finishBattle(c, run);
+        break;
+      case "reward":
+        takeReward(run, botPickCard(c, run.deck.map((k) => k.id), run.reward!.cards));
+        break;
+      case "shop": {
+        const shop = run.shop!;
+        // 비싼 것부터 살 수 있는 만큼 (봇 보상 선택 규칙으로 걸러서)
+        for (;;) {
+          const avail = shop.items.map((it, i) => ({ it, i })).filter(({ it }) => !it.sold && it.price <= run.gold);
+          const pick = botPickCard(c, run.deck.map((k) => k.id), avail.map(({ it }) => it.id));
+          if (pick === null) break;
+          buy(c, run, avail[pick].i);
+        }
+        const m = botModTarget(c, run);
+        if (m !== null) shopModify(c, run, m, "down");
+        if (run.deck.length > 12) {
+          const rm = botRemoveTarget(c, run);
+          if (rm !== null) removeCard(c, run, rm);
+        }
+        leaveShop(run);
+        break;
+      }
+      case "rest": {
+        const m = botModTarget(c, run);
+        if (run.hp / run.maxHp < 0.7 || m === null) restHeal(c, run);
+        else restModify(c, run, m, "down");
+        break;
+      }
+      case "won":
+      case "lost":
+        return {
+          win: run.screen === "won",
+          lostAt: run.screen === "lost" ? `${run.pos!.r + 1}:${currentNode(run)!.type}` : undefined,
+          hp: run.hp,
+          deck: run.deck.map((k) => k.id),
+          path,
+        };
     }
   }
-  return { win: true, hp, deck };
+  throw new Error("원정 시뮬이 끝나지 않음");
 }

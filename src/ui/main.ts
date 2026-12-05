@@ -1,120 +1,492 @@
 /**
- * 화면 전환. M3: 타이틀 → 연습 전투 선택 → 전투 → 결과. (지도·보상·저장은 M4)
+ * 화면 전환. 원정(지도·전투·보상·상점·휴식)과 연습 전투, 도감, 규칙, 판정 계산기.
+ * 상태는 core의 RunState 하나이며 바뀔 때마다 localStorage에 저장한다.
  */
 import "./style.css";
 import { createBattle } from "../core/battle";
-import type { BattleState, CardInstance } from "../core/types";
-import { CONTENT, ENCOUNTERS, STARTER_DECK } from "../data";
+import { hitProb } from "../core/judge";
+import {
+  buy, canRemove, currentNode, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun, reachable, removeCard,
+  restHeal, restHealAmount, restModify, RunState, shopModify, takeReward,
+} from "../core/run";
+import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
+import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
+import { CONTENT } from "../data";
 import { runBattleScreen } from "./battle";
 import { renderCalc } from "./calc";
+import { cardHTML, sortCards } from "./cardview";
+import { toast } from "./fx";
 import { emblemSVG, RED } from "./svg";
+import { pct } from "./text";
 
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const C = CONTENT;
 
+let run: RunState | null = null;
+
+/* ---------- 저장 ---------- */
+
+function save() {
+  if (!run) return;
+  try {
+    localStorage.setItem(SAVE_KEY, serializeRun(run));
+  } catch {
+    /* 저장소를 못 쓰는 환경: 저장 없이 진행 */
+  }
+}
+function loadSaved(): RunState | null {
+  try {
+    return loadRun(C, localStorage.getItem(SAVE_KEY));
+  } catch {
+    return null;
+  }
+}
+function hasLiveSave(): boolean {
+  const r = loadSaved();
+  return !!r && r.screen !== "won" && r.screen !== "lost";
+}
+
+/* ---------- 공용 ---------- */
+
+type Handlers = Record<string, (el: HTMLElement) => void>;
+function bind(root: HTMLElement, h: Handlers) {
+  root.onclick = (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
+    if (!el || (el as HTMLButtonElement).disabled) return;
+    h[el.dataset.a!]?.(el);
+  };
+}
+function openOv(html: string, h: Handlers = {}) {
+  ov.innerHTML = `<div class="box">${html}<button class="big ghost" data-a="closeOv">닫기</button></div>`;
+  ov.style.display = "block";
+  ov.scrollTop = 0;
+  bind(ov, { closeOv: closeOv, ...h });
+}
+function closeOv() {
+  ov.style.display = "none";
+  ov.innerHTML = "";
+}
+function show(html: string, h: Handlers) {
+  closeOv();
+  app.innerHTML = html;
+  bind(app, h);
+  window.scrollTo(0, 0);
+}
+
+const ICON: Record<NodeType, string> = { battle: "⚔", elite: "☠", shop: "💰", rest: "🔥", boss: "👑" };
+const KIND_LABEL: Record<string, string> = { battle: "전투", early: "초반 전투", late: "후반 전투", elite: "☠ 정예", boss: "👑 보스" };
+
+const topBar = (extra = "") =>
+  `<div class="bar"><span>❤ ${run!.hp}/${run!.maxHp}</span><span>💰${run!.gold}</span>${extra}
+  <button data-a="deck">덱 ${run!.deck.length}</button><button class="ghost" data-a="menu">메뉴</button></div>`;
+
+const commonHandlers = (): Handlers => ({
+  deck: () => deckOv(),
+  dex: () => dexOv(),
+  menu: () => {
+    save();
+    title();
+  },
+});
+
+/** 원정 화면 라우터 */
+function go() {
+  if (!run) return title();
+  save();
+  switch (run.screen) {
+    case "map": return mapScreen();
+    case "battle": return battleScreen();
+    case "reward": return rewardScreen();
+    case "shop": return shopScreen();
+    case "rest": return restScreen();
+    case "won": return endScreen(true);
+    case "lost": return endScreen(false);
+  }
+}
+
+/* ---------- 타이틀 ---------- */
+
+function title() {
+  const has = hasLiveSave();
+  show(
+    `<h1>算 산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>
+    ${has ? '<button class="big" data-a="continue">이어하기</button>' : ""}
+    <button class="big ${has ? "ghost" : ""}" data-a="new">새 원정</button>
+    <button class="big ghost" data-a="practice">연습 전투</button>
+    <button class="big ghost" data-a="dex">카드 도감</button>
+    <button class="big ghost" data-a="rules">규칙</button>
+    <button class="big ghost" data-a="calc">판정 계산기</button>`,
+    {
+      continue: () => {
+        run = loadSaved();
+        go();
+      },
+      new: () => {
+        if (hasLiveSave() && !confirm("진행 중인 원정을 버리고 새로 시작할까요?")) return;
+        run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
+        go();
+      },
+      practice: () => practice(),
+      dex: () => dexOv(),
+      rules: () => rules(),
+      calc: () => renderCalc(app, title),
+    },
+  );
+}
+
+/* ---------- 지도 ---------- */
+
+function mapScreen() {
+  const r0 = run!;
+  const L = r0.map.rows.length, W = 300, H = 600;
+  const X = (c: number) => ((c + 0.5) * W) / r0.map.rows[0].length;
+  const Y = (r: number) => (L - 1 - r) * 74 + 40;
+  const onPath = (a: number, b: number, c2: number, d: number) =>
+    r0.path.some((p, i) => i > 0 && r0.path[i - 1][0] === a && r0.path[i - 1][1] === b && p[0] === c2 && p[1] === d);
+  const lines: string[] = [];
+  const line = (r: number, c: number, nr: number, nc: number) => {
+    const op = onPath(r, c, nr, nc);
+    lines.push(`<line x1="${X(c)}" y1="${Y(r)}" x2="${X(nc)}" y2="${Y(nr)}" stroke="${op ? "#a6303c" : "#b5a780"}" stroke-width="${op ? 3 : 2}" stroke-dasharray="${op ? "" : "5,5"}" vector-effect="non-scaling-stroke"/>`);
+  };
+  r0.map.edges.forEach((E, r) => E.forEach((to, c) => to.forEach((nc) => line(r, c, r + 1, nc))));
+  const bossC = r0.map.rows[L - 1].findIndex(Boolean);
+  r0.map.rows[L - 2].forEach((_, c) => line(L - 2, c, L - 1, bossC));
+  const nodes: string[] = [];
+  r0.map.rows.forEach((row, r) =>
+    row.forEach((n, c) => {
+      if (!n) return;
+      const lbl = n.enemies ? n.enemies.map((id) => C.enemies[id].def).join("·") : n.type === "rest" ? "휴식" : "상점";
+      const cur = r0.pos?.r === r && r0.pos?.c === c;
+      const past = !cur && r0.path.some((p) => p[0] === r && p[1] === c);
+      const av = reachable(r0, r, c);
+      nodes.push(`<button class="node ${n.type === "boss" ? "boss" : ""} ${av ? "av" : ""} ${cur ? "cur" : ""} ${past ? "past" : ""}"
+        ${av ? `data-a="node" data-r="${r}" data-c="${c}"` : ""} style="left:${(X(c) / W) * 100}%;top:${(Y(r) / H) * 100}%">${ICON[n.type]}<span class="nl">${lbl}</span></button>`);
+    }),
+  );
+  const boss = r0.map.rows[L - 1][bossC]!;
+  const bossInfo = boss.enemies!.map((id) => `${C.enemies[id].name}(${C.enemies[id].def})`).join(", ");
+  show(
+    `${topBar()}
+    <div class="hint" style="text-align:center">반짝이는 칸으로 이동 · 숫자는 그 칸 적들의 방어 수</div>
+    <div class="legend"><span>⚔ 전투</span><span>☠ 정예</span><span>💰 상점</span><span>🔥 휴식</span><span>👑 ${bossInfo}</span></div>
+    <div class="map"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines.join("")}</svg>${nodes.join("")}</div>
+    <div class="btns" style="grid-template-columns:1fr 1fr"><button class="ghost" data-a="dex">카드 도감</button><button class="ghost" data-a="rules">규칙</button></div>`,
+    {
+      ...commonHandlers(),
+      rules: () => openOv(rulesHTML()),
+      node: (el) => {
+        const res = enterNode(C, run!, +el.dataset.r!, +el.dataset.c!);
+        if (!res.ok) return toast(res.reason);
+        go();
+      },
+    },
+  );
+  const av = app.querySelector(".node.av");
+  if (av) av.scrollIntoView({ block: "center" });
+}
+
+/* ---------- 전투 ---------- */
+
+function battleScreen() {
+  const node = currentNode(run!)!;
+  closeOv();
+  window.scrollTo(0, 0);
+  runBattleScreen(app, ov, {
+    content: C,
+    state: run!.battle!,
+    title: KIND_LABEL[node.type],
+    initialEvents: [],
+    onChange: save,
+    onEnd: () => {
+      finishBattle(C, run!);
+      go();
+    },
+    onMenu: () => {
+      if (!confirm("타이틀로 돌아갈까요? (진행은 저장됩니다)")) return;
+      save();
+      title();
+    },
+  });
+}
+
+/* ---------- 보상 ---------- */
+
+function rewardScreen() {
+  const rw = run!.reward!;
+  show(
+    `<h2>${rw.elite ? "☠ 정예 격파!" : "승리!"}</h2>
+    <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}</div>
+    <div class="hint" style="text-align:center">카드 1장을 골라 덱에 추가</div>
+    <div class="grid">${rw.cards.map((id, i) => cardHTML(C, { id }, { attrs: ` data-a="pick" data-i="${i}"` })).join("")}</div>
+    <button class="big ghost" data-a="skip">건너뛰기</button>
+    <button class="big ghost" data-a="deck">덱 보기 (${run!.deck.length}장)</button>`,
+    {
+      deck: () => deckOv(),
+      pick: (el) => {
+        const id = rw.cards[+el.dataset.i!];
+        takeReward(run!, +el.dataset.i!);
+        toast(`${C.cards[id].name} 추가`);
+        go();
+      },
+      skip: () => {
+        takeReward(run!, null);
+        go();
+      },
+    },
+  );
+}
+
+/* ---------- 상점 ---------- */
+
+function shopScreen() {
+  const sh = run!.shop!;
+  const R = C.run;
+  show(
+    `${topBar()}
+    <h2>💰 상점</h2>
+    <div class="grid">${sh.items
+      .map((it, i) =>
+        cardHTML(C, { id: it.id }, {
+          attrs: it.sold ? "" : ` data-a="buy" data-i="${i}"`,
+          cls: it.sold || run!.gold < it.price ? "na" : "",
+          extra: `<div class="price">${it.sold ? "판매됨" : "💰" + it.price}</div>`,
+        }),
+      )
+      .join("")}</div>
+    <div class="btns" style="grid-template-columns:1fr 1fr">
+      <button data-a="remove" ${sh.removed || run!.gold < R.removePrice ? "disabled" : ""}>카드 제거 💰${R.removePrice}</button>
+      <button data-a="mod" ${sh.modded || run!.gold < R.modPrice ? "disabled" : ""}>주사위 개조 💰${R.modPrice}</button>
+    </div>
+    <button class="big" data-a="leave">떠나기</button>`,
+    {
+      ...commonHandlers(),
+      buy: (el) => {
+        const it = sh.items[+el.dataset.i!];
+        const r = buy(C, run!, +el.dataset.i!);
+        if (!r.ok) return toast(r.reason);
+        toast(`${C.cards[it.id].name} 구입`);
+        go();
+      },
+      remove: () => removeOv(),
+      mod: () => modPickOv("shop"),
+      leave: () => {
+        leaveShop(run!);
+        go();
+      },
+    },
+  );
+}
+
+function removeOv() {
+  openOv(
+    `<h2>제거할 카드</h2><div class="hint" style="text-align:center">💰${C.run.removePrice} · 유닛은 최소 ${C.run.minUnits}장 유지</div>
+    <div class="grid">${sortCards(C, run!.deck).map((k) => cardHTML(C, k, { attrs: ` data-a="rm" data-uid="${k.uid}"`, cls: canRemove(C, run!, k.uid) ? "na" : "" })).join("")}</div>`,
+    {
+      rm: (el) => {
+        const uid = +el.dataset.uid!;
+        const name = C.cards[run!.deck.find((k) => k.uid === uid)!.id].name;
+        if (!confirm(`${name}을(를) 덱에서 제거할까요?`)) return;
+        const r = removeCard(C, run!, uid);
+        if (!r.ok) return toast(r.reason);
+        toast(`${name} 제거`);
+        go();
+      },
+    },
+  );
+}
+
+/* ---------- 개조 ---------- */
+
+function modPickOv(src: "shop" | "rest") {
+  const units = sortCards(C, run!.deck.filter((k) => C.cards[k.id].type === "unit"));
+  openOv(
+    `<h2>개조할 유닛</h2><div class="hint" style="text-align:center">주사위를 영구히 바꿉니다 · 작을수록 잘 맞힘</div>
+    <div class="grid">${units.map((k) => cardHTML(C, k, { attrs: ` data-a="pickMod" data-uid="${k.uid}"` })).join("")}</div>`,
+    { pickMod: (el) => modOpsOv(+el.dataset.uid!, src) },
+  );
+}
+
+function modOpsOv(uid: number, src: "shop" | "rest") {
+  const k = run!.deck.find((x) => x.uid === uid)!;
+  const d = C.cards[k.id] as UnitCardDef;
+  const cur = k.die ?? d.die;
+  const L = run!.map.rows.length;
+  const boss = run!.map.rows[L - 1].find(Boolean)!;
+  const bossDef = C.enemies[boss.enemies![0]].def;
+  const row = (op: ModOp, label: string) => {
+    const after = modResult(C, k, op);
+    const preview = after ? `${cur} → <b>${after}</b> · 보스(${bossDef}) ${pct(hitProb([cur], bossDef))}→${pct(hitProb([after], bossDef))}` : "더 바꿀 수 없음";
+    return `<div class="modrow"><button data-a="op" data-op="${op}" ${after ? "" : "disabled"} style="min-width:96px">${label}</button><span class="hint">${preview}</span></div>`;
+  };
+  openOv(
+    `<h2>${d.name} 개조</h2><div class="grid">${cardHTML(C, k)}</div>
+    ${row("down", "면▼ (강화)")}${row("plus", "+1 보정")}${row("minus", "−1 보정")}`,
+    {
+      op: (el) => {
+        const op = el.dataset.op as ModOp;
+        const r = src === "shop" ? shopModify(C, run!, uid, op) : restModify(C, run!, uid, op);
+        if (!r.ok) return toast(r.reason);
+        toast(`${d.name} 개조 완료`);
+        go();
+      },
+    },
+  );
+}
+
+/* ---------- 휴식 ---------- */
+
+function restScreen() {
+  const h = restHealAmount(C, run!);
+  show(
+    `${topBar()}<h2>🔥 휴식처</h2>
+    <div class="panel">하나를 고르세요</div>
+    <button class="big" data-a="heal">쉬기 — 지휘관 ❤ +${h} (${run!.hp}→${Math.min(run!.maxHp, run!.hp + h)})</button>
+    <button class="big" data-a="mod">개조 — 유닛 주사위 1회 영구 변경</button>`,
+    {
+      ...commonHandlers(),
+      heal: () => {
+        restHeal(C, run!);
+        toast(`❤ +${h}`);
+        go();
+      },
+      mod: () => modPickOv("rest"),
+    },
+  );
+}
+
+/* ---------- 끝 ---------- */
+
+function endScreen(win: boolean) {
+  const r0 = run!;
+  show(
+    `<h1>${win ? "🏆 돌파" : "💀 원정 실패"}</h1>
+    <div class="panel"><div class="stat">
+      <span>지휘관</span><b>❤ ${r0.hp}/${r0.maxHp}</b>
+      <span>치른 전투</span><b>${r0.stats.battles}회 · ${r0.stats.turns}턴</b>
+      <span>도달</span><b>${r0.path.length}/${r0.map.rows.length}칸</b>
+      <span>덱</span><b>${r0.deck.length}장 · 💰${r0.gold}</b></div></div>
+    <button class="big" data-a="new">새 원정</button>
+    <button class="big ghost" data-a="deck">최종 덱 보기</button>
+    <button class="big ghost" data-a="title">타이틀</button>`,
+    {
+      deck: () => deckOv(),
+      title: () => title(),
+      new: () => {
+        run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
+        go();
+      },
+    },
+  );
+}
+
+/* ---------- 덱·도감 ---------- */
+
+function deckOv() {
+  openOv(`<h2>덱 (${run!.deck.length}장)</h2><div class="grid">${sortCards(C, run!.deck).map((k) => cardHTML(C, k)).join("")}</div>`);
+}
+
+function dexOv() {
+  const ids = Object.keys(C.cards);
+  const sec = (t: string, f: (id: string) => boolean) => {
+    const list = sortCards(C, ids.filter(f).map((id) => ({ id })));
+    return list.length ? `<div class="zl">${t} (${list.length})</div><div class="grid">${list.map((k) => cardHTML(C, k)).join("")}</div>` : "";
+  };
+  const u = (r: number) => (id: string) => C.cards[id].type === "unit" && C.cards[id].rarity === r;
+  const sp = (t: string) => (id: string) => { const d = C.cards[id]; return d.type === "spell" && d.target === t; };
+  const enemies = Object.values(C.enemies)
+    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + C.effects[x].label).join("")}</span></span></div>`)
+    .join("");
+  openOv(
+    `<h2>카드 도감</h2><div class="hint" style="text-align:center">◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>
+    ${sec("유닛 · 일반", u(0))}${sec("유닛 · 고급 ◆", u(1))}${sec("유닛 · 희귀 ◆◆", u(2))}
+    ${sec("주문 · 아군 대상", sp("ally"))}${sec("주문 · 적 대상", sp("enemy"))}${sec("주문 · 즉시", sp("none"))}
+    <div class="zl">적 (${Object.keys(C.enemies).length})</div>${enemies}`,
+  );
+}
+
+/* ---------- 연습 전투 ---------- */
+
 type DeckKind = "starter" | "all";
 let deckKind: DeckKind = "starter";
 
-const KIND_LABEL: Record<string, string> = { early: "초반 전투", late: "후반 전투", elite: "☠ 정예", boss: "👑 보스" };
-
-function deckIds(): string[] {
-  return deckKind === "starter" ? STARTER_DECK : Object.keys(C.cards);
-}
-
-function title() {
-  ov.style.display = "none";
-  app.innerHTML = `<h1>算 산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>
-  <button class="big" data-a="practice">연습 전투</button>
-  <button class="big ghost" data-a="rules">규칙</button>
-  <button class="big ghost" data-a="calc">판정 계산기</button>
-  <div class="hint" style="text-align:center;margin-top:24px">M3 시험판 · 지도와 원정은 다음 단계에서</div>`;
-  app.onclick = (e) => {
-    const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
-    if (a === "practice") practice();
-    else if (a === "rules") rules();
-    else if (a === "calc") renderCalc(app, title);
-  };
-}
-
 function practice() {
-  const groups = Object.entries(ENCOUNTERS) as [string, string[][]][];
+  const groups = Object.entries(C.encounters) as [keyof Encounters, string[][]][];
   const rows = groups
     .flatMap(([kind, list]) =>
       list.map((enc, i) => {
         const ems = enc.map((id) => `<span>${emblemSVG(C.enemies[id].def, RED)}</span>`).join("");
-        const defs = enc.map((id) => C.enemies[id].def).join(" · ");
-        const names = enc.map((id) => C.enemies[id].name).join(", ");
         return `<button class="enc" data-a="go" data-k="${kind}" data-i="${i}"><span class="ems">${ems}</span>
-          <span><span class="k">${KIND_LABEL[kind] ?? kind}</span><br><span class="d">${defs}</span><br><span class="hint">${names}</span></span></button>`;
+          <span><span class="k">${KIND_LABEL[kind]}</span><br><span class="d">${enc.map((id) => C.enemies[id].def).join(" · ")}</span><br><span class="hint">${enc.map((id) => C.enemies[id].name).join(", ")}</span></span></button>`;
       }),
     )
     .join("");
-  app.innerHTML = `<div class="bar"><span>연습 전투</span><button class="ghost" data-a="back">타이틀</button></div>
-  <div class="zl">덱</div>
-  <div class="seg"><button data-a="deck" data-d="starter" class="${deckKind === "starter" ? "on" : "ghost"}">시작 덱 ${STARTER_DECK.length}장</button>
-  <button data-a="deck" data-d="all" class="${deckKind === "all" ? "on" : "ghost"}">모든 카드 ${Object.keys(C.cards).length}장</button></div>
-  <div class="zl">상대 (숫자는 방어 수)</div>${rows}`;
-  app.onclick = (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-a]");
-    if (!el) return;
-    if (el.dataset.a === "back") title();
-    else if (el.dataset.a === "deck") {
-      deckKind = el.dataset.d as DeckKind;
-      practice();
-    } else if (el.dataset.a === "go") startBattle(el.dataset.k!, +el.dataset.i!);
-  };
+  show(
+    `<div class="bar"><span>연습 전투 (저장 안 됨)</span><button class="ghost" data-a="back">타이틀</button></div>
+    <div class="zl">덱</div>
+    <div class="seg"><button data-a="deckKind" data-d="starter" class="${deckKind === "starter" ? "on" : "ghost"}">시작 덱 ${C.run.starterDeck.length}장</button>
+    <button data-a="deckKind" data-d="all" class="${deckKind === "all" ? "on" : "ghost"}">모든 카드 ${Object.keys(C.cards).length}장</button></div>
+    <div class="zl">상대 (숫자는 방어 수)</div>${rows}`,
+    {
+      back: () => title(),
+      deckKind: (el) => {
+        deckKind = el.dataset.d as DeckKind;
+        practice();
+      },
+      go: (el) => practiceBattle(el.dataset.k as keyof Encounters, +el.dataset.i!),
+    },
+  );
 }
 
-function startBattle(kind: string, i: number) {
-  const enc = (ENCOUNTERS as Record<string, string[][]>)[kind][i];
-  const deck: CardInstance[] = deckIds().map((id, n) => ({ uid: n + 1, id }));
+function practiceBattle(kind: keyof Encounters, i: number) {
+  const ids = deckKind === "starter" ? C.run.starterDeck : Object.keys(C.cards);
+  const deck: CardInstance[] = ids.map((id, n) => ({ uid: n + 1, id }));
   const { state, events } = createBattle(C, {
     deck,
-    enemies: enc,
-    commander: { hp: 30, maxHp: 30 },
+    enemies: C.encounters[kind][i],
+    commander: { hp: C.run.commanderHp, maxHp: C.run.commanderHp },
     seed: (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0,
   });
+  closeOv();
   window.scrollTo(0, 0);
   runBattleScreen(app, ov, {
     content: C,
     state,
-    title: KIND_LABEL[kind] ?? kind,
+    title: "연습 · " + KIND_LABEL[kind],
     initialEvents: events,
-    onEnd: (s) => result(s, kind, i),
+    onEnd: (s) => {
+      const win = s.phase === "won";
+      show(
+        `<h1>${win ? "🏆 승리" : "💀 패배"}</h1>
+        <div class="panel">${s.turn}턴 · 지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</div>
+        <button class="big" data-a="again">다시 하기</button><button class="big ghost" data-a="practice">다른 상대</button>
+        <button class="big ghost" data-a="title">타이틀</button>`,
+        { again: () => practiceBattle(kind, i), practice: () => practice(), title: () => title() },
+      );
+    },
+    onMenu: () => {
+      if (confirm("연습 전투를 그만둘까요?")) practice();
+    },
   });
 }
 
-function result(s: BattleState, kind: string, i: number) {
-  ov.style.display = "none";
-  const win = s.phase === "won";
-  app.innerHTML = `<h1>${win ? "🏆 승리" : "💀 패배"}</h1>
-  <div class="panel">${s.turn}턴 · 지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}<br>파괴된 아군 ${s.exhaust.filter((k) => C.cards[k.id].type === "unit").length}</div>
-  <button class="big" data-a="again">다시 하기</button>
-  <button class="big ghost" data-a="practice">다른 상대</button>
-  <button class="big ghost" data-a="title">타이틀</button>`;
-  window.scrollTo(0, 0);
-  app.onclick = (e) => {
-    const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
-    if (a === "again") startBattle(kind, i);
-    else if (a === "practice") practice();
-    else if (a === "title") title();
-  };
-}
+/* ---------- 규칙 ---------- */
 
-function rules() {
+function rulesHTML(): string {
   const R = C.rules;
-  app.innerHTML = `<h2>규칙</h2><div class="panel rules">
+  return `<h2>규칙</h2><div class="panel rules">
   <b>명중</b>: 공격 유닛의 주사위 <b>합</b>이 대상 <b>방어 수의 약수</b>면 명중. 방어 수가 크다고 단단한 게 아니라, 약수가 적을수록(소수일수록) 맞히기 어렵습니다. 1은 모든 수의 약수입니다.<br>
   <b>크기</b>: 주사위는 작을수록 잘 맞힙니다. 비싼 유닛일수록 작은 주사위와 단단한 방어 수를 가집니다.<br>
   <b>EP</b>: 매 턴 ${R.epStart}부터 1씩 늘어 최대 ${R.epCap}. 출격은 코스트만큼, 공격 ${R.attackCost}, 퇴각 ${R.retreatCost}.<br>
   <b>턴</b>: 매 턴 ${R.drawPerTurn}장을 뽑고, 턴 종료 시 손패는 버림 더미로. 진영의 유닛은 남습니다 (최대 ${R.fieldSize}).<br>
   <b>적 의도</b>: 적은 가장 맞히기 쉬운 내 유닛을 노립니다. 진영이 비었거나 맞힐 유닛이 없으면 지휘관을 직격합니다 (도발 유닛이 있으면 예외).<br>
-  <b>보기</b>: 내 유닛을 탭하면 적마다 명중 확률과 약수가 보입니다. <span style="color:var(--green)">초록</span>은 사정거리 안, <span style="color:var(--gold)">금색</span>은 판정 변환으로 늘어난 수.</div>
-  <button class="big" data-a="back">돌아가기</button>`;
-  app.onclick = (e) => {
-    if ((e.target as HTMLElement).closest("[data-a=back]")) title();
-  };
+  <b>보기</b>: 내 유닛을 탭하면 적마다 명중 확률과 약수가 보입니다. <span style="color:var(--green)">초록</span>은 사정거리 안, <span style="color:var(--gold)">금색</span>은 판정 변환으로 늘어난 수.<br>
+  <b>원정</b>: 지도의 숫자는 그 칸 적들의 방어 수. 보스는 처음부터 보입니다. 지휘관 HP는 원정 내내 이어집니다.<br>
+  <b>개조</b>: 휴식처나 상점에서 유닛 주사위를 영구히 줄이거나(면▼) ±1 보정합니다.</div>`;
+}
+
+function rules() {
+  show(`${rulesHTML()}<button class="big" data-a="back">돌아가기</button>`, { back: () => title() });
 }
 
 title();

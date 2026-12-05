@@ -5,10 +5,11 @@ import { attack, canAttack, endTurn, enemyIntent, findEnemy, findUnit, playCard,
 import { sumRange } from "../core/dice";
 import { divisors } from "../core/numtheory";
 import { hitProb, hittingSums } from "../core/judge";
-import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, Unit, UnitCardDef } from "../core/types";
+import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, Unit } from "../core/types";
+import { cardHTML as cardView, sortCards } from "./cardview";
 import { popAt, sleep, stampAt, toast } from "./fx";
 import { bitsHTML, emblemSVG, INK, RED, rodSVG } from "./svg";
-import { effectChips, eventText, pct, RARITY } from "./text";
+import { effectChips, eventText, pct } from "./text";
 
 export interface BattleScreenOpts {
   content: GameContent;
@@ -16,6 +17,10 @@ export interface BattleScreenOpts {
   title: string;
   initialEvents: BattleEvent[];
   onEnd: (s: BattleState) => void;
+  /** 메뉴 버튼 */
+  onMenu: () => void;
+  /** 화면이 다시 그려질 때마다 (저장용) */
+  onChange?: () => void;
 }
 
 export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScreenOpts) {
@@ -100,27 +105,10 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   const hpBar = (u: Combatant) =>
     `<div class="hpb"><i style="width:${Math.max(0, (u.hp / u.maxHp) * 100)}%"></i><span>${Math.max(0, u.hp)}/${u.maxHp}</span></div>`;
 
-  function cardHTML(k: BattleCard, extraCls = ""): string {
+  function cardHTML(k: BattleCard): string {
     const d = c.cards[k.id];
-    const na = s.ep < d.cost ? " na" : "";
-    const selc = selCard === k.uid ? " sel" : "";
-    if (d.type === "unit") {
-      const ud = d as UnitCardDef;
-      const die = k.unit ? k.unit.dice[0] : k.die ?? ud.die;
-      const rg = sumRange([die]);
-      const hp = k.unit ? `${k.unit.hp}/${k.unit.maxHp}` : `${ud.hp}`;
-      return `<div class="cc unit${na}${selc} ${extraCls}" data-a="hand" data-card="${k.uid}">
-        <div class="cost">${d.cost}</div><div class="rar">${RARITY[d.rarity]}</div>
-        <div class="wm">${emblemSVG(ud.def, INK)}</div>
-        <div class="cn">${d.name}</div>
-        <div class="urow"><span><span class="defc">${ud.def}</span></span><span class="st">❤${hp} ⚔${ud.dmg}</span></div>
-        <div class="chips"><span class="chip die">${die}</span>${effectChips(c, ud.effects)}</div>
-        <div class="rng">합 ${rg.min}~${rg.max} ${rodSVG(ud.def)}</div></div>`;
-    }
-    const tg = { ally: "→ 아군", enemy: "→ 적", none: "즉시" }[d.target];
-    return `<div class="cc spell t-${d.target}${na}${selc} ${extraCls}" data-a="hand" data-card="${k.uid}">
-      <div class="cost">${d.cost}</div><div class="rar">${RARITY[d.rarity]}</div>
-      <div class="cn">${d.name}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}</div><div class="tx">${d.text}</div></div>`;
+    const cls = (s.ep < d.cost ? " na" : "") + (selCard === k.uid ? " sel" : "");
+    return cardView(c, k, { cls, attrs: ` data-a="hand" data-card="${k.uid}"` });
   }
 
   function render() {
@@ -153,9 +141,10 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       <button data-a="pile" class="ghost">덱${s.drawPile.length}·버림${s.discard.length}</button>
       <button data-a="endturn" class="end" ${busy || s.phase !== "player" ? "disabled" : ""}>턴 종료</button>
     </div>
-    <div class="log">${log.slice(-5).map((l) => `<div>${l}</div>`).join("")}</div>`;
+    ${log.length ? `<div class="log">${log.slice(-5).map((l) => `<div>${l}</div>`).join("")}</div>` : ""}`;
     const h2 = app.querySelector(".hand");
     if (h2) h2.scrollLeft = sx;
+    o.onChange?.();
   }
 
   /* ---------- 연출 ---------- */
@@ -163,6 +152,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   /** 이미 그려진 (행동 전) 화면 위에 이벤트를 차례로 보여준 뒤 최종 상태를 다시 그린다 */
   async function play(events: BattleEvent[], slow: boolean) {
     busy = true;
+    o.onChange?.(); // 결과를 먼저 저장 (연출 중에 닫아도 다시 굴릴 수 없게)
     remember(); // 소환 등 새로 생긴 유닛 이름 (파괴된 유닛은 이전 렌더에서 기억됨)
     const hp = new Map<string, [number, number]>();
     app.querySelectorAll<HTMLElement>("[data-uid]").forEach((el) => {
@@ -235,7 +225,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   function showPile() {
     const sec = (t: string, arr: BattleCard[]) =>
       `<div class="zl">${t} (${arr.length})</div><div class="grid">${arr.map((k) => cardHTML(k)).join("") || '<span class="hint">없음</span>'}</div>`;
-    const sorted = [...s.drawPile].sort((a, b) => a.id.localeCompare(b.id));
+    const sorted = sortCards(c, s.drawPile);
     ov.innerHTML = `<div class="box"><h2>더미</h2>${sec("뽑을 덱 (순서 비공개)", sorted)}${sec("버림", s.discard)}${sec("소멸·파괴", s.exhaust)}
       <h2>전투 기록</h2><div class="log">${log.slice(-30).map((l) => `<div>${l}</div>`).join("")}</div>
       <button class="big ghost" data-a="closeOv">닫기</button></div>`;
@@ -321,10 +311,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       void play(r.events, true);
     },
     menu() {
-      if (confirm("전투를 포기하고 타이틀로 돌아갈까요?")) {
-        s.phase = "lost";
-        o.onEnd(s);
-      }
+      o.onMenu();
     },
   };
 

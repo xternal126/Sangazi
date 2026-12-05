@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { endTurn } from "../src/core/battle";
+import {
+  buy, enterNode, finishBattle, leaveShop, modResult, newRun, reachable, reachableNodes, removeCard, restHeal, restModify,
+  RunState, shopModify, takeReward,
+} from "../src/core/run";
+import { loadRun, serializeRun } from "../src/core/save";
+import { CONTENT } from "../src/data";
+
+const C = CONTENT;
+
+/** 원하는 종류의 칸으로 강제로 들어간다 */
+function forceNode(run: RunState, type: "shop" | "rest" | "battle") {
+  const o = reachableNodes(run)[0];
+  run.map.rows[o.r][o.c] = { type, enemies: type === "battle" ? ["prime7"] : null };
+  expect(enterNode(C, run, o.r, o.c).ok).toBe(true);
+}
+
+describe("지도", () => {
+  it("같은 시드면 같은 지도, 모든 칸은 들어오는 길이 있다", () => {
+    const a = newRun(C, 5), b = newRun(C, 5);
+    expect(JSON.stringify(a.map)).toBe(JSON.stringify(b.map));
+    for (let seed = 1; seed < 40; seed++) {
+      const m = newRun(C, seed).map;
+      for (let r = 1; r < C.run.mapRows; r++)
+        for (let c = 0; c < C.run.mapCols; c++) expect(m.edges[r - 1].some((e) => e.includes(c)), `seed ${seed} r${r} c${c}`).toBe(true);
+      expect(m.rows[0].every((n) => n?.type === "battle")).toBe(true);
+      expect(m.rows[C.run.mapRows].filter(Boolean)[0]!.type).toBe("boss");
+      expect(m.rows.flat().some((n) => n?.type === "shop")).toBe(true);
+    }
+  });
+  it("첫 행만 갈 수 있고, 이후엔 연결된 칸만", () => {
+    const run = newRun(C, 3);
+    expect(reachableNodes(run).every((o) => o.r === 0)).toBe(true);
+    run.map.rows[0][0] = { type: "rest", enemies: null };
+    enterNode(C, run, 0, 0);
+    restHeal(C, run);
+    const next = reachableNodes(run);
+    expect(next.map((o) => o.c).sort()).toEqual([...run.map.edges[0][0]].sort());
+    expect(reachable(run, 2, 0)).toBe(false);
+  });
+});
+
+describe("전투와 보상", () => {
+  it("전투 승리 → 골드와 카드 3장 보상, 지휘관 HP 유지", () => {
+    const run = newRun(C, 9);
+    forceNode(run, "battle");
+    expect(run.screen).toBe("battle");
+    const b = run.battle!;
+    b.enemies = [];
+    b.phase = "won";
+    b.commander.hp = 21;
+    const gold = run.gold;
+    finishBattle(C, run);
+    expect(run.screen).toBe("reward");
+    expect(run.hp).toBe(21);
+    expect(run.gold).toBeGreaterThan(gold);
+    expect(run.reward!.cards.length).toBe(3);
+    const n = run.deck.length;
+    takeReward(run, 0);
+    expect(run.deck.length).toBe(n + 1);
+    expect(run.screen).toBe("map");
+  });
+  it("지휘관이 쓰러지면 원정 실패", () => {
+    const run = newRun(C, 9);
+    forceNode(run, "battle");
+    run.battle!.commander.hp = 1;
+    run.battle!.field = [];
+    while (run.battle!.phase === "player") endTurn(C, run.battle!);
+    finishBattle(C, run);
+    expect(run.screen).toBe("lost");
+  });
+});
+
+describe("상점·휴식·개조", () => {
+  it("구매·제거·개조는 골드를 쓰고 상점마다 한 번", () => {
+    const run = newRun(C, 2);
+    run.gold = 1000;
+    forceNode(run, "shop");
+    const n = run.deck.length;
+    expect(buy(C, run, 0).ok).toBe(true);
+    expect(buy(C, run, 0).ok).toBe(false);
+    expect(run.deck.length).toBe(n + 1);
+    const spell = run.deck.find((k) => C.cards[k.id].type === "spell")!;
+    expect(removeCard(C, run, spell.uid).ok).toBe(true);
+    expect(removeCard(C, run, run.deck[0].uid).ok).toBe(false);
+    const unit = run.deck.find((k) => k.id === "natural")!;
+    expect(shopModify(C, run, unit.uid, "down").ok).toBe(true);
+    expect(unit.die).toBe("1d10");
+    expect(shopModify(C, run, unit.uid, "down").ok).toBe(false);
+    leaveShop(run);
+    expect(run.screen).toBe("map");
+  });
+  it("유닛은 최소 장수 아래로 제거할 수 없다", () => {
+    const run = newRun(C, 2);
+    run.gold = 1000;
+    run.deck = run.deck.filter((k) => C.cards[k.id].type === "spell" || k.uid <= 3);
+    forceNode(run, "shop");
+    const u = run.deck.find((k) => C.cards[k.id].type === "unit")!;
+    expect(removeCard(C, run, u.uid).ok).toBe(false);
+  });
+  it("개조는 줄이거나 보정만, d4 아래로는 못 줄인다", () => {
+    expect(modResult(C, { uid: 1, id: "dirichlet" }, "down")).toBeNull();
+    expect(modResult(C, { uid: 1, id: "dirichlet" }, "plus")).toBe("1d4+1");
+    expect(modResult(C, { uid: 1, id: "dirichlet", die: "1d4-3" }, "minus")).toBeNull();
+    expect(modResult(C, { uid: 1, id: "double" }, "down")).toBeNull();
+  });
+  it("휴식: 회복 또는 개조 중 하나", () => {
+    const run = newRun(C, 4);
+    run.hp = 10;
+    forceNode(run, "rest");
+    restHeal(C, run);
+    expect(run.hp).toBe(19);
+    expect(restHeal(C, run).ok).toBe(false);
+    const run2 = newRun(C, 4);
+    forceNode(run2, "rest");
+    expect(restModify(C, run2, run2.deck[0].uid, "down").ok).toBe(true);
+    expect(run2.screen).toBe("map");
+  });
+});
+
+describe("저장·불러오기", () => {
+  it("전투 중 저장해도 그대로 이어진다", () => {
+    const run = newRun(C, 12);
+    forceNode(run, "battle");
+    endTurn(C, run.battle!);
+    const back = loadRun(C, serializeRun(run))!;
+    expect(JSON.stringify(back)).toBe(JSON.stringify(run));
+  });
+  it("로스터에서 없어진 카드·적은 정리된다", () => {
+    const run = newRun(C, 12);
+    run.deck.push({ uid: 999, id: "gone_card" });
+    run.map.rows[1][0] = { type: "battle", enemies: ["gone_enemy"] };
+    const back = loadRun(C, serializeRun(run))!;
+    expect(back.deck.some((k) => k.id === "gone_card")).toBe(false);
+    expect(back.map.rows[1][0]!.enemies!.every((id) => C.enemies[id])).toBe(true);
+  });
+  it("진행 중 전투에 없어진 카드가 있으면 그 전투를 다시 시작", () => {
+    const run = newRun(C, 12);
+    forceNode(run, "battle");
+    run.battle!.hand.push({ uid: 999, id: "gone_card" });
+    const back = loadRun(C, serializeRun(run))!;
+    expect(back.screen).toBe("battle");
+    expect(back.battle!.turn).toBe(1);
+    expect(back.battle!.hand.some((k) => k.id === "gone_card")).toBe(false);
+  });
+  it("버전 없는 저장·깨진 저장·더 새 버전은 거부", () => {
+    expect(loadRun(C, "{bad")).toBeNull();
+    expect(loadRun(C, JSON.stringify({ ...newRun(C, 1), version: 99 }))).toBeNull();
+    expect(loadRun(C, null)).toBeNull();
+  });
+});
