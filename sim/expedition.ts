@@ -14,7 +14,7 @@ import {
 import type { GameContent, UnitCardDef } from "../src/core/types";
 import { botTurn } from "./bot";
 
-const MAX_TURNS = 30;
+const MAX_TURNS = 60;
 
 export type Strategy = "smart" | "random";
 
@@ -25,6 +25,8 @@ export interface RunOutcome {
   floor: number;
   hp: number;
   deck: string[];
+  /** 치른 전투별 [칸 종류, 턴 수] */
+  battles: [string, number][];
 }
 
 /** 유닛 가치: 이번 층 적들에 대한 평균 명중률 × 피해 + 버티기 */
@@ -112,7 +114,7 @@ function chooseNode(c: GameContent, run: RunState, strat: Strategy, rng: Rng) {
   return best;
 }
 
-function playBattle(c: GameContent, run: RunState) {
+function playBattle(c: GameContent, run: RunState, log: [string, number][]) {
   const s = run.battle!;
   while (s.phase === "player" && s.turn <= MAX_TURNS) {
     botTurn(c, s);
@@ -120,6 +122,7 @@ function playBattle(c: GameContent, run: RunState) {
     endTurn(c, s);
   }
   if (s.phase === "player") s.phase = "lost"; // 시간 초과는 패배로 본다
+  log.push([currentNode(run)!.type, s.turn]);
 }
 
 /**
@@ -128,6 +131,7 @@ function playBattle(c: GameContent, run: RunState) {
 export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", endlessFloors = 0): RunOutcome {
   const run = newRun(c, seed);
   const rng: Rng = { state: (seed * 2654435761) >>> 0 };
+  const battles: [string, number][] = [];
   for (let guard = 0; guard < 1000; guard++) {
     switch (run.screen) {
       case "map": {
@@ -136,7 +140,7 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
         break;
       }
       case "battle":
-        playBattle(c, run);
+        playBattle(c, run, battles);
         finishBattle(c, run);
         break;
       case "reward": {
@@ -170,7 +174,7 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
           continueEndless(c, run);
           break;
         }
-        return { win: true, floor: run.floor, hp: run.hp, deck: run.deck.map((k) => k.id) };
+        return { win: true, floor: run.floor, hp: run.hp, deck: run.deck.map((k) => k.id), battles };
       case "lost":
         return {
           win: run.endless,
@@ -178,10 +182,11 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
           floor: run.floor,
           hp: run.hp,
           deck: run.deck.map((k) => k.id),
+          battles,
         };
     }
     if (run.endless && run.floor > c.floors.length + endlessFloors)
-      return { win: true, floor: run.floor, hp: run.hp, deck: run.deck.map((k) => k.id) };
+      return { win: true, floor: run.floor, hp: run.hp, deck: run.deck.map((k) => k.id), battles };
   }
   throw new Error("원정 시뮬이 끝나지 않음");
 }

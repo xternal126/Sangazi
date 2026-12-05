@@ -12,7 +12,7 @@ const C = CONTENT;
 /** 원하는 종류의 칸으로 강제로 들어간다 */
 function forceNode(run: RunState, type: "shop" | "rest" | "battle") {
   const o = reachableNodes(run)[0];
-  run.map.rows[o.r][o.c] = { type, enemies: type === "battle" ? ["prime7"] : null };
+  run.map.rows[o.r][o.c] = { type, enemies: type === "battle" ? ["f1_sentry"] : null };
   expect(enterNode(C, run, o.r, o.c).ok).toBe(true);
 }
 
@@ -85,7 +85,7 @@ describe("상점·휴식·개조", () => {
     const spell = run.deck.find((k) => C.cards[k.id].type === "spell")!;
     expect(removeCard(C, run, spell.uid).ok).toBe(true);
     expect(removeCard(C, run, run.deck[0].uid).ok).toBe(false);
-    const unit = run.deck.find((k) => k.id === "natural")!;
+    const unit = run.deck.find((k) => k.id === "sangaji")!;
     expect(shopModify(C, run, unit.uid, "down").ok).toBe(true);
     expect(unit.die).toBe("1d10");
     expect(shopModify(C, run, unit.uid, "down").ok).toBe(false);
@@ -101,9 +101,9 @@ describe("상점·휴식·개조", () => {
     expect(removeCard(C, run, u.uid).ok).toBe(false);
   });
   it("개조는 줄이거나 보정만, d4 아래로는 못 줄인다", () => {
-    expect(modResult(C, { uid: 1, id: "dirichlet" }, "down")).toBeNull();
-    expect(modResult(C, { uid: 1, id: "dirichlet" }, "plus")).toBe("1d4+1");
-    expect(modResult(C, { uid: 1, id: "dirichlet", die: "1d4-3" }, "minus")).toBeNull();
+    expect(modResult(C, { uid: 1, id: "gauss" }, "down")).toBeNull();
+    expect(modResult(C, { uid: 1, id: "gauss" }, "plus")).toBe("1d4+1");
+    expect(modResult(C, { uid: 1, id: "gauss", die: "1d4-3" }, "minus")).toBeNull();
     expect(modResult(C, { uid: 1, id: "double" }, "down")).toBeNull();
   });
   it("휴식: 회복 또는 개조 중 하나", () => {
@@ -164,13 +164,13 @@ describe("지휘력·층·무한 모드", () => {
     run.command = unitCost(C, run.deck); // 꽉 참
     forceNode(run, "battle");
     winBattle(run);
-    run.reward!.cards = ["dirichlet", "double", "natural"];
-    expect(commandCheck(C, run, "dirichlet")).not.toBeNull();
+    run.reward!.cards = ["gauss", "double", "sangaji"];
+    expect(commandCheck(C, run, "gauss")).not.toBeNull();
     expect(takeReward(C, run, 0).ok).toBe(false);
     expect(commandCheck(C, run, "double")).toBeNull(); // 주문은 제한 없음
-    const opts = replaceOptions(C, run, "dirichlet");
+    const opts = replaceOptions(C, run, "gauss");
     expect(opts.length).toBe(0); // 4코스트를 넣으려면 1~2코스트 하나로는 부족
-    const natural = run.deck.find((k) => k.id === "natural")!;
+    const natural = run.deck.find((k) => k.id === "sangaji")!;
     expect(takeReward(C, run, 2, natural.uid).ok).toBe(true); // 같은 코스트끼리 교체
     expect(unitCost(C, run.deck)).toBe(run.command);
   });

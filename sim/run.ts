@@ -112,9 +112,11 @@ out.push(``);
 // 4. 원정
 out.push(`## 4. 원정 (${c.floors.length}층 본편)`, ``, `smart: 덱을 생각해서 고르는 봇 · random: 무작위로 고르는 봇 · 목표: random 40% ~ smart 80%`, ``);
 const rows: (string | number)[][] = [];
+const lenRows: (string | number)[][] = [];
 const lostBy: Record<Strategy, Record<string, number>> = { smart: {}, random: {} };
 for (const strat of ["smart", "random"] as Strategy[]) {
   let wins = 0, hpSum = 0, unitSum = 0;
+  const len: Record<string, number[]> = { battle: [], elite: [], boss: [] };
   for (let i = 0; i < RUNS; i++) {
     const r = simRun(c, 7777 + i, strat);
     if (r.win) {
@@ -125,10 +127,18 @@ for (const strat of ["smart", "random"] as Strategy[]) {
       lostBy[strat][key] = (lostBy[strat][key] ?? 0) + 1;
     }
     unitSum += r.deck.filter((id) => c.cards[id].type === "unit").length;
+    for (const [k, t] of r.battles) len[k]?.push(t);
   }
   rows.push([strat, `**${pct(wins / RUNS)}**`, wins ? f1(hpSum / wins) : "-", f1(unitSum / RUNS)]);
+  for (const k of ["battle", "elite", "boss"]) {
+    const v = len[k];
+    if (!v.length) continue;
+    const avg = v.reduce((a, b) => a + b, 0) / v.length;
+    lenRows.push([strat, k, f1(avg), pct(v.filter((t) => t > 15).length / v.length), pct(v.filter((t) => t > 25).length / v.length)]);
+  }
 }
 out.push(table(["봇", "승률", "클리어 HP", "최종 유닛 수"], rows), ``);
+out.push(`전투 길이 (60턴에서 중단, 중단은 패배로 셈)`, ``, table(["봇", "칸", "평균 턴", "15턴+", "25턴+"], lenRows), ``);
 const keys = [...new Set([...Object.keys(lostBy.smart), ...Object.keys(lostBy.random)])].sort();
 if (keys.length) out.push(table(["패배 지점", "smart", "random"], keys.map((k) => [k, pct((lostBy.smart[k] ?? 0) / RUNS), pct((lostBy.random[k] ?? 0) / RUNS)])), ``);
 

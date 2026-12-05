@@ -20,7 +20,7 @@ describe("로스터 검사", () => {
 
 describe("전투 시작과 턴", () => {
   it("EP는 3부터 1씩 늘어 6에서 멈춘다, 매 턴 5장", () => {
-    const { state: s } = createBattle(CONTENT, { deck: deckOf(STARTER_DECK), enemies: ["prime7"], commander: { hp: 99, maxHp: 99 }, seed: 3 });
+    const { state: s } = createBattle(CONTENT, { deck: deckOf(STARTER_DECK), enemies: ["f1_sentry"], commander: { hp: 99, maxHp: 99 }, seed: 3 });
     expect(s.ep).toBe(3);
     expect(s.hand.length).toBe(5);
     const eps = [s.epMax];
@@ -54,7 +54,7 @@ describe("출격·공격·퇴각", () => {
   const c = testContent([fixedUnit("u2", "1d1+1", { effects: ["prime_extra"] }), fixedUnit("u5", "1d1+4")], [fixedEnemy("t12", ["1d1+4"], { def: 12, hp: 10 })]);
 
   it("출격은 코스트, 진영은 3칸", () => {
-    const { state: s } = createBattle(c, { deck: deckOf(["natural", "natural", "natural", "natural", "natural"]), enemies: ["t12"], commander: { hp: 30, maxHp: 30 }, seed: 1 });
+    const { state: s } = createBattle(c, { deck: deckOf(["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"]), enemies: ["t12"], commander: { hp: 30, maxHp: 30 }, seed: 1 });
     s.ep = 10;
     const uids = s.hand.map((k) => k.uid);
     for (let i = 0; i < 3; i++) expect(playCard(c, s, uids[i]).ok).toBe(true);
@@ -164,10 +164,10 @@ describe("상태 효과", () => {
 describe("주문", () => {
   const spellIds = ["contract", "double", "reduce", "taunt", "expand", "add_die", "gcd_gate", "insight"];
   const setup = (seed = 1) => {
-    const { state: s } = createBattle(CONTENT, { deck: deckOf(spellIds), enemies: ["prime7"], commander: { hp: 30, maxHp: 30 }, seed });
+    const { state: s } = createBattle(CONTENT, { deck: deckOf(spellIds), enemies: ["f1_sentry"], commander: { hp: 30, maxHp: 30 }, seed });
     s.hand = spellIds.map((id, i) => ({ uid: 50 + i, id }));
     s.ep = 20;
-    s.field.push(...arena(CONTENT, ["natural", "dirichlet"], []).field);
+    s.field.push(...arena(CONTENT, ["sangaji", "gauss"], []).field);
     return s;
   };
   const uidOf = (id: string) => 50 + spellIds.indexOf(id);
@@ -178,7 +178,7 @@ describe("주문", () => {
     expect(s.field[0].dice).toEqual(["1d10"]);
     const s2 = setup();
     const ep = s2.ep;
-    const r = playCard(CONTENT, s2, uidOf("contract"), s2.field[1].uid); // 디리클레 d4
+    const r = playCard(CONTENT, s2, uidOf("contract"), s2.field[1].uid); // 가우스 d4
     expect(r.ok).toBe(false);
     expect(s2.ep).toBe(ep);
     expect(s2.hand.some((k) => k.id === "contract")).toBe(true);
@@ -191,9 +191,9 @@ describe("주문", () => {
   });
   it("약분은 합성수만, 소수에는 쓸 수 없음", () => {
     const s = setup();
-    expect(playCard(CONTENT, s, uidOf("reduce"), s.field[1].uid).ok).toBe(false); // 23
-    expect(playCard(CONTENT, s, uidOf("reduce"), s.field[0].uid).ok).toBe(true); // 48 → 24
-    expect(s.field[0].def).toBe(24);
+    expect(playCard(CONTENT, s, uidOf("reduce"), s.field[1].uid).ok).toBe(false); // 29
+    expect(playCard(CONTENT, s, uidOf("reduce"), s.field[0].uid).ok).toBe(true); // 60 → 30
+    expect(s.field[0].def).toBe(30);
   });
   it("덧셈: 적이 1의 열쇠를 잃는다", () => {
     const s = setup();
@@ -209,7 +209,7 @@ describe("주문", () => {
   });
   it("직관: 1장 뽑고 소멸", () => {
     const s = setup();
-    s.drawPile = [{ uid: 900, id: "natural" }];
+    s.drawPile = [{ uid: 900, id: "sangaji" }];
     const n = s.hand.length;
     expect(playCard(CONTENT, s, uidOf("insight")).ok).toBe(true);
     expect(s.hand.length).toBe(n);
@@ -218,11 +218,11 @@ describe("주문", () => {
 });
 
 describe("보스 소환과 승리", () => {
-  it("메르센 31은 3턴마다 짝수병을 소환", () => {
-    const s = arena(CONTENT, [], ["mersenne31"]);
+  it("1층 보스는 3턴마다 짝수병을 소환", () => {
+    const s = arena(CONTENT, [], ["f1_boss"]);
     s.commander.hp = 999;
     for (let i = 0; i < 3; i++) endTurn(CONTENT, s);
-    expect(s.enemies.map((e) => e.enemyId)).toEqual(["mersenne31", "even_soldier"]);
+    expect(s.enemies.map((e) => e.enemyId)).toEqual(["f1_boss", "f1_even"]);
   });
   it("적을 모두 쓰러뜨리면 승리", () => {
     const c = testContent([fixedUnit("one", "1d1", { dmg: 99 })], [fixedEnemy("weak", ["1d4"], { def: 7 })]);

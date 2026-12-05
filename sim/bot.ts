@@ -4,7 +4,7 @@
  * "상태 평가값이 가장 많이 오르는 대상"을 찾는 일반 규칙으로 쓴다 (새 카드도 자동으로 다룸).
  */
 import { attack, canAttack, enemyIntent, playCard } from "../src/core/battle";
-import { conditionProb } from "../src/core/effects";
+import { conditionProb, triggerProb } from "../src/core/effects";
 import { hitProb } from "../src/core/judge";
 import type { BattleEvent, BattleState, GameContent, Unit } from "../src/core/types";
 
@@ -27,7 +27,23 @@ export function evaluate(c: GameContent, s: BattleState, now = true): number {
   for (const u of s.field) {
     if (now && (u.attacked || u.dazed)) continue;
     let best = 0;
-    for (const e of s.enemies) best = Math.max(best, hitProb(u.dice, e.def, now ? u.status.transforms : []) * Math.min(u.dmg, e.hp));
+    for (const e of s.enemies) {
+      const ts = now ? u.status.transforms : [];
+      // 효과까지 반영한 기대 피해: 피해 증가는 발동률만큼, 추가 공격은 그만큼 한 번 더
+      let dmg = hitProb(u.dice, e.def, ts) * u.dmg;
+      let extra = 0;
+      for (const id of u.effects) {
+        const ef = c.effects[id];
+        if (!ef) continue;
+        const p = triggerProb(ef, u.dice, e.def, ts);
+        if (ef.action.kind === "bonusDamage") dmg += p * ef.action.n;
+        else if (ef.action.kind === "extraAttack") extra = Math.max(extra, p);
+        else if (ef.action.kind === "stun") dmg += p * e.dmg * 0.8;
+        else if (ef.action.kind === "poison") dmg += p * Math.min(ef.action.n, 2) * 0.7;
+        else if (ef.action.kind === "gainEp") dmg += p * 0.3;
+      }
+      best = Math.max(best, Math.min(dmg * (1 + extra), e.hp));
+    }
     per.push(best);
   }
   per.sort((a, b) => b - a);
