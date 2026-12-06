@@ -46,6 +46,13 @@ button.end{background:var(--seal)}
 .t-hit{background:#ffe0e0;color:#8f2530}
 .t-start{background:#ede0f5;color:#5e3a91}
 .t-end{background:#e0e8f0;color:#2d5878}
+.t-push{background:#efe3d6;color:#6b4423}
+.t-skill{background:#dbe6fb;color:#1f4aa0}
+.chip.t-skill{font-weight:800}
+.chip.t-skill.used{opacity:.45;text-decoration:line-through}
+.btns.five{grid-template-columns:1fr 1fr 1fr 1fr 1.3fr}
+.btns button.skill{background:#1f4aa0;color:#fff;border-color:#1f4aa0}
+.btns button.skill:disabled{background:var(--paper2);color:var(--soft);border-color:var(--soft)}
 .chip.t-pas,.chip.t-atk,.chip.t-hit,.chip.t-start{font-weight:700}
 .tag{display:inline-block;font-size:9.5px;border-radius:3px;padding:0 3px;margin-right:1px;filter:brightness(.93);white-space:nowrap}
 .ico{font-size:11px;min-height:14px;position:relative}

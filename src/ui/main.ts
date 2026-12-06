@@ -12,6 +12,7 @@ import {
 import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
 import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
 import { CONTENT, TEST_DECK } from "../data";
+import { buildContent, P_OPTS, TENSION_TEST_DECK } from "../data/tension";
 import { runBattleScreen } from "./battle";
 import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
@@ -21,7 +22,11 @@ import { pct, richText } from "./text";
 
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
-const C = CONTENT;
+/** 체험판 (산판의 긴장): 로스터와 저장을 따로 쓴다 */
+const TENSION = typeof __VARIANT__ === "string" && __VARIANT__ === "tension";
+const C = TENSION ? buildContent(P_OPTS) : CONTENT;
+const TEST = TENSION ? TENSION_TEST_DECK : TEST_DECK;
+const KEY = TENSION ? SAVE_KEY + "_tension" : SAVE_KEY;
 
 let run: RunState | null = null;
 
@@ -30,14 +35,14 @@ let run: RunState | null = null;
 function save() {
   if (!run) return;
   try {
-    localStorage.setItem(SAVE_KEY, serializeRun(run));
+    localStorage.setItem(KEY, serializeRun(run));
   } catch {
     /* 저장소를 못 쓰는 환경: 저장 없이 진행 */
   }
 }
 function loadSaved(): RunState | null {
   try {
-    return loadRun(C, localStorage.getItem(SAVE_KEY));
+    return loadRun(C, localStorage.getItem(KEY));
   } catch {
     return null;
   }
@@ -134,7 +139,7 @@ function go() {
 function title() {
   const has = hasLiveSave();
   show(
-    `<h1>算 산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>
+    `<h1>算 산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>${TENSION ? '<div class="sub" style="color:var(--seal);font-weight:800">체험판: 산판의 긴장 (기술·턴 종료·밀려날 때)</div>' : ""}
     ${has ? '<button class="big" data-a="continue">이어하기</button>' : ""}
     <button class="big ${has ? "ghost" : ""}" data-a="new">새 원정</button>
     <button class="big ghost" data-a="practice">연습 전투</button>
@@ -437,7 +442,7 @@ function endScreen(win: boolean) {
 
 /** 최고 도달 층 기록 (원정 저장과 별개) */
 /** 난이도별 최고 기록 키 (쉬움은 예전 키를 그대로 씀) */
-const bestKey = (id: string) => (id === C.run.difficulties[0].id ? "sangazi_best" : "sangazi_best_" + id);
+const bestKey = (id: string) => (TENSION ? "sangazi_tension_best_" + id : id === C.run.difficulties[0].id ? "sangazi_best" : "sangazi_best_" + id);
 function bestOf(id: string): number {
   try {
     return +(localStorage.getItem(bestKey(id)) ?? 0);
@@ -501,7 +506,7 @@ function practice() {
     `<div class="bar"><span>연습 전투 (저장 안 됨)</span><button class="ghost" data-a="back">타이틀</button></div>
     <div class="zl">덱</div>
     <div class="seg"><button data-a="deckKind" data-d="starter" class="${deckKind === "starter" ? "on" : "ghost"}">시작 덱 ${C.run.starterDeck.length}장</button>
-    <button data-a="deckKind" data-d="test" class="${deckKind === "test" ? "on" : "ghost"}">시험 덱 ${TEST_DECK.length}장</button>
+    <button data-a="deckKind" data-d="test" class="${deckKind === "test" ? "on" : "ghost"}">${TENSION ? "체험 덱" : "시험 덱"} ${TEST.length}장</button>
     <button data-a="deckKind" data-d="all" class="${deckKind === "all" ? "on" : "ghost"}">모든 카드 ${Object.keys(C.cards).length}장</button></div>
     <div class="zl">상대 (숫자는 방어 수)</div>${rows}`,
     {
@@ -516,7 +521,7 @@ function practice() {
 }
 
 function practiceBattle(fi: number, kind: keyof Encounters, i: number) {
-  const ids = deckKind === "starter" ? C.run.starterDeck : deckKind === "test" ? TEST_DECK : Object.keys(C.cards);
+  const ids = deckKind === "starter" ? C.run.starterDeck : deckKind === "test" ? TEST : Object.keys(C.cards);
   const deck: CardInstance[] = ids.map((id, n) => ({ uid: n + 1, id }));
   const { state, events } = createBattle(C, {
     deck,
@@ -561,6 +566,9 @@ function rulesHTML(): string {
   <b>턴</b>: 매 턴 ${R.drawPerTurn}장을 뽑고, 턴 종료 시 손패는 버림 더미로. 진영의 유닛은 남습니다 (최대 ${R.fieldSize}).<br>
   <b>적 의도</b>: 적은 가장 맞히기 쉬운 내 유닛을 노립니다. 진영이 비었거나 맞힐 유닛이 없으면 지휘관을 직격합니다 (도발 유닛이 있으면 예외).<br>
   <b>보기</b>: 내 유닛을 탭하면 적마다 명중 확률과 약수가 보입니다. <span style="color:var(--green)">초록</span>은 사정거리 안, <span style="color:var(--gold)">금색</span>은 판정 변환으로 늘어난 수.<br>
+  ${TENSION ? `<b>기술</b>: 일부 유닛은 <b class="tag t-skill">기술</b>을 가집니다. 진영의 유닛을 탭한 뒤 <b>기술</b> 버튼을 누르면 산판의 수를 연소해서 씁니다. 공격과 별개지만 <b>진영 전체에서 턴당 한 번</b>뿐입니다. 마비된 유닛은 쓸 수 없습니다.<br>
+  <b class="tag t-end">턴 종료 시</b>(아군): 턴 종료 버튼을 누르면 적 차례보다 먼저, 진영 왼쪽부터 발동합니다. <b class="tag t-push">밀려날 때</b>: 산판이 가득 차서 수가 밀려날 때 발동합니다 (연소·제거는 해당 없음).<br>
+  <b>적금</b>: 고른 수를 고정합니다. 턴이 끝날 때 모두 남아 있으면 다음 턴 2장 더 뽑습니다. 고정된 수도 연소할 수 있습니다.<br>` : ""}
   <b>원정</b>: ${C.floors.length}층. 지도의 숫자는 그 칸 적들의 방어 수. 보스는 처음부터 보입니다. 지휘관 HP는 원정 내내 이어집니다. 본편을 깨면 무한 모드로 계속할 수 있습니다.<br>
   <b>지휘력 ⚑</b>: 덱에 넣은 유닛의 코스트 합은 지휘력을 넘을 수 없습니다 (처음 ${C.run.commandStart}, 정예 +${C.run.commandGain.elite}, 보스 +${C.run.commandGain.boss}). 넘는 유닛을 받으려면 다른 유닛을 내보냅니다. 유닛을 아무렇게나 잃으면 곧 낼 유닛이 떨어집니다.<br>
   <b>개조</b>: 휴식처나 상점에서 유닛 주사위를 영구히 줄이거나(면▼) ±1 보정합니다.</div>`;

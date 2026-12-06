@@ -26,7 +26,7 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
       <div class="wm">${emblemSVG(ud.def, INK)}</div>
       <div class="cn">${d.name}</div>
       <div class="urow"><span><span class="defc">${ud.def}</span></span><span class="st">❤${hp} ⚔${ud.dmg}</span></div>
-      <div class="chips"><span class="chip die${modded ? " mod" : ""}">${die}${modded ? " ✚" : ""}</span></div>${effectLines(c, ud.effects)}
+      <div class="chips"><span class="chip die${modded ? " mod" : ""}">${die}${modded ? " ✚" : ""}</span></div>${effectLines(c, ud.effects)}${ud.skill ? `<div class="fxl t-skill"><b class="tag t-skill">기술</b> <b>연소: ${costLabel(ud.skill.pay)}</b> → ${richText(ud.skill.text)}</div>` : ""}
       <div class="rng">합 ${rg.min}~${rg.max} ${rodSVG(ud.def)}</div>${o.extra ?? ""}</div>`;
   }
   const tg = { ally: "→ 아군", enemy: "→ 적", none: "즉시" }[d.target];
