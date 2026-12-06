@@ -136,3 +136,4 @@ button.end{background:var(--seal)}
 .modrow{display:flex;align-items:center;gap:6px;margin:8px 0;justify-content:center;flex-wrap:wrap}
 .stat{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;text-align:left;font-size:13px}
 .cc.spell .cn{margin:2px 0 3px 0;min-height:16px;padding-right:22px}
+.fxl{font-size:10px;line-height:1.35;border-radius:3px;padding:2px 3px;margin:2px 0;word-break:keep-all}

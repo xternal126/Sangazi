@@ -3,7 +3,7 @@ import { costLabel } from "../core/board";
 import { sumRange } from "../core/dice";
 import type { GameContent, Unit, UnitCardDef } from "../core/types";
 import { emblemSVG, INK, rodSVG } from "./svg";
-import { effectChips, RARITY } from "./text";
+import { effectLines, RARITY } from "./text";
 
 export interface CardViewOpts {
   cls?: string;
@@ -26,7 +26,7 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
       <div class="wm">${emblemSVG(ud.def, INK)}</div>
       <div class="cn">${d.name}</div>
       <div class="urow"><span><span class="defc">${ud.def}</span></span><span class="st">❤${hp} ⚔${ud.dmg}</span></div>
-      <div class="chips"><span class="chip die${modded ? " mod" : ""}">${die}${modded ? " ✚" : ""}</span>${effectChips(c, ud.effects)}</div>
+      <div class="chips"><span class="chip die${modded ? " mod" : ""}">${die}${modded ? " ✚" : ""}</span></div>${effectLines(c, ud.effects)}
       <div class="rng">합 ${rg.min}~${rg.max} ${rodSVG(ud.def)}</div>${o.extra ?? ""}</div>`;
   }
   const tg = { ally: "→ 아군", enemy: "→ 적", none: "즉시" }[d.target];

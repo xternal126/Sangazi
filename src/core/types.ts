@@ -53,6 +53,8 @@ export type EffectAction =
 export interface EffectDef {
   id: string;
   label: string;
+  /** 카드에 쓰는 전체 설명: 어떤 수를, 언제, 어떻게 */
+  text: string;
   when: Condition;
   /** true면 명중했을 때만 발동. 대상에 거는 행동(피해·마비·독)은 이 값과 무관하게 명중이 필요하다. */
   onHit?: boolean;

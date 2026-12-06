@@ -124,3 +124,12 @@ function boardText(c: GameContent, ev: Extract<BattleEvent, { type: "board" }>, 
       return null;
   }
 }
+
+/** 카드용 효과 설명 줄 */
+export function effectLines(c: GameContent, ids: string[]): string {
+  return ids
+    .map((id) => c.effects[id])
+    .filter(Boolean)
+    .map((e) => `<div class="fxl ${fxClass(e)}">${e.text}</div>`)
+    .join("");
+}
