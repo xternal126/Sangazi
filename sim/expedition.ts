@@ -128,8 +128,8 @@ function playBattle(c: GameContent, run: RunState, log: [string, number][]) {
 /**
  * 원정 한 판. endlessFloors > 0이면 본편 클리어 후 무한 모드로 그만큼 더 간다.
  */
-export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", endlessFloors = 0): RunOutcome {
-  const run = newRun(c, seed);
+export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", endlessFloors = 0, difficulty?: string): RunOutcome {
+  const run = newRun(c, seed, difficulty);
   const rng: Rng = { state: (seed * 2654435761) >>> 0 };
   const battles: [string, number][] = [];
   for (let guard = 0; guard < 1000; guard++) {

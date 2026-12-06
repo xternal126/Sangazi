@@ -4,6 +4,12 @@ import { STARTER_DECK } from "./cards";
 /** 원정 수치. 층 수·난이도는 M5에서 정한다 (지금은 1층). */
 export const RUN: RunConfig = {
   commanderHp: 30,
+  difficulties: [
+    { id: "easy", name: "쉬움", hp: 30 },
+    { id: "normal", name: "보통", hp: 10 },
+    { id: "hard", name: "어려움", hp: 5 },
+    { id: "hell", name: "지옥", hp: 1 },
+  ],
   startGold: 50,
   starterDeck: STARTER_DECK,
   mapRows: 7,

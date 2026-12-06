@@ -208,6 +208,8 @@ export type NodeType = "battle" | "elite" | "shop" | "rest" | "boss";
 /** 원정 수치 */
 export interface RunConfig {
   commanderHp: number;
+  /** 난이도: 지휘관 최대 체력만 다르다. 첫 항목이 기본 */
+  difficulties: { id: string; name: string; hp: number }[];
   startGold: number;
   starterDeck: string[];
   mapRows: number; // 보스 전 행 수 (첫 행은 전투, 마지막 행은 휴식)

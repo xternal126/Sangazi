@@ -4,7 +4,7 @@
  * 진행 중 전투가 맞지 않으면 그 전투를 처음부터 다시 시작한다.
  */
 import { pick } from "./rng";
-import { currentNode, finishBattle, floorEncounters, RUN_VERSION, RunState, startNodeBattle, unitCost } from "./run";
+import { currentNode, difficultyOf, finishBattle, floorEncounters, RUN_VERSION, RunState, startNodeBattle, unitCost } from "./run";
 import type { BattleState, GameContent } from "./types";
 
 export const SAVE_KEY = "sangazi_run";
@@ -15,6 +15,8 @@ const MIGRATIONS: Record<number, (raw: any) => any> = {
   1: (raw) => ({ ...raw, floor: 1, command: null, endless: false }),
   // v2 → v3: 산판 개편 (EP 폐지). 진행 중 전투는 처음부터 다시
   2: (raw) => ({ ...raw, battle: null }),
+  // v3 → v4: 난이도 (예전 원정은 최대 체력으로 추정, 없으면 기본)
+  3: (raw) => ({ ...raw, difficulty: ({ 30: "easy", 10: "normal", 5: "hard", 1: "hell" } as Record<number, string>)[raw.maxHp] ?? "easy" }),
 };
 
 export function serializeRun(run: RunState): string {
@@ -45,6 +47,7 @@ export function loadRun(c: GameContent, json: string | null): RunState | null {
 function sanitize(c: GameContent, run: RunState): RunState {
   // 지휘력이 없거나 이미 덱이 넘으면 현재 덱이 들어가게 맞춘다
   if (typeof run.command !== "number") run.command = c.run.commandStart;
+  run.difficulty = difficultyOf(c, run.difficulty).id;
   run.command = Math.max(run.command, unitCost(c, run.deck));
   const known = (id: string) => !!c.cards[id];
   run.deck = run.deck.filter((k) => known(k.id));

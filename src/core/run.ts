@@ -7,7 +7,7 @@ import { adjustMod, stepFace } from "./dice";
 import { createRng, nextFloat, nextInt, pick, Rng, shuffle } from "./rng";
 import type { BattleState, CardInstance, EnemyScale, Encounters, GameContent, NodeType, Rarity, UnitCardDef } from "./types";
 
-export const RUN_VERSION = 3;
+export const RUN_VERSION = 4;
 
 export interface MapNode {
   type: NodeType;
@@ -34,6 +34,8 @@ export interface RunState {
   rng: Rng;
   hp: number;
   maxHp: number;
+  /** 난이도 id (RunConfig.difficulties) */
+  difficulty: string;
   gold: number;
   deck: CardInstance[];
   nextUid: number;
@@ -60,13 +62,19 @@ const OK: RunResult = { ok: true };
 
 /* ---------------- 생성 ---------------- */
 
-export function newRun(c: GameContent, seed: number): RunState {
+export function difficultyOf(c: GameContent, id?: string) {
+  return c.run.difficulties.find((d) => d.id === id) ?? c.run.difficulties[0];
+}
+
+export function newRun(c: GameContent, seed: number, difficulty?: string): RunState {
   const rng = createRng(seed);
+  const diff = difficultyOf(c, difficulty);
   const run: RunState = {
     version: RUN_VERSION,
     rng,
-    hp: c.run.commanderHp,
-    maxHp: c.run.commanderHp,
+    hp: diff.hp,
+    maxHp: diff.hp,
+    difficulty: diff.id,
     gold: c.run.startGold,
     deck: [],
     nextUid: 1,

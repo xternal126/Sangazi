@@ -168,6 +168,24 @@ out.push(`전투 길이 (60턴에서 중단, 중단은 패배로 셈)`, ``, tabl
 const keys = [...new Set([...Object.keys(lostBy.smart), ...Object.keys(lostBy.random)])].sort();
 if (keys.length) out.push(table(["패배 지점", "smart", "random"], keys.map((k) => [k, pct((lostBy.smart[k] ?? 0) / RUNS), pct((lostBy.random[k] ?? 0) / RUNS)])), ``);
 
+// 4b. 난이도별 원정 승률 (지휘관 체력만 다름)
+const diffRuns = Math.max(30, Math.floor(RUNS / 3));
+out.push(`## 4b. 난이도별 원정 승률 (${diffRuns}회씩)`, ``);
+out.push(
+  table(
+    ["난이도", "❤", "smart", "random"],
+    c.run.difficulties.map((d) => {
+      const rate = (strat: Strategy) => {
+        let w = 0;
+        for (let i = 0; i < diffRuns; i++) w += +simRun(c, 5555 + i, strat, 0, d.id).win;
+        return pct(w / diffRuns);
+      };
+      return [d.name, d.hp, rate("smart"), rate("random")];
+    }),
+  ),
+  ``,
+);
+
 // 5. 무한 모드
 const EXTRA = 10;
 const endlessRuns = Math.max(20, Math.floor(RUNS / 5));

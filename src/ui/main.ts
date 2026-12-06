@@ -6,7 +6,7 @@ import "./style.css";
 import { createBattle } from "../core/battle";
 import { hitProb } from "../core/judge";
 import {
-  buy, canRemove, commandCheck, continueEndless, currentNode, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun,
+  buy, canRemove, commandCheck, continueEndless, currentNode, difficultyOf, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun,
   reachable, removeCard, replaceOptions, restHeal, restHealAmount, restModify, RunState, shopModify, takeReward, unitCost,
 } from "../core/run";
 import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
@@ -77,7 +77,8 @@ function show(html: string, h: Handlers) {
 const ICON: Record<NodeType, string> = { battle: "⚔", elite: "☠", shop: "💰", rest: "🔥", boss: "👑" };
 const KIND_LABEL: Record<string, string> = { battle: "전투", early: "초반 전투", late: "후반 전투", elite: "☠ 정예", boss: "👑 보스" };
 
-const floorLabel = () => (run!.floor > C.floors.length ? `∞${run!.floor}층` : `${run!.floor}/${C.floors.length}층`);
+const floorLabel = () =>
+  difficultyOf(C, run!.difficulty).name + " " + (run!.floor > C.floors.length ? `∞${run!.floor}층` : `${run!.floor}/${C.floors.length}층`);
 const commandLabel = () => `⚑${unitCost(C, run!.deck)}/${run!.command}`;
 const topBar = () =>
   `<div class="bar"><span>${floorLabel()}</span><span>❤ ${run!.hp}/${run!.maxHp}</span><span>💰${run!.gold}</span><span title="지휘력">${commandLabel()}</span>
@@ -148,8 +149,7 @@ function title() {
       },
       new: () => {
         if (hasLiveSave() && !confirm("진행 중인 원정을 버리고 새로 시작할까요?")) return;
-        run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
-        go();
+        pickDifficulty();
       },
       practice: () => practice(),
       dex: () => dexOv(),
@@ -387,15 +387,34 @@ function restScreen() {
   );
 }
 
+/* ---------- 난이도 ---------- */
+
+function pickDifficulty() {
+  const ds = C.run.difficulties;
+  show(
+    `<h2>난이도</h2><div class="panel">난이도에 따라 지휘관 최대 체력만 달라집니다. 적과 보상은 같습니다.</div>
+    ${ds.map((d, i) => `<button class="big ${i ? "ghost" : ""}" data-a="pick" data-d="${d.id}">${d.name} · 지휘관 ❤ ${d.hp}<br><small class="hint">최고 기록 ${bestOf(d.id) ? bestOf(d.id) + "층" : "없음"}</small></button>`).join("")}
+    <button class="big ghost" data-a="back">돌아가기</button>`,
+    {
+      pick: (el) => {
+        run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0, el.dataset.d);
+        go();
+      },
+      back: () => title(),
+    },
+  );
+}
+
 /* ---------- 끝 ---------- */
 
 function endScreen(win: boolean) {
   const r0 = run!;
-  const best = recordBest(r0.floor);
+  const best = recordBest(r0.difficulty, r0.floor);
   show(
     `<h1>${win ? "🏆 원정 성공" : r0.endless ? "∞ 무한 모드 종료" : "💀 원정 실패"}</h1>
     <div class="panel"><div class="stat">
       <span>도달</span><b>${r0.floor}층 ${r0.endless ? "(무한)" : ""}</b>
+      <span>난이도</span><b>${difficultyOf(C, r0.difficulty).name} (❤${r0.maxHp})</b>
       <span>최고 기록</span><b>${best}층</b>
       <span>지휘관</span><b>❤ ${r0.hp}/${r0.maxHp}</b>
       <span>치른 전투</span><b>${r0.stats.battles}회 · ${r0.stats.turns}턴</b>
@@ -411,20 +430,26 @@ function endScreen(win: boolean) {
         continueEndless(C, run!);
         go();
       },
-      new: () => {
-        run = newRun(C, (Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
-        go();
-      },
+      new: () => pickDifficulty(),
     },
   );
 }
 
 /** 최고 도달 층 기록 (원정 저장과 별개) */
-function recordBest(floor: number): number {
+/** 난이도별 최고 기록 키 (쉬움은 예전 키를 그대로 씀) */
+const bestKey = (id: string) => (id === C.run.difficulties[0].id ? "sangazi_best" : "sangazi_best_" + id);
+function bestOf(id: string): number {
   try {
-    const prev = +(localStorage.getItem("sangazi_best") ?? 0);
+    return +(localStorage.getItem(bestKey(id)) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+function recordBest(id: string, floor: number): number {
+  try {
+    const prev = bestOf(id);
     const best = Math.max(prev, floor);
-    localStorage.setItem("sangazi_best", String(best));
+    localStorage.setItem(bestKey(id), String(best));
     return best;
   } catch {
     return floor;
