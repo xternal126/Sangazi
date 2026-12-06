@@ -177,3 +177,14 @@ function simpleBot(s: BattleState) {
     if (s.phase === "player") endTurn(CONTENT, s);
   }
 }
+
+describe("첫 손패", () => {
+  it("덱에 유닛이 있으면 첫 손패에 유닛이 항상 1장 이상", () => {
+    const ids = ["sangaji", ...Array(11).fill("insight")];
+    for (let seed = 1; seed <= 40; seed++) {
+      const { state: s } = createBattle(CONTENT, { deck: deckOf(ids), enemies: ["f1_even"], commander: { hp: 30, maxHp: 30 }, seed });
+      expect(s.hand.some((k) => k.id === "sangaji")).toBe(true);
+      expect(s.hand.length + s.drawPile.length).toBe(12);
+    }
+  });
+});

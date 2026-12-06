@@ -7,10 +7,11 @@ import { roll, stepFace } from "./dice";
 import { effectTriggers } from "./effects";
 import { hitProb, judge } from "./judge";
 import { FIB_LIST, isPow2, isPrime, nextTriangular, primeFactors } from "./numtheory";
-import { createRng, shuffle } from "./rng";
+import { createRng, nextInt, shuffle } from "./rng";
 import { applyOp, OP_SIDE, SpellCtx } from "./spells";
 import type {
   ActionResult,
+  BattleCard,
   BattleEvent,
   BattleState,
   CardInstance,
@@ -111,7 +112,19 @@ export function createBattle(c: GameContent, setup: BattleSetup): { state: Battl
   for (const id of setup.enemies) s.enemies.push(makeEnemy(c, id, "e" + s.nextEnemyUid++, s.scale));
   const events: BattleEvent[] = [];
   startPlayerTurn(c, s, events);
+  ensureUnitInHand(c, s);
   return { state: s, events };
+}
+
+/** 첫 손패에 유닛이 없으면 덱의 유닛 하나와 손패의 주문 하나를 맞바꾼다 (덱에 유닛이 있을 때) */
+function ensureUnitInHand(c: GameContent, s: BattleState) {
+  const isUnit = (k: BattleCard) => c.cards[k.id]?.type === "unit";
+  if (!s.hand.length || s.hand.some(isUnit)) return;
+  const pool = s.drawPile.map((k, i) => (isUnit(k) ? i : -1)).filter((i) => i >= 0);
+  if (!pool.length) return;
+  const di = pool[nextInt(s.rng, pool.length)];
+  const hi = nextInt(s.rng, s.hand.length);
+  [s.hand[hi], s.drawPile[di]] = [s.drawPile[di], s.hand[hi]];
 }
 
 /* ---------------- 조회 ---------------- */
