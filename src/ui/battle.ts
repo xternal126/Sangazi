@@ -1,7 +1,7 @@
 /**
  * 전투 화면. core 상태를 그리고, 입력을 core 행동으로 넘기고, 돌려받은 이벤트로 연출한다.
  */
-import { attack, canAttack, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat } from "../core/battle";
+import { attack, canAttack, choosePayment, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat } from "../core/battle";
 import { boardSize, canPay, CLASS_NAME, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
 import { divisors } from "../core/numtheory";
@@ -167,7 +167,49 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     ${log.length ? `<div class="log">${log.slice(-5).map((l) => `<div>${l}</div>`).join("")}</div>` : ""}`;
     const h2 = app.querySelector(".hand");
     if (h2) h2.scrollLeft = sx;
+    drawArrows();
     o.onChange?.();
+  }
+
+  /** 적 의도: 적 카드에서 노리는 대상까지 점선 화살표 */
+  function drawArrows() {
+    app.querySelector("svg.arrows")?.remove();
+    if (s.phase !== "player") return;
+    const base = app.getBoundingClientRect();
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+    };
+    const hits = new Map<string, number>();
+    const paths: string[] = [];
+    for (const e of s.enemies) {
+      const it = enemyIntent(s, e);
+      if (it.kind === "stunned") continue;
+      const from = app.querySelector(`.u.e[data-uid="${e.uid}"]`);
+      const tid = it.kind === "unit" ? it.target : "cmd";
+      const to = app.querySelector(it.kind === "unit" ? `.u.p[data-uid="${tid}"]` : '[data-uid="cmd"]');
+      if (!from || !to) continue;
+      const k = hits.get(tid) ?? 0;
+      hits.set(tid, k + 1);
+      const a = rect(from), b = rect(to);
+      const off = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 12;
+      let x1: number, y1: number, x2: number, y2: number;
+      if (it.kind === "unit") {
+        x1 = a.x + a.w / 2; y1 = a.y + a.h - 4;
+        x2 = b.x + b.w / 2 + off; y2 = b.y + 2;
+      } else {
+        x1 = a.x + a.w / 2; y1 = a.y + 4;
+        x2 = b.x + b.w / 2 + off; y2 = b.y + b.h - 2;
+      }
+      const bend = (x2 - x1) * 0.25 + (it.kind === "unit" ? 0 : 40);
+      const cx = (x1 + x2) / 2 - bend, cy = (y1 + y2) / 2;
+      paths.push(`<path d="M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" class="${it.kind === "unit" ? "" : "cmd"}" marker-end="url(#ah)"/>`);
+    }
+    if (!paths.length) return;
+    app.insertAdjacentHTML(
+      "beforeend",
+      `<svg class="arrows" width="${base.width}" height="${app.scrollHeight}"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${RED}"/></marker></defs>${paths.join("")}</svg>`,
+    );
   }
 
   /* ---------- 연출 ---------- */
@@ -372,16 +414,26 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     },
   };
 
-  function castOn(uid: string | undefined, side: "ally" | "enemy" | "none") {
+  async function castOn(uid: string | undefined, side: "ally" | "enemy" | "none") {
     const k = s.hand.find((x) => x.uid === selCard);
     if (!k) return;
     const d = c.cards[k.id];
     if (d.type !== "spell") return;
     if (d.target !== side) return toast(d.target === "none" ? "카드를 한 번 더 탭하면 사용" : d.target === "enemy" ? "적 유닛을 탭하세요" : "아군 유닛을 탭하세요");
+    const tgt = uid ? (findUnit(s, uid) ?? findEnemy(s, uid) ?? null) : null;
+    const pay = choosePayment(c, s, d, tgt, { prefer });
     const r = playCard(c, s, k.uid, uid, { prefer });
     if (!r.ok) return toast(r.reason);
     selCard = null;
     prefer = [];
+    // 연소: 낸 수가 주황으로 타오른 뒤 까맣게 사라짐
+    if (typeof pay !== "string" && pay.idx.length && !d.keep) {
+      busy = true;
+      app.querySelector(".hint")!.textContent = `✦ ${d.name}`;
+      for (const i of pay.idx) app.querySelector(`.bn[data-i="${i}"]`)?.classList.add("burn");
+      await sleep(750);
+      busy = false;
+    }
     if (r.events.some((e) => e.type === "spellHit" || e.type === "won")) return void play(r.events, false);
     record(r.events);
     render();
@@ -395,6 +447,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (busy && a !== "closeOv") return;
     act[a]?.(el);
   };
+  window.onresize = () => drawArrows();
   app.onclick = onClick;
   ov.onclick = onClick;
 
