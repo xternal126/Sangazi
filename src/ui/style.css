@@ -81,7 +81,7 @@ button.end{background:var(--seal)}
 .hitc{color:var(--seal)}
 /* 손패 카드 */
 .hand{display:flex;gap:6px;overflow-x:auto;padding:10px 4px 6px;min-height:170px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
-.cc{flex-shrink:0;width:112px;background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:5px;position:relative;overflow:hidden;scroll-snap-align:start}
+.cc{flex-shrink:0;width:170px;background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:5px;position:relative;overflow:hidden;scroll-snap-align:start}
 .cc.spell{border-color:var(--green)}
 .cc.spell.t-enemy{border-color:var(--purple)}
 .cc.sel{outline:3px solid var(--seal);outline-offset:1px;transform:translateY(-5px)}
