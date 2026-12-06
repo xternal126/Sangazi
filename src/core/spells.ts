@@ -1,6 +1,6 @@
 import { fibIndex, longestRun, place } from "./board";
 import { stepFace } from "./dice";
-import { divisors, FIB_LIST, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
+import { divisors, FIB_LIST, gcd, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
 import type { BattleEvent, BattleState, Combatant, Enemy, GameContent, SpellOp, Unit } from "./types";
 
 /** 각 작업이 맞는 대상 진영 (방향의 대칭 원칙) */
@@ -20,6 +20,8 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   placeTwins: "none",
   placeRunExt: "none",
   placeProduct: "none",
+  placeGcd: "none",
+  placeNextPrime: "none",
   healLowest: "none",
   pledge: "none",
   recall: "none",
@@ -145,6 +147,19 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       const v = ctx.paid.reduce((a, b) => a * b, 1);
       if (!fit(v)) return "999를 넘습니다";
       put([v]);
+      return null;
+    }
+    case "placeGcd": {
+      if (ctx.paid.length < 2) return "수 2개가 필요합니다";
+      put([gcd(ctx.paid[0], ctx.paid[1])]);
+      return null;
+    }
+    case "placeNextPrime": {
+      if (x === undefined) return "수가 필요합니다";
+      let p = x + 1;
+      while (!isPrime(p)) p++;
+      if (!fit(p)) return "999를 넘습니다";
+      put([p]);
       return null;
     }
     case "healLowest": {

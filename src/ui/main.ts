@@ -30,6 +30,32 @@ const KEY = TENSION ? SAVE_KEY + "_tension" : SAVE_KEY;
 
 let run: RunState | null = null;
 
+/** 카드 크기 맞추기: 같은 묶음(손패·도감·보상·상점)의 카드를 가장 큰 카드 높이로 */
+function equalizeCards() {
+  const groups = new Map<Element | string, HTMLElement[]>();
+  document.querySelectorAll<HTMLElement>(".cc").forEach((el) => {
+    // 손패는 전부 같게, 그 밖(도감·보상·상점)은 유닛끼리·주문끼리 같게
+    const hand = el.closest(".hand");
+    const g = hand ?? `${el.closest("#ov") ? "ov" : "app"}:${el.classList.contains("unit") ? "u" : "s"}`;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g)!.push(el);
+  });
+  for (const els of groups.values()) {
+    for (const el of els) el.style.minHeight = "";
+    const h = Math.max(...els.map((el) => el.offsetHeight));
+    for (const el of els) el.style.minHeight = h + "px";
+  }
+}
+let eqQueued = false;
+new MutationObserver(() => {
+  if (eqQueued) return;
+  eqQueued = true;
+  requestAnimationFrame(() => {
+    eqQueued = false;
+    equalizeCards();
+  });
+}).observe(document.body, { childList: true, subtree: true });
+
 /* ---------- 저장 ---------- */
 
 function save() {

@@ -107,3 +107,19 @@ describe("새 적", () => {
     expect(ns(s).slice(0, 2)).not.toEqual([1, 2]);
   });
 });
+
+describe("새 유닛 기술", () => {
+  it("유클리드: 두 수의 최대공약수, 페르마: 다음 소수, 산학자: 고정 (연소 안 함)", () => {
+    const s = arena(C, ["euclid", "fermat", "sanhak"], ["f1_even"]);
+    setBoard(s, [12, 18]);
+    expect(useSkill(C, s, "u100", undefined, { pay: [0, 1] }).ok).toBe(true);
+    expect(ns(s)).toEqual([6]);
+    s.field[0].skillUsed = false;
+    setBoard(s, [8]);
+    expect(useSkill(C, s, "u101").ok).toBe(true);
+    expect(ns(s)).toEqual([11]);
+    setBoard(s, [5]);
+    expect(useSkill(C, s, "u102").ok).toBe(true);
+    expect(s.board[0]).toMatchObject({ n: 5, pin: true });
+  });
+});

@@ -94,6 +94,8 @@ export interface UnitCardDef {
 /** 유닛 기술. target self = 이 유닛 */
 export interface SkillDef {
   pay: Cost;
+  /** 낸 수를 지우지 않고 남긴다 (고정 등) */
+  keep?: boolean;
   target: "self" | "enemy" | "none";
   ops: SpellOp[];
   text: string;
@@ -132,6 +134,8 @@ export type SpellOp =
   | { op: "placeTwins" } // 낸 소수 p의 p−2, p+2 중 소수인 것 모두
   | { op: "placeRunExt" } // x−1 또는 x+1 (가장 긴 연속을 늘리는 쪽)
   | { op: "placeProduct" } // 낸 수들의 곱
+  | { op: "placeGcd" } // 낸 두 수의 최대공약수
+  | { op: "placeNextPrime" } // x보다 큰 가장 작은 소수
   | { op: "healLowest"; n: number } // 생명이 가장 적은 아군 회복
   | { op: "pledge" } // 적금: 낸 수를 고정하고 턴 끝까지 남으면 다음 턴 2장 더 (keep)
   | { op: "recall" } // 이번 턴 밀려난 수 중 가장 큰 수를 다시 추가

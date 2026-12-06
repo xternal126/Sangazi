@@ -61,18 +61,30 @@ const NEW_EFFECTS: EffectDef[] = [
 ];
 
 const TURN_END_CARDS: CardDef[] = [
-  { type: "unit", id: "sanhak", name: "산학자", cost: 2, rarity: 0, def: 44, die: "1d8", hp: 4, dmg: 1, effects: ["pin_draw"] },
-  { type: "unit", id: "pyth", name: "피타고라스", cost: 3, rarity: 1, def: 25, die: "1d6", hp: 5, dmg: 1, effects: ["sq_shot"] },
+  {
+    type: "unit", id: "sanhak", name: "산학자", cost: 2, rarity: 0, def: 44, die: "1d8", hp: 4, dmg: 1, effects: ["pin_draw"],
+    skill: { pay: { kind: "class", cls: "any", count: 1 }, keep: true, target: "none", ops: [{ op: "pin" }], text: "고른 수를 고정" },
+  },
+  {
+    type: "unit", id: "pyth", name: "피타고라스", cost: 3, rarity: 1, def: 25, die: "1d6", hp: 5, dmg: 1, effects: ["sq_shot"],
+    skill: { pay: { kind: "class", cls: "any", count: 1, min: 2, max: 9 }, target: "none", ops: [{ op: "placeSquare" }], text: "연소한 수의 제곱 추가 (3→9)" },
+  },
   {
     type: "unit", id: "brahma", name: "브라마굽타", cost: 3, rarity: 1, def: 22, die: "1d6", hp: 5, dmg: 1, effects: ["empty_nova"],
     skill: { pay: { kind: "class", cls: "any", count: 3 }, target: "none", ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" },
   },
-  { type: "unit", id: "fermat", name: "페르마", cost: 4, rarity: 2, def: 17, die: "1d4", hp: 6, dmg: 2, effects: ["prime_armor"] },
+  {
+    type: "unit", id: "fermat", name: "페르마", cost: 4, rarity: 2, def: 17, die: "1d4", hp: 6, dmg: 2, effects: ["prime_armor"],
+    skill: { pay: { kind: "class", cls: "composite", count: 1 }, target: "none", ops: [{ op: "placeNextPrime" }], text: "연소한 수보다 큰 가장 작은 소수 추가 (8→11)" },
+  },
   { type: "spell", id: "pledge", name: "적금", rarity: 1, target: "none", pay: { kind: "class", cls: "any", count: 3 }, keep: true, ops: [{ op: "pledge" }], text: "고른 수를 고정. 턴이 끝날 때 셋이 모두 남아 있으면 다음 턴 2장 더 뽑기" },
 ];
 
 const PUSH_CARDS: CardDef[] = [
-  { type: "unit", id: "euclid", name: "유클리드", cost: 3, rarity: 1, def: 27, die: "1d6", hp: 5, dmg: 1, effects: ["push_sq"] },
+  {
+    type: "unit", id: "euclid", name: "유클리드", cost: 3, rarity: 1, def: 27, die: "1d6", hp: 5, dmg: 1, effects: ["push_sq"],
+    skill: { pay: { kind: "class", cls: "any", count: 2 }, target: "none", ops: [{ op: "placeGcd" }], text: "두 수의 최대공약수 추가 (12·18→6)" },
+  },
   { type: "spell", id: "recall", name: "되새김", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 1, max: 5 }, ops: [{ op: "recall" }], text: "이번 턴에 밀려난 수 중 가장 큰 수를 다시 추가" },
 ];
 
@@ -99,9 +111,12 @@ export function buildContent(o: TensionOpts): GameContent {
   for (const e of NEW_EFFECTS) c.effects[e.id] = e;
   if (o.turnEnd) {
     addCards(TURN_END_CARDS);
-    if (o.skills === "off") delete (c.cards.brahma as UnitCardDef).skill;
+    if (o.skills === "off") for (const d of TURN_END_CARDS) delete (c.cards[d.id] as UnitCardDef).skill;
   }
-  if (o.onPush) addCards(PUSH_CARDS);
+  if (o.onPush) {
+    addCards(PUSH_CARDS);
+    if (o.skills === "off") delete (c.cards.euclid as UnitCardDef).skill;
+  }
   if (o.enemies) {
     for (const e of NEW_ENEMIES) c.enemies[e.id] = e;
     c.floors[1].late.push(["f2_auditor", "f2_knight"]);

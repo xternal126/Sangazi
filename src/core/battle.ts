@@ -517,7 +517,7 @@ export interface Castable {
 }
 
 /** 기술을 주문 꼴로 (self는 그 유닛을 대상으로 하는 아군 작업) */
-export const skillCastable = (sk: SkillDef): Castable => ({ pay: sk.pay, target: sk.target === "self" ? "ally" : sk.target, ops: sk.ops });
+export const skillCastable = (sk: SkillDef): Castable => ({ pay: sk.pay, keep: sk.keep, target: sk.target === "self" ? "ally" : sk.target, ops: sk.ops });
 
 /** 이 주문이 이 대상에 쓸 수 있는 지불 후보들 (효과 있는 것만) */
 export function payOptions(c: GameContent, s: BattleState, d: Castable, target: Combatant | null, limit = 40): PayChoice[] {

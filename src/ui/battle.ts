@@ -106,7 +106,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       <div class="un">${u.name}</div>${boss}
       <div class="urow"><span><span class="defc">${defTxt}</span>${rodSVG(u.def)}</span><span class="dm">⚔${u.dmg}</span></div>
       ${hpBar(u)}
-      <div class="chips">${u.dice.map((d) => `<span class="chip die">${d}</span>`).join("")}${effectChips(c, u.effects)}${!isE && unitSkill(c, u as Unit) ? `<span class="chip t-skill${(u as Unit).skillUsed ? " used" : ""}">⚙기술</span>` : ""}</div>
+      <div class="chips">${u.dice.map((d) => `<span class="chip die">${d}</span>`).join("")}${effectChips(c, u.effects)}${!isE && unitSkill(c, u as Unit) ? `<span class="chip t-skill${(u as Unit).skillUsed ? " used" : ""}">⚙${costText(unitSkill(c, u as Unit)!.pay)}→${unitSkill(c, u as Unit)!.text}</span>` : ""}</div>
       <div class="ico">${icons}</div>${below}</div>`;
   }
 
@@ -155,7 +155,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       hint = `${scDef.name} (${costText(scDef.pay)}): ${spellTarget === "none" ? "카드를 한 번 더 탭하면 사용" : (spellTarget === "ally" ? "아군" : "적") + " 유닛을 탭"} · 산판 수를 탭해 연소할 수 바꾸기`;
     else if (skillU && skillD) {
       const sk = unitSkill(c, skillU)!;
-      hint = `${skillU.name} 기술 (연소: ${costText(sk.pay)}) → ${sk.text}: ${sk.target === "enemy" ? "적 유닛을 탭" : "기술 버튼을 한 번 더 누르면 사용"} · 산판 수를 탭해 연소할 수 바꾸기`;
+      hint = `${skillU.name} 기술 (${sk.keep ? "고르기" : "연소"}: ${costText(sk.pay)}) → ${sk.text}: ${sk.target === "enemy" ? "적 유닛을 탭" : "기술 버튼을 한 번 더 누르면 사용"} · 산판 수를 탭해 연소할 수 바꾸기`;
     } else if (atk) hint = `${atk.name} 공격 태세 — 적을 탭 · 초록 약수가 사정거리 안${unitSkill(c, atk) ? " · 기술 버튼으로 기술" : ""}`;
     else hint = "유닛을 내고, 내 유닛을 탭해 공격 → 주사윗값이 산판에 추가됨";
     const payIdx = scDef && scDef.type === "spell" ? previewPay(scDef) : skillU && skillD && unitSkill(c, skillU)!.target === "self" ? previewPay(skillD, skillU) : skillD && skillD.target === "none" ? previewPay(skillD) : [];
