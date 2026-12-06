@@ -15,6 +15,7 @@ export type NumClass =
   | "triangular"
   | "fibonacci"
   | "pow2"
+  | "mersenne" // 2ⁿ−1 (1·3·7·15·31…)
   | "big" // 10 이상
   | "enemy"; // 적이 놓은 수
 
@@ -48,7 +49,14 @@ export type EffectAction =
   | { kind: "resOddDamage"; cap: number } // 산판의 홀수 개수(최대 cap)만큼 피해 +
   | { kind: "resSquareGuard"; need: number } // 제곱수 need개 이상이면 받는 피해 −1
   | { kind: "resPrimeStun"; need: number } // 소수 need개 이상이면 마비
-  | { kind: "resRunDamage" }; // 가장 긴 연속 수 길이 −1만큼 피해 +
+  | { kind: "resRunDamage" } // 가장 긴 연속 수 길이 −1만큼 피해 +
+  // 턴 종료 공명 (플레이어가 턴을 끝낼 때, 적 차례 전)
+  | { kind: "resPinDraw"; need: number } // 고정된 수 need개 이상 → 다음 턴 1장 더
+  | { kind: "resSquareShot"; need: number; n: number } // 제곱수 need개 이상 → 무작위 적 피해 n
+  | { kind: "resEmptyNova"; max: number; n: number } // 산판 수 max개 이하 → 모든 적 피해 n
+  | { kind: "resPrimeArmor"; need: number } // 소수 need개 이상 → 생명이 가장 적은 아군 보호막 +1
+  // 밀려날 때
+  | { kind: "pushSquareArmor"; cap: number }; // 제곱수가 밀려나면 생명이 가장 적은 아군 보호막 +1 (턴당 cap)
 
 export interface EffectDef {
   id: string;
@@ -59,7 +67,7 @@ export interface EffectDef {
   /** true면 명중했을 때만 발동. 대상에 거는 행동(피해·마비·독)은 이 값과 무관하게 명중이 필요하다. */
   onHit?: boolean;
   /** 발동 시점. 기본은 공격 시 */
-  at?: "attack" | "turnStart" | "passive";
+  at?: "attack" | "turnStart" | "passive" | "turnEnd" | "onPush";
   action: EffectAction;
 }
 
@@ -79,6 +87,16 @@ export interface UnitCardDef {
   hp: number;
   dmg: number;
   effects: string[];
+  /** 기술: 산판의 수를 연소해서 쓰는 능동 능력 (턴당 1회) */
+  skill?: SkillDef;
+}
+
+/** 유닛 기술. target self = 이 유닛 */
+export interface SkillDef {
+  pay: Cost;
+  target: "self" | "enemy" | "none";
+  ops: SpellOp[];
+  text: string;
 }
 
 export type SpellTarget = "ally" | "enemy" | "none";
@@ -92,7 +110,9 @@ export type Cost =
   | { kind: "run"; len: number } // 연속한 정수
   | { kind: "fibRun"; len: number } // 연속한 피보나치 항
   | { kind: "sum"; min: number } // 합이 min 이상
-  | { kind: "all"; min: number }; // 산판 전부 (min개 이상)
+  | { kind: "all"; min: number } // 산판 전부 (min개 이상)
+  | { kind: "targetDivisor"; count: number; min?: number } // 대상 적 방어 수의 약수
+  | { kind: "divisorOf"; n: number; count: number; min?: number }; // 정해진 수의 약수
 
 /** 주문 작업. x = 낸 수 (한 개를 낼 때 그 값) */
 export type SpellOp =
@@ -107,6 +127,14 @@ export type SpellOp =
   | { op: "boardPlus" } // 이번 전투 산판 +1칸
   | { op: "draw"; n: number }
   | { op: "damageAll"; n: number; stunPrime?: boolean }
+  | { op: "placeFibPair" } // 낸 이웃 피보나치 두 수의 다음 두 항
+  | { op: "placeSumPinned" } // 낸 수들의 합을 고정해서
+  | { op: "placeTwins" } // 낸 소수 p의 p−2, p+2 중 소수인 것 모두
+  | { op: "placeRunExt" } // x−1 또는 x+1 (가장 긴 연속을 늘리는 쪽)
+  | { op: "placeProduct" } // 낸 수들의 곱
+  | { op: "healLowest"; n: number } // 생명이 가장 적은 아군 회복
+  | { op: "pledge" } // 적금: 낸 수를 고정하고 턴 끝까지 남으면 다음 턴 2장 더 (keep)
+  | { op: "recall" } // 이번 턴 밀려난 수 중 가장 큰 수를 다시 추가
   // 아군
   | { op: "shrinkDie" } // 면 한 단계 ▼
   | { op: "transform"; t: Transform } // 이번 턴 판정 변환
@@ -117,12 +145,16 @@ export type SpellOp =
   | { op: "setKey" } // 다음 공격 합을 x로 (1 제외)
   | { op: "divideDef" } // 방어 수 ÷ x (나눠떨어질 때)
   | { op: "armorSqrt" } // 보호막 +√x
+  | { op: "armor"; n: number }
+  | { op: "dmgUp"; n: number } // 이번 턴 피해 +n
+  | { op: "rollPlus"; n: number } // 다음 공격 주사윗값 +n
   // 적
   | { op: "growDie" }
   | { op: "addDie"; die: DieSpec }
   | { op: "multiplyDef"; factor?: number } // factor 없으면 ×x
   | { op: "damage"; n: number; addMinPaid?: boolean }
-  | { op: "stunIfDivides" }; // x가 방어 수의 약수면 마비
+  | { op: "stunIfDivides" } // x가 방어 수의 약수면 마비
+  | { op: "poison"; n: number };
 
 export interface SpellCardDef {
   type: "spell";
@@ -177,7 +209,10 @@ export type EnemyGimmick =
   | "mersenne" // 2의 거듭제곱 −1
   | "carmichael" // 소수 p → 3p
   | "perfect" // 자기 약수를 먹어 보호막
-  | "goldbach"; // 짝수 → 두 소수
+  | "goldbach" // 짝수 → 두 소수
+  | "unpin" // 가장 오른쪽 고정된 수의 고정을 품
+  | "fullRage" // 산판에 빈칸이 없으면 피해 +1
+  | "forget"; // 산판 수가 6개 이상이면 오래된 수 2개 제거
 
 /* ---------- 규칙 수치 ---------- */
 
@@ -193,6 +228,8 @@ export interface Rules {
   maxFace: number;
   maxEnemyDice: number;
   maxDef: number; // 배가 상한
+  /** 기술 방식: free = 공격과 별개 (기본), replace = 그 턴 공격 대신 */
+  skillMode?: "free" | "replace";
 }
 
 /** 전투 묶음 (지도 칸의 적 구성) */
@@ -258,6 +295,7 @@ export interface Status {
   armor: number; // 보호막 (피해를 먼저 흡수)
   taunt: boolean;
   key?: number; // 다음 공격 합 고정 (열쇠 꺼내기)
+  rollPlus?: number; // 다음 공격 주사윗값 +n
   revive: boolean;
   transforms: Transform[]; // 이번 턴
 }
@@ -283,6 +321,9 @@ export interface Unit extends Combatant {
   extra: number; // 이번 턴 받은 추가 공격 수
   bonus: number; // 주문으로 받은 공격 횟수
   dazed: boolean; // 마비로 이번 턴 공격 불가
+  skillUsed?: boolean; // 이번 턴 기술 사용
+  dmgUp?: number; // 이번 턴 피해 +
+  pushFx?: number; // 이번 턴 <밀려날 때> 발동 횟수
 }
 
 export interface Enemy extends Combatant {
@@ -322,6 +363,12 @@ export interface BattleState {
   phase: Phase;
   enemyTurns: number;
   nextEnemyUid: number;
+  /** 다음 턴 추가로 뽑을 장 수 */
+  bonusDraw?: number;
+  /** 이번 턴 밀려난 수 */
+  pushed?: number[];
+  /** 적금 묶음: id → 처음 개수 */
+  pledges?: { id: number; need: number }[];
   /** 적 강화 (무한 모드). 없으면 그대로 */
   scale?: EnemyScale;
 }
@@ -332,6 +379,8 @@ export interface BoardNum {
   pin?: boolean;
   /** 봉인한 적 uid (그 적이 쓰러지면 풀림). 봉인된 수는 칸만 차지 */
   seal?: string;
+  /** 적금 묶음 id */
+  pledge?: number;
 }
 
 export interface EnemyScale {
@@ -347,6 +396,9 @@ export type BattleEvent =
   | { type: "deploy"; unit: string; cardId: string }
   | { type: "retreat"; unit: string }
   | { type: "spell"; cardId: string; target?: string }
+  | { type: "skill"; unit: string; cardId: string; target?: string }
+  | { type: "turnEndFx"; unit: string; effect: string }
+  | { type: "pledge"; kept: boolean }
   | {
       type: "attack";
       attacker: string;
@@ -376,6 +428,6 @@ export type BattleEvent =
 
 export type BoardWhat =
   | "factor" | "merge" | "split" | "eat" | "dec" | "seal" | "unseal" | "unpair" | "shuffle" | "succ"
-  | "carmichael" | "goldbach" | "pay" | "pin" | "full";
+  | "carmichael" | "goldbach" | "pay" | "pin" | "full" | "unpin" | "forget";
 
 export type ActionResult = { ok: true; events: BattleEvent[] } | { ok: false; reason: string };

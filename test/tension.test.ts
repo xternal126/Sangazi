@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { attack, endTurn, playCard, useSkill } from "../src/core/battle";
+import { payCandidates, place } from "../src/core/board";
+import type { BattleState } from "../src/core/types";
+import { buildContent, FULL_OPTS } from "../sim/tension-content";
+import { arena } from "./helpers";
+
+const C = buildContent(FULL_OPTS);
+const ns = (s: BattleState) => s.board.map((b) => b.n);
+const setBoard = (s: BattleState, vals: number[], from: "ally" | "enemy" = "ally") => {
+  s.board = vals.map((n) => ({ n, from }));
+};
+const give = (s: BattleState, id: string) => {
+  const uid = 500 + s.hand.length;
+  s.hand.push({ uid, id });
+  return uid;
+};
+
+describe("새 비용", () => {
+  it("대상 약수·n의 약수·메르센 수", () => {
+    const s = arena(C, [], ["f1_even"]);
+    setBoard(s, [4, 5, 6, 7, 14, 15]);
+    expect(payCandidates(s, { kind: "targetDivisor", count: 1, min: 2 }, s.enemies[0]).map((x) => x[0])).toEqual([0, 2]);
+    expect(payCandidates(s, { kind: "divisorOf", n: 28, count: 2 })).toEqual([[0, 3], [0, 4], [3, 4]]);
+    expect(payCandidates(s, { kind: "class", cls: "mersenne", count: 1, min: 3 })).toEqual([[3], [5]]);
+  });
+});
+
+describe("유닛 기술", () => {
+  it("턴당 1회, 공격과 별개 (free)", () => {
+    const s = arena(C, ["sangaji"], ["f1_even"]);
+    setBoard(s, [12, 15]);
+    expect(useSkill(C, s, "u100").ok).toBe(true);
+    expect(ns(s)).toEqual([12]); // 가장 큰 10 이상 연소
+    expect(s.field[0].dmgUp).toBe(1);
+    expect(useSkill(C, s, "u100").ok).toBe(false);
+    expect(attack(C, s, "u100", s.enemies[0].uid).ok).toBe(true);
+  });
+  it("replace 모드: 기술을 쓰면 그 턴 공격 불가", () => {
+    const c = buildContent({ ...FULL_OPTS, skillMode: "replace" });
+    const s = arena(c, ["sangaji"], ["f1_even"]);
+    setBoard(s, [12]);
+    expect(useSkill(c, s, "u100").ok).toBe(true);
+    expect(attack(c, s, "u100", s.enemies[0].uid).ok).toBe(false);
+  });
+  it("소인수분해: 대상의 약수를 연소해 피해 1", () => {
+    const s = arena(C, ["factor"], ["f1_even"]);
+    setBoard(s, [5, 4]);
+    const hp = s.enemies[0].hp;
+    expect(useSkill(C, s, "u100", s.enemies[0].uid).ok).toBe(true);
+    expect(s.enemies[0].hp).toBe(hp - 1);
+    expect(ns(s)).toEqual([5]);
+  });
+  it("효과가 없으면 쓰이지 않는다 (라마누잔 곱이 999 초과)", () => {
+    const s = arena(C, ["ramanujan"], ["f1_even"]);
+    setBoard(s, [100, 200]);
+    expect(useSkill(C, s, "u100").ok).toBe(false);
+    expect(s.field[0].skillUsed).toBeFalsy();
+  });
+  it("측량사: 다음 공격 주사윗값 +1이 산판에 들어간다", () => {
+    const s = arena(C, ["surveyor"], ["f1_even"]);
+    setBoard(s, [6]);
+    useSkill(C, s, "u100");
+    attack(C, s, "u100", s.enemies[0].uid);
+    const ev = s.board[s.board.length - 1].n;
+    expect(ev).toBeGreaterThanOrEqual(2);
+    expect(s.field[0].status.rollPlus).toBeUndefined();
+  });
+});
+
+describe("턴 종료 공명과 적금", () => {
+  it("브라마굽타: 산판 3개 이하면 모든 적 피해 1", () => {
+    const s = arena(C, ["brahma"], ["f1_even", "f1_odd"]);
+    setBoard(s, [1, 2]);
+    endTurn(C, s);
+    expect(s.enemies.map((e) => e.hp)).toEqual([2, 2]);
+  });
+  it("적금: 셋이 남으면 다음 턴 2장 더", () => {
+    const s = arena(C, [], ["f1_even"]);
+    s.drawPile = Array.from({ length: 10 }, (_, i) => ({ uid: 900 + i, id: "insight" }));
+    setBoard(s, [3, 4, 5]);
+    expect(playCard(C, s, give(s, "pledge")).ok).toBe(true);
+    expect(s.board.every((b) => b.pin)).toBe(true);
+    endTurn(C, s);
+    expect(s.hand.length).toBe(C.rules.drawPerTurn + 2);
+  });
+});
+
+describe("밀려날 때", () => {
+  it("유클리드: 제곱수가 밀려나면 보호막 +1, 되새김으로 되찾기", () => {
+    const s = arena(C, ["euclid"], ["f1_even"]);
+    for (const n of [9, 2, 3, 5, 6, 7, 8, 10]) place(C, s, n, "ally", []);
+    place(C, s, 11, "ally", []);
+    expect(s.field[0].status.armor).toBe(1);
+    setBoard(s, [...ns(s).slice(1), 4]);
+    expect(playCard(C, s, give(s, "recall")).ok).toBe(true);
+    expect(ns(s)).toContain(9);
+  });
+});
+
+describe("새 적", () => {
+  it("망각: 6개 이상이면 오래된 수 2개 제거", () => {
+    const s = arena(C, [], ["f3_forget"]);
+    s.enemies[0].status.stunned = false;
+    setBoard(s, [1, 2, 3, 4, 5, 6]);
+    endTurn(C, s);
+    expect(ns(s).slice(0, 2)).not.toEqual([1, 2]);
+  });
+});

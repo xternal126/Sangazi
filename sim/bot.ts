@@ -3,8 +3,11 @@
  * 한 턴: 출격 → (주문 | 공격) 반복. 공격이 산판에 수를 쌓고, 그 수로 주문을 낸다.
  * 주문은 카드별 규칙 없이 "상태 평가값이 가장 많이 오르는 대상·지불"을 찾는 일반 규칙으로 쓴다.
  */
-import { canPay, countClass, longestRun } from "../src/core/board";
-import { attack, canAttack, damageReduction, enemyIntent, payOptions, playCard } from "../src/core/battle";
+import { boardSize, canPay, countClass, longestRun } from "../src/core/board";
+import {
+  attack, canAttack, damageReduction, enemyIntent, payOptions, playCard, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+} from "../src/core/battle";
+import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
 import { hitProb, judge } from "../src/core/judge";
 import type { BattleEvent, BattleState, Combatant, GameContent, SpellCardDef, Unit, UnitCardDef } from "../src/core/types";
@@ -14,16 +17,26 @@ export type EventSink = (ev: BattleEvent[], s: BattleState) => void;
 const clone = (s: BattleState): BattleState => JSON.parse(JSON.stringify(s));
 
 /** 전투가 끝날 때까지 남는 작업 */
-const PERSISTENT = new Set(["shrinkDie", "growDie", "addDie", "multiplyDef", "divideDef", "grantEffect", "armorSqrt", "boardPlus"]);
+const PERSISTENT = new Set(["shrinkDie", "growDie", "addDie", "multiplyDef", "divideDef", "grantEffect", "armorSqrt", "boardPlus", "armor", "poison"]);
 const FUTURE_WEIGHT = 2;
 const DRAW_VALUE = 0.25;
 /** 손패 주문 하나를 낼 수 있게 되는 가치 */
 const PAYABLE_VALUE = 0.3;
 
+/** 주사윗값 +plus일 때 명중 확률 */
+function hitProbPlus(dice: string[], def: number, ts: Unit["status"]["transforms"], plus: number): number {
+  if (!plus) return hitProb(dice, def, ts);
+  const { weights, total } = distribution(dice);
+  let p = 0;
+  for (const [v, w] of weights) if (judge(Math.max(1, v + plus), def, ts)) p += w;
+  return p / total;
+}
+
 function unitDamage(c: GameContent, s: BattleState, u: Unit, e: Combatant, now: boolean): number {
   const ts = now ? u.status.transforms : [];
-  if (now && u.status.key) return judge(u.status.key, e.def, ts) ? u.dmg : 0;
-  let dmg = hitProb(u.dice, e.def, ts) * u.dmg;
+  const base = u.dmg + (now ? (u.dmgUp ?? 0) : 0);
+  if (now && u.status.key) return judge(u.status.key, e.def, ts) ? base : 0;
+  let dmg = hitProbPlus(u.dice, e.def, ts, now ? (u.status.rollPlus ?? 0) : 0) * base;
   let extra = 0;
   for (const id of u.effects) {
     const ef = c.effects[id];
@@ -78,7 +91,24 @@ export function evaluate(c: GameContent, s: BattleState, now = true): number {
   }
   // 적 체력이 줄면 이득 (주문 피해 반영)
   const enemyHp = s.enemies.reduce((t, e) => t + e.hp + e.status.armor, 0);
-  return offense - threat - enemyHp * 0.5 + (s.phase === "won" ? 50 : 0);
+  return offense - threat - enemyHp * 0.5 + turnEndValue(c, s) + (s.phase === "won" ? 50 : 0);
+}
+
+/** 지금 턴을 끝내면 받을 <턴 종료 시> 공명·적금 가치 */
+function turnEndValue(c: GameContent, s: BattleState): number {
+  let v = 0;
+  for (const u of s.field)
+    for (const id of u.effects) {
+      const ef = c.effects[id];
+      if (ef?.at !== "turnEnd") continue;
+      const a = ef.action;
+      if (a.kind === "resPinDraw" && s.board.filter((b) => b.pin).length >= a.need) v += DRAW_VALUE * 2;
+      else if (a.kind === "resSquareShot" && countClass(s, "square") >= a.need) v += a.n * 0.6;
+      else if (a.kind === "resEmptyNova" && s.board.length <= a.max) v += a.n * 0.6 * s.enemies.length;
+      else if (a.kind === "resPrimeArmor" && countClass(s, "prime") >= a.need) v += 0.6;
+    }
+  for (const p of s.pledges ?? []) if (s.board.filter((b) => b.pledge === p.id).length >= p.need) v += DRAW_VALUE * 4;
+  return v;
 }
 
 function deploy(c: GameContent, s: BattleState, sink: EventSink) {
@@ -93,12 +123,41 @@ function deploy(c: GameContent, s: BattleState, sink: EventSink) {
   }
 }
 
-/** 가장 좋은 주문 한 장 (없으면 null) */
+type Choice = { kind: "spell"; uid: number; target?: string; pay: number[]; score: number } | { kind: "skill"; unit: string; target?: string; pay: number[]; score: number };
+
+/** 가장 좋은 주문 한 장 또는 기술 (없으면 null) */
 function bestSpell(c: GameContent, s: BattleState) {
   const base = evaluate(c, s);
   const baseFuture = evaluate(c, s, false);
   const basePay = payableSpells(c, s);
-  let best: { uid: number; target?: string; pay: number[]; score: number } | null = null;
+  let best: Choice | null = null;
+  const scoreOf = (sc: BattleState, events: BattleEvent[], persistent: boolean, payDelta: number) => {
+    const drew = events.reduce((n, e) => n + (e.type === "draw" ? e.count : 0), 0) + ((sc.bonusDraw ?? 0) - (s.bonusDraw ?? 0));
+    return (
+      evaluate(c, sc) - base +
+      (persistent ? FUTURE_WEIGHT * (evaluate(c, sc, false) - baseFuture) : 0) +
+      drew * DRAW_VALUE +
+      payDelta * PAYABLE_VALUE
+    );
+  };
+  for (const u of s.field) {
+    const sk = unitSkill(c, u);
+    if (!sk || skillReady(c, s, u)) continue;
+    const targets = sk.target === "enemy" ? s.enemies.map((e) => e.uid) : [undefined];
+    const d = skillCastable(sk);
+    const persistent = d.ops.some((o) => PERSISTENT.has(o.op));
+    for (const t of targets) {
+      const tc = skillTarget(c, s, u, t);
+      if (typeof tc === "string") continue;
+      for (const p of payOptions(c, s, d, tc, 6)) {
+        const sc = clone(s);
+        const r = useSkill(c, sc, u.uid, t, { pay: p.idx });
+        if (!r.ok) continue;
+        const score = scoreOf(sc, r.events, persistent, payableSpells(c, sc) - basePay);
+        if (score > 0.05 && (!best || score > best.score)) best = { kind: "skill", unit: u.uid, target: t, pay: p.idx, score };
+      }
+    }
+  }
   for (const k of s.hand) {
     const d = c.cards[k.id] as SpellCardDef;
     if (d.type !== "spell") continue;
@@ -111,16 +170,11 @@ function bestSpell(c: GameContent, s: BattleState) {
         const sc = clone(s);
         const r = playCard(c, sc, k.uid, t, { pay: p.idx });
         if (!r.ok) continue;
-        const drew = r.events.filter((e) => e.type === "draw").reduce((n, e) => n + (e.type === "draw" ? e.count : 0), 0);
         const persistent = d.ops.some((o) => PERSISTENT.has(o.op));
         // 산판 비용: 쓴 수만큼 다른 주문의 기회를 잃음
         const payDelta = payableSpells(c, sc) - (basePay - (d.pay.kind !== "free" ? 1 : 0));
-        const score =
-          evaluate(c, sc) - base +
-          (persistent ? FUTURE_WEIGHT * (evaluate(c, sc, false) - baseFuture) : 0) +
-          drew * DRAW_VALUE +
-          payDelta * PAYABLE_VALUE;
-        if (score > 0.05 && (!best || score > best.score)) best = { uid: k.uid, target: t, pay: p.idx, score };
+        const score = scoreOf(sc, r.events, persistent, payDelta);
+        if (score > 0.05 && (!best || score > best.score)) best = { kind: "spell", uid: k.uid, target: t, pay: p.idx, score };
       }
     }
   }
@@ -144,16 +198,62 @@ function bestAttack(c: GameContent, s: BattleState): [Unit, string] | null {
   return best;
 }
 
+/* ---------------- 지표 (산판의 긴장) ---------------- */
+
+export interface Metrics {
+  turns: number;
+  /** 플레이어 턴 끝 산판 점유율 합 */
+  occ: number;
+  pushOut: number;
+  /** 주문: 손패에 있던 턴 / 그중 비용을 낼 수 있던 턴 / 쓴 횟수 */
+  spells: Record<string, { hand: number; pay: number; used: number }>;
+  /** 기술: 진영에 있던 턴 / 그중 비용을 낼 수 있던 턴 / 쓴 턴 */
+  skills: Record<string, { field: number; pay: number; used: number }>;
+}
+export const newMetrics = (): Metrics => ({ turns: 0, occ: 0, pushOut: 0, spells: {}, skills: {} });
+
+export function countEvents(m: Metrics | undefined, events: BattleEvent[]) {
+  if (m) for (const e of events) if (e.type === "pushOut") m.pushOut++;
+}
+
 /** 플레이어 한 턴 (턴 종료 전까지) */
-export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => {}) {
-  deploy(c, s, sink);
+export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => {}, m?: Metrics) {
+  const handPay = new Map<number, boolean>(); // 카드 uid → 낼 수 있었나
+  const fieldPay = new Map<string, boolean>(); // 유닛 uid → 기술 비용을 낼 수 있었나
+  const fieldId = new Map<string, string>();
+  const used = new Set<string>();
+  const look = () => {
+    if (!m) return;
+    for (const k of s.hand) {
+      const d = c.cards[k.id];
+      if (d.type !== "spell") continue;
+      const ok = d.pay.kind === "free" || canPayAny(c, s, d.pay);
+      handPay.set(k.uid, (handPay.get(k.uid) ?? false) || ok);
+    }
+    for (const u of s.field) {
+      const sk = unitSkill(c, u);
+      if (!sk) continue;
+      fieldId.set(u.uid, u.cardId);
+      fieldPay.set(u.uid, (fieldPay.get(u.uid) ?? false) || canPayAny(c, s, sk.pay, sk.target === "self" ? u : undefined));
+    }
+  };
+  const act = (ev: BattleEvent[]) => {
+    sink(ev, s);
+    countEvents(m, ev);
+    if (m) for (const e of ev) if (e.type === "spell") (m.spells[e.cardId] ??= { hand: 0, pay: 0, used: 0 }).used++;
+    else if (e.type === "skill") used.add(e.unit);
+    look();
+  };
+  const sinkDeploy: EventSink = (ev) => act(ev);
+  look();
+  deploy(c, s, sinkDeploy);
   for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
     const sp = bestSpell(c, s);
     if (sp) {
-      const r = playCard(c, s, sp.uid, sp.target, { pay: sp.pay });
+      const r = sp.kind === "spell" ? playCard(c, s, sp.uid, sp.target, { pay: sp.pay }) : useSkill(c, s, sp.unit, sp.target, { pay: sp.pay });
       if (r.ok) {
-        sink(r.events, s);
-        deploy(c, s, sink);
+        act(r.events);
+        deploy(c, s, sinkDeploy);
         continue;
       }
     }
@@ -161,6 +261,29 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
     if (!at) break;
     const r = attack(c, s, at[0].uid, at[1]);
     if (!r.ok) break;
-    sink(r.events, s);
+    act(r.events);
   }
+  if (!m) return;
+  m.turns++;
+  m.occ += s.board.length / boardSize(c, s);
+  for (const [uid, ok] of handPay) {
+    const k = [...s.hand, ...s.discard, ...s.exhaust].find((x) => x.uid === uid);
+    if (!k) continue;
+    const r = (m.spells[k.id] ??= { hand: 0, pay: 0, used: 0 });
+    r.hand++;
+    if (ok) r.pay++;
+  }
+  for (const [uid, ok] of fieldPay) {
+    const id = fieldId.get(uid)!;
+    const r = (m.skills[id] ??= { field: 0, pay: 0, used: 0 });
+    r.field++;
+    if (ok) r.pay++;
+    if (used.has(uid)) r.used++;
+  }
+}
+
+/** 대상 중 하나라도 비용을 낼 수 있는가 (대상 약수 비용 대비) */
+function canPayAny(c: GameContent, s: BattleState, pay: SpellCardDef["pay"], self?: Combatant): boolean {
+  if (pay.kind === "targetDivisor") return s.enemies.some((e) => canPay(s, pay, e));
+  return canPay(s, pay, self);
 }

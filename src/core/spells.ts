@@ -1,6 +1,6 @@
-import { place } from "./board";
+import { fibIndex, longestRun, place } from "./board";
 import { stepFace } from "./dice";
-import { divisors, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
+import { divisors, FIB_LIST, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
 import type { BattleEvent, BattleState, Combatant, Enemy, GameContent, SpellOp, Unit } from "./types";
 
 /** 각 작업이 맞는 대상 진영 (방향의 대칭 원칙) */
@@ -15,6 +15,18 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   boardPlus: "none",
   draw: "none",
   damageAll: "none",
+  placeFibPair: "none",
+  placeSumPinned: "none",
+  placeTwins: "none",
+  placeRunExt: "none",
+  placeProduct: "none",
+  healLowest: "none",
+  pledge: "none",
+  recall: "none",
+  armor: "ally",
+  dmgUp: "ally",
+  rollPlus: "ally",
+  poison: "enemy",
   shrinkDie: "ally",
   transform: "ally",
   taunt: "ally",
@@ -89,6 +101,78 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       if (ctx.paidIdx.every((i) => s.board[i]?.pin)) return "이미 고정됨";
       if (!dry) for (const i of ctx.paidIdx) if (s.board[i]) s.board[i].pin = true;
       return null;
+    case "placeFibPair": {
+      const [i, j] = ctx.paid.map(fibIndex).sort((a, b) => a - b);
+      if (i === undefined || j === undefined || i < 0 || j - i !== 1) return "이웃한 피보나치 수가 필요합니다";
+      const next = [FIB_LIST[j + 1], FIB_LIST[j + 2]].filter((v) => v !== undefined && fit(v));
+      if (!next.length) return "더 키울 수 없습니다";
+      put(next);
+      return null;
+    }
+    case "placeSumPinned": {
+      const v = ctx.paid.reduce((a, b) => a + b, 0);
+      if (!fit(v)) return "더 키울 수 없습니다";
+      if (!dry) {
+        place(c, s, v, "ally", ctx.events);
+        const b = s.board[s.board.length - 1];
+        if (b && b.n === v) b.pin = true;
+      }
+      return null;
+    }
+    case "placeTwins": {
+      if (x === undefined || !isPrime(x)) return "소수가 필요합니다";
+      const vs = [x - 2, x + 2].filter((v) => isPrime(v) && fit(v));
+      if (!vs.length) return "쌍둥이 짝이 없습니다";
+      put(vs);
+      return null;
+    }
+    case "placeRunExt": {
+      if (x === undefined) return "수가 필요합니다";
+      const cands = [x + 1, x - 1].filter(fit);
+      if (!cands.length) return "더 바꿀 수 없습니다";
+      let best = cands[0];
+      let bl = -1;
+      for (const v of cands) {
+        s.board.push({ n: v, from: "ally" });
+        const l = longestRun(s);
+        s.board.pop();
+        if (l > bl) [bl, best] = [l, v];
+      }
+      put([best]);
+      return null;
+    }
+    case "placeProduct": {
+      const v = ctx.paid.reduce((a, b) => a * b, 1);
+      if (!fit(v)) return "999를 넘습니다";
+      put([v]);
+      return null;
+    }
+    case "healLowest": {
+      const t = [...s.field].filter((u) => u.hp < u.maxHp).sort((a, b) => a.hp - b.hp)[0];
+      if (!t) return "다친 아군이 없습니다";
+      if (!dry) t.hp = Math.min(t.maxHp, t.hp + op.n);
+      return null;
+    }
+    case "pledge": {
+      if (ctx.paidIdx.length === 0) return "수가 필요합니다";
+      if (ctx.paidIdx.some((i) => s.board[i]?.pledge !== undefined)) return "이미 적금한 수";
+      if (!dry) {
+        const id = (s.pledges ?? []).reduce((m, p) => Math.max(m, p.id), 0) + 1;
+        (s.pledges ??= []).push({ id, need: ctx.paidIdx.length });
+        for (const i of ctx.paidIdx) if (s.board[i]) Object.assign(s.board[i], { pin: true, pledge: id });
+      }
+      return null;
+    }
+    case "recall": {
+      const ps = s.pushed ?? [];
+      if (!ps.length) return "이번 턴 밀려난 수가 없습니다";
+      const v = Math.max(...ps);
+      if (!dry) {
+        ps.splice(ps.indexOf(v), 1);
+        place(c, s, v, "ally", ctx.events);
+      }
+      return null;
+    }
     case "boardPlus":
       if (!dry) s.boardBonus++;
       return null;
@@ -126,6 +210,20 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
     case "divideDef":
       if (!x || x < 2 || x >= t.def || t.def % x) return `${t.def}의 약수가 아닙니다`;
       if (!dry) t.def /= x;
+      return null;
+    case "armor":
+      if (!dry) t.status.armor += op.n;
+      return null;
+    case "dmgUp":
+      if (!dry) u.dmgUp = (u.dmgUp ?? 0) + op.n;
+      return null;
+    case "rollPlus":
+      if (t.status.key) return "열쇠가 이미 있습니다";
+      if (!dry) t.status.rollPlus = (t.status.rollPlus ?? 0) + op.n;
+      return null;
+    case "poison":
+      if (t.status.poison >= c.rules.poisonCap) return "독이 최대입니다";
+      if (!dry) t.status.poison = Math.min(c.rules.poisonCap, t.status.poison + op.n);
       return null;
     case "armorSqrt":
       if (!x || !isSquare(x)) return "제곱수가 필요합니다";

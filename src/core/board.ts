@@ -3,7 +3,7 @@
  * DOM 의존 없음.
  */
 import { FIB_LIST, isFibonacci, isPow2, isPrime, isSquare, isTriangular } from "./numtheory";
-import type { BattleEvent, BattleState, BoardNum, Cost, GameContent, NumClass } from "./types";
+import type { BattleEvent, BattleState, BoardNum, Combatant, Cost, GameContent, NumClass, Unit } from "./types";
 
 export function inClass(cls: NumClass, n: number, from: BoardNum["from"] = "ally"): boolean {
   switch (cls) {
@@ -25,6 +25,8 @@ export function inClass(cls: NumClass, n: number, from: BoardNum["from"] = "ally
       return isFibonacci(n);
     case "pow2":
       return isPow2(n);
+    case "mersenne":
+      return isPow2(n + 1);
     case "big":
       return n >= 10;
     case "enemy":
@@ -64,14 +66,44 @@ export function boardSize(c: GameContent, s: BattleState): number {
   return Math.max(3, n);
 }
 
+export const boardFull = (c: GameContent, s: BattleState) => s.board.length >= boardSize(c, s);
+
+/** 생명이 가장 적은 아군 (같으면 왼쪽) */
+export function lowestAlly(s: BattleState): Unit | undefined {
+  let best: Unit | undefined;
+  for (const u of s.field) if (u.hp > 0 && (!best || u.hp < best.hp)) best = u;
+  return best;
+}
+
+/** i번째 수를 밀어낸다 (<밀려날 때> 효과 발동) */
+function pushOutAt(c: GameContent, s: BattleState, i: number, events: BattleEvent[]) {
+  const n = s.board[i].n;
+  events.push({ type: "pushOut", n });
+  s.board.splice(i, 1);
+  (s.pushed ??= []).push(n);
+  for (const u of s.field) {
+    for (const id of u.effects) {
+      const e = c.effects[id];
+      if (e?.at !== "onPush") continue;
+      const a = e.action;
+      if (a.kind === "pushSquareArmor" && isSquare(n) && (u.pushFx ?? 0) < a.cap) {
+        const t = lowestAlly(s);
+        if (!t) continue;
+        t.status.armor++;
+        u.pushFx = (u.pushFx ?? 0) + 1;
+        events.push({ type: "turnEndFx", unit: u.uid, effect: id });
+      }
+    }
+  }
+}
+
 /** 칸이 줄었으면 오래된 수부터 밀어낸다 */
 export function fitBoard(c: GameContent, s: BattleState, events: BattleEvent[]) {
   const size = boardSize(c, s);
   while (s.board.length > size) {
     let i = s.board.findIndex((b) => !b.pin);
     if (i < 0) i = 0;
-    events.push({ type: "pushOut", n: s.board[i].n });
-    s.board.splice(i, 1);
+    pushOutAt(c, s, i, events);
   }
 }
 
@@ -82,8 +114,7 @@ export function place(c: GameContent, s: BattleState, n: number, from: BoardNum[
   while (s.board.length >= size) {
     const i = s.board.findIndex((b) => !b.pin);
     if (i < 0) return false; // 모두 고정
-    events.push({ type: "pushOut", n: s.board[i].n });
-    s.board.splice(i, 1);
+    pushOutAt(c, s, i, events);
   }
   s.board.push({ n, from });
   events.push({ type: "place", n, from });
@@ -120,22 +151,26 @@ function combos(arr: number[], k: number, out: number[][], limit = MAX_CANDIDATE
 }
 
 /** 비용을 낼 수 있는 인덱스 조합 후보. 앞쪽이 기본 선택 (오래된 수 우선) */
-export function payCandidates(s: BattleState, cost: Cost): number[][] {
+export function payCandidates(s: BattleState, cost: Cost, target?: Combatant | null): number[][] {
   const B = s.board;
   const idx = usable(s);
   const out: number[][] = [];
   switch (cost.kind) {
     case "free":
       return [[]];
-    case "class": {
+    case "class":
+    case "targetDivisor":
+    case "divisorOf": {
+      const ok = (n: number, from: BoardNum["from"]) =>
+        cost.kind === "class" ? inClass(cost.cls, n, from) : cost.kind === "divisorOf" ? cost.n % n === 0 : !!target && target.def % n === 0;
       const el = idx.filter((i) => {
         const b = B[i];
-        return inClass(cost.cls, b.n, b.from) && (cost.min === undefined || b.n >= cost.min) && (cost.max === undefined || b.n <= cost.max);
+        return ok(b.n, b.from) && (cost.min === undefined || b.n >= cost.min) && (cost.kind !== "class" || cost.max === undefined || b.n <= cost.max);
       });
       const all: number[][] = [];
       combos(el, cost.count, all, 400);
       for (const c of all) {
-        if (cost.distinct && new Set(c.map((i) => B[i].n)).size !== c.length) continue;
+        if (cost.kind === "class" && cost.distinct && new Set(c.map((i) => B[i].n)).size !== c.length) continue;
         out.push(c);
         if (out.length >= MAX_CANDIDATES) break;
       }
@@ -180,8 +215,8 @@ export function payCandidates(s: BattleState, cost: Cost): number[][] {
   }
 }
 
-export function canPay(s: BattleState, cost: Cost): boolean {
-  return payCandidates(s, cost).length > 0;
+export function canPay(s: BattleState, cost: Cost, target?: Combatant | null): boolean {
+  return payCandidates(s, cost, target).length > 0;
 }
 
 /* ---------------- 연산 도우미 ---------------- */
@@ -197,7 +232,7 @@ export const fibIndex = (n: number) => FIB_LIST.indexOf(n);
 
 export const CLASS_NAME: Record<NumClass, string> = {
   any: "아무 수", prime: "소수", composite: "합성수", even: "짝수", odd: "홀수", square: "제곱수", triangular: "삼각수",
-  fibonacci: "피보나치 수", pow2: "2의 거듭제곱", big: "10 이상", enemy: "적의 수",
+  fibonacci: "피보나치 수", pow2: "2의 거듭제곱", mersenne: "메르센 수", big: "10 이상", enemy: "적의 수",
 };
 
 /** 비용 표기 (짧은 글). 기호를 외우지 않아도 읽히게 */
@@ -218,7 +253,11 @@ export function costLabel(cost: Cost): string {
     case "run":
       return `연속한 수 ${cost.len}개`;
     case "fibRun":
-      return `연속 피보나치 ${cost.len}개`;
+      return cost.len === 2 ? "이웃한 피보나치 2개" : `연속 피보나치 ${cost.len}개`;
+    case "targetDivisor":
+      return `대상의 약수${cost.min ? `(${cost.min} 이상)` : ""}${cost.count > 1 ? ` ${cost.count}개` : ""}`;
+    case "divisorOf":
+      return `${cost.n}의 약수${cost.min ? `(${cost.min} 이상)` : ""}${cost.count > 1 ? ` ${cost.count}개` : ""}`;
     case "sum":
       return `합 ${cost.min} 이상`;
     case "all":

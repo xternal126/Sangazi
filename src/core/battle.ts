@@ -2,7 +2,7 @@
  * 전투 진행. DOM 의존 없음. 상태는 JSON 직렬화 가능하고 난수는 상태 안의 시드로 재현된다.
  * 모든 행동 함수는 상태를 직접 바꾸고 이벤트 목록을 돌려준다.
  */
-import { canPay, countClass, fitBoard, goldbachSplit, fibIndex, longestRun, payCandidates, place, removeAt } from "./board";
+import { boardFull, canPay, countClass, fitBoard, goldbachSplit, fibIndex, longestRun, lowestAlly, payCandidates, place, removeAt } from "./board";
 import { roll, stepFace } from "./dice";
 import { effectTriggers } from "./effects";
 import { hitProb, judge } from "./judge";
@@ -20,7 +20,9 @@ import type {
   EnemyScale,
   EffectAction,
   GameContent,
+  SkillDef,
   SpellCardDef,
+  SpellTarget,
   Status,
   Unit,
   UnitCardDef,
@@ -296,6 +298,11 @@ export function resolveAttack(
     faces = r.faces;
     sum = r.sum;
     max = r.max;
+    if (a.status.rollPlus) {
+      sum = Math.max(1, sum + a.status.rollPlus);
+      max += a.status.rollPlus;
+      delete a.status.rollPlus;
+    }
   }
   const hit = judge(sum, t.def, a.status.transforms);
   const triggered: string[] = [];
@@ -310,6 +317,7 @@ export function resolveAttack(
   const lastBefore = [...s.board].reverse().find((b) => !b.seal)?.n;
   const present = s.board.some((b) => !b.seal && b.n === sum);
 
+  const rage = a.side === "enemy" && c.enemies[a.enemyId]?.gimmick === "fullRage" && boardFull(c, s) ? 1 : 0;
   // 산판에 놓기
   const sub: BattleEvent[] = [];
   if (!keyed) {
@@ -322,7 +330,7 @@ export function resolveAttack(
     } else place(c, s, sum, from, sub);
   }
 
-  let damage = a.dmg;
+  let damage = a.dmg + rage + (a.side === "player" ? (a.dmgUp ?? 0) : 0);
   let extraAttack = false;
   let stun = false;
   let poison = 0;
@@ -474,9 +482,13 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
       if (killed) destroyUnit(s, u, events);
     }
   }
+  s.pushed = [];
   for (const u of s.field) {
     u.extra = 0;
     u.bonus = 0;
+    u.skillUsed = false;
+    u.dmgUp = 0;
+    u.pushFx = 0;
     u.status.transforms = [];
     u.dazed = u.status.stunned;
     u.status.stunned = false;
@@ -484,7 +496,9 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
   }
   events.push({ type: "turnStart", turn: s.turn });
   for (const u of s.field) turnStartEffects(c, s, u, events);
-  events.push({ type: "draw", count: drawCards(c, s, c.rules.drawPerTurn) });
+  const extra = s.bonusDraw ?? 0;
+  s.bonusDraw = 0;
+  events.push({ type: "draw", count: drawCards(c, s, c.rules.drawPerTurn + extra) });
 }
 
 /** 주문의 지불 선택. prefer에 든 산판 인덱스를 반드시 포함하는 후보 중 효과가 있는 첫 번째 */
@@ -493,10 +507,21 @@ export interface PayChoice {
   values: number[];
 }
 
+/** 산판의 수로 비용을 내고 작업을 거는 것 (주문·기술 공통) */
+export interface Castable {
+  pay: SpellCardDef["pay"];
+  keep?: boolean;
+  target: SpellTarget;
+  ops: SpellCardDef["ops"];
+}
+
+/** 기술을 주문 꼴로 (self는 그 유닛을 대상으로 하는 아군 작업) */
+export const skillCastable = (sk: SkillDef): Castable => ({ pay: sk.pay, target: sk.target === "self" ? "ally" : sk.target, ops: sk.ops });
+
 /** 이 주문이 이 대상에 쓸 수 있는 지불 후보들 (효과 있는 것만) */
-export function payOptions(c: GameContent, s: BattleState, d: SpellCardDef, target: Combatant | null, limit = 40): PayChoice[] {
+export function payOptions(c: GameContent, s: BattleState, d: Castable, target: Combatant | null, limit = 40): PayChoice[] {
   const out: PayChoice[] = [];
-  let cands = payCandidates(s, d.pay);
+  let cands = payCandidates(s, d.pay, target);
   // ⓝ 비용(한 개)은 큰 수부터 시도
   if (d.pay.kind === "class" && d.pay.count === 1) cands = [...cands].sort((a, b) => s.board[b[0]].n - s.board[a[0]].n);
   for (const idx of cands) {
@@ -507,7 +532,7 @@ export function payOptions(c: GameContent, s: BattleState, d: SpellCardDef, targ
   return out;
 }
 
-function spellEffectReason(c: GameContent, s: BattleState, d: SpellCardDef, target: Combatant | null, idx: number[], values: number[]): string | null {
+function spellEffectReason(c: GameContent, s: BattleState, d: Castable, target: Combatant | null, idx: number[], values: number[]): string | null {
   // 지불 후의 상태로 시험 (복사본)
   const copy = JSON.parse(JSON.stringify(s)) as BattleState;
   if (!d.keep) removeAt(copy, idx);
@@ -540,21 +565,21 @@ export interface PlayOpts {
 export function choosePayment(
   c: GameContent,
   s: BattleState,
-  d: SpellCardDef,
+  d: Castable,
   target: Combatant | null,
   o: PlayOpts = {},
 ): PayChoice | string {
   if (o.pay) {
-    const ok = payCandidates(s, d.pay).some((x) => x.length === o.pay!.length && x.every((i) => o.pay!.includes(i)));
+    const ok = payCandidates(s, d.pay, target).some((x) => x.length === o.pay!.length && x.every((i) => o.pay!.includes(i)));
     if (!ok) return "그 수로는 낼 수 없습니다";
     const values = o.pay.map((i) => s.board[i].n);
     const why = spellEffectReason(c, s, d, target, o.pay, values);
     return why ?? { idx: o.pay, values };
   }
-  if (!canPay(s, d.pay)) return "산판에 낼 수가 없습니다";
+  if (!canPay(s, d.pay, target)) return "산판에 낼 수가 없습니다";
   const opts = payOptions(c, s, d, target);
   if (!opts.length) {
-    const first = payCandidates(s, d.pay)[0];
+    const first = payCandidates(s, d.pay, target)[0];
     return spellEffectReason(c, s, d, target, first, first.map((i) => s.board[i].n)) ?? "효과가 없습니다";
   }
   const pre = o.prefer ?? [];
@@ -594,8 +619,15 @@ export function playCard(c: GameContent, s: BattleState, cardUid: number, target
   s.hand = s.hand.filter((k) => k !== card);
   (d.exhaust ? s.exhaust : s.discard).push(card);
   events.push({ type: "spell", cardId: card.id, target: target?.uid });
+  castPaid(c, s, d, target, pay, card.id, events);
+  checkEnd(s, events);
+  return { ok: true, events };
+}
+
+/** 비용을 내고 작업을 적용 (지불은 미리 검사됨) */
+function castPaid(c: GameContent, s: BattleState, d: Castable, target: Combatant | null, pay: PayChoice, who: string, events: BattleEvent[]) {
   if (pay.values.length && !d.keep) {
-    events.push({ type: "board", who: card.id, what: "pay", before: pay.values, after: [] });
+    events.push({ type: "board", who, what: "pay", before: pay.values, after: [] });
     removeAt(s, pay.idx);
   }
   const ctx: SpellCtx = {
@@ -613,6 +645,47 @@ export function playCard(c: GameContent, s: BattleState, cardUid: number, target
     if (op.op === "draw") events.push({ type: "draw", count: drawCards(c, s, op.n) });
     else if (OP_SIDE[op.op] === d.target || OP_SIDE[op.op] === "none") applyOp(c, s, op, target, ctx, false);
   }
+}
+
+/* ---------------- 기술 ---------------- */
+
+export function unitSkill(c: GameContent, u: Unit): SkillDef | undefined {
+  return (c.cards[u.cardId] as UnitCardDef | undefined)?.skill;
+}
+
+/** 기술을 쓸 수 있는 상태인가 (비용 제외) */
+export function skillReady(c: GameContent, s: BattleState, u: Unit): string | null {
+  if (s.phase !== "player") return "전투가 끝났습니다";
+  if (!unitSkill(c, u)) return "기술이 없습니다";
+  if (u.skillUsed) return "이번 턴 이미 기술을 썼습니다";
+  if (u.dazed) return "마비 상태";
+  if (c.rules.skillMode === "replace" && u.attacked) return "이번 턴 이미 공격했습니다";
+  return null;
+}
+
+/** 기술 대상 해석: self는 유닛 자신 */
+export function skillTarget(c: GameContent, s: BattleState, u: Unit, targetUid?: string): Combatant | null | string {
+  const sk = unitSkill(c, u)!;
+  if (sk.target === "self") return u;
+  if (sk.target === "enemy") return (targetUid ? findEnemy(s, targetUid) : undefined) ?? "적 유닛을 고르세요";
+  return null;
+}
+
+/** 유닛 기술: 산판의 수를 연소해서 쓴다. 턴당 1회 */
+export function useSkill(c: GameContent, s: BattleState, unitUid: string, targetUid?: string, o: PlayOpts = {}): ActionResult {
+  const u = findUnit(s, unitUid);
+  if (!u) return { ok: false, reason: "유닛이 없습니다" };
+  const why = skillReady(c, s, u);
+  if (why) return { ok: false, reason: why };
+  const t = skillTarget(c, s, u, targetUid);
+  if (typeof t === "string") return { ok: false, reason: t };
+  const d = skillCastable(unitSkill(c, u)!);
+  const pay = choosePayment(c, s, d, t, o);
+  if (typeof pay === "string") return { ok: false, reason: pay };
+  const events: BattleEvent[] = [{ type: "skill", unit: u.uid, cardId: u.cardId, target: t?.uid }];
+  u.skillUsed = true;
+  if (c.rules.skillMode === "replace") u.attacked = true;
+  castPaid(c, s, d, t, pay, u.uid, events);
   checkEnd(s, events);
   return { ok: true, events };
 }
@@ -743,15 +816,81 @@ function enemyGimmick(c: GameContent, s: BattleState, e: Enemy, events: BattleEv
       ev("goldbach", [v], pq);
       return;
     }
+    case "unpin": {
+      let i = -1;
+      s.board.forEach((b, k) => {
+        if (b.pin) i = k;
+      });
+      if (i < 0) return;
+      delete s.board[i].pin;
+      ev("unpin", [s.board[i].n], []);
+      return;
+    }
+    case "forget": {
+      if (s.board.length < 6) return;
+      const gone: number[] = [];
+      for (let k = 0; k < 2; k++) {
+        const i = s.board.findIndex((b) => !b.pin);
+        if (i < 0) break;
+        gone.push(s.board[i].n);
+        s.board.splice(i, 1);
+      }
+      if (gone.length) ev("forget", gone, []);
+      return;
+    }
     default:
       return;
   }
+}
+
+/** 아군 <턴 종료 시> 효과 (진영 왼쪽부터) + 적금 정산 */
+function playerTurnEnd(c: GameContent, s: BattleState, events: BattleEvent[]) {
+  const hurt = (e: Enemy, n: number) => {
+    if (!s.enemies.includes(e)) return;
+    const { killed } = applyDamage(e, n);
+    events.push({ type: "spellHit", target: e.uid, damage: n, killed });
+    if (killed) destroyEnemy(c, s, e, events);
+  };
+  for (const u of [...s.field]) {
+    for (const id of u.effects) {
+      const ef = c.effects[id];
+      if (ef?.at !== "turnEnd") continue;
+      const a = ef.action;
+      let fired = false;
+      if (a.kind === "resPinDraw" && s.board.filter((b) => b.pin).length >= a.need) {
+        s.bonusDraw = (s.bonusDraw ?? 0) + 1;
+        fired = true;
+      } else if (a.kind === "resSquareShot" && countClass(s, "square") >= a.need && s.enemies.length) {
+        hurt(s.enemies[nextInt(s.rng, s.enemies.length)], a.n);
+        fired = true;
+      } else if (a.kind === "resEmptyNova" && s.board.length <= a.max && s.enemies.length) {
+        for (const e of [...s.enemies]) hurt(e, a.n);
+        fired = true;
+      } else if (a.kind === "resPrimeArmor" && countClass(s, "prime") >= a.need) {
+        const t = lowestAlly(s);
+        if (t) {
+          t.status.armor++;
+          fired = true;
+        }
+      }
+      if (fired) events.push({ type: "turnEndFx", unit: u.uid, effect: id });
+    }
+  }
+  for (const p of s.pledges ?? []) {
+    const kept = s.board.filter((b) => b.pledge === p.id).length >= p.need;
+    if (kept) s.bonusDraw = (s.bonusDraw ?? 0) + 2;
+    events.push({ type: "pledge", kept });
+  }
+  for (const b of s.board) delete b.pledge;
+  s.pledges = [];
 }
 
 /** 턴 종료: 적 턴을 진행하고 다음 플레이어 턴을 시작한다. */
 export function endTurn(c: GameContent, s: BattleState): ActionResult {
   if (s.phase !== "player") return { ok: false, reason: "전투가 끝났습니다" };
   const events: BattleEvent[] = [];
+  playerTurnEnd(c, s, events);
+  if (checkEnd(s, events)) return { ok: true, events };
   // 손패 정리 (퇴각했던 유닛은 상태를 잃는다)
   for (const k of s.hand) k.unit = undefined;
   s.discard.push(...s.hand);
@@ -778,8 +917,9 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
       const intent = enemyIntent(s, e);
       if (intent.kind !== "unit") {
         const r = roll(e.dice, s.rng);
-        s.commander.hp -= e.dmg;
-        events.push({ type: "commanderHit", attacker: e.uid, damage: e.dmg, sum: r.sum });
+        const dmg = e.dmg + (c.enemies[e.enemyId]?.gimmick === "fullRage" && boardFull(c, s) ? 1 : 0);
+        s.commander.hp -= dmg;
+        events.push({ type: "commanderHit", attacker: e.uid, damage: dmg, sum: r.sum });
         if (c.enemies[e.enemyId]?.gimmick === "splitDice") for (const f of r.faces) place(c, s, f, "enemy", events);
         else place(c, s, r.sum, "enemy", events);
         break;

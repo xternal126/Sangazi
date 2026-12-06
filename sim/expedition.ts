@@ -12,7 +12,7 @@ import {
   reachableNodes, removeCard, replaceOptions, restHeal, restModify, RunState, shopModify, takeReward,
 } from "../src/core/run";
 import type { GameContent, UnitCardDef } from "../src/core/types";
-import { botTurn } from "./bot";
+import { botTurn, countEvents, Metrics } from "./bot";
 
 const MAX_TURNS = 60;
 
@@ -114,12 +114,13 @@ function chooseNode(c: GameContent, run: RunState, strat: Strategy, rng: Rng) {
   return best;
 }
 
-function playBattle(c: GameContent, run: RunState, log: [string, number][]) {
+function playBattle(c: GameContent, run: RunState, log: [string, number][], m?: Metrics) {
   const s = run.battle!;
   while (s.phase === "player" && s.turn <= MAX_TURNS) {
-    botTurn(c, s);
+    botTurn(c, s, undefined, m);
     if (s.phase !== "player") break;
-    endTurn(c, s);
+    const r = endTurn(c, s);
+    if (r.ok) countEvents(m, r.events);
   }
   if (s.phase === "player") s.phase = "lost"; // 시간 초과는 패배로 본다
   log.push([currentNode(run)!.type, s.turn]);
@@ -128,7 +129,7 @@ function playBattle(c: GameContent, run: RunState, log: [string, number][]) {
 /**
  * 원정 한 판. endlessFloors > 0이면 본편 클리어 후 무한 모드로 그만큼 더 간다.
  */
-export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", endlessFloors = 0, difficulty?: string): RunOutcome {
+export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", endlessFloors = 0, difficulty?: string, m?: Metrics): RunOutcome {
   const run = newRun(c, seed, difficulty);
   const rng: Rng = { state: (seed * 2654435761) >>> 0 };
   const battles: [string, number][] = [];
@@ -140,7 +141,7 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
         break;
       }
       case "battle":
-        playBattle(c, run, battles);
+        playBattle(c, run, battles, m);
         finishBattle(c, run);
         break;
       case "reward": {

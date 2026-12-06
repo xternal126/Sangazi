@@ -7,10 +7,12 @@ export const pct = (p: number) => Math.round(p * 100) + "%";
 export function effectTag(e: EffectDef): string {
   if (e.at === "passive") return "패시브";
   if (e.at === "turnStart") return "턴 시작 시";
+  if (e.at === "turnEnd") return "턴 종료 시";
+  if (e.at === "onPush") return "밀려날 때";
   return requiresHit(e) ? "적중 시" : "공격 시";
 }
 
-const TAG_CLASS: Record<string, string> = { 패시브: "t-pas", "공격 시": "t-atk", "적중 시": "t-hit", "턴 시작 시": "t-start", "턴 종료 시": "t-end" };
+const TAG_CLASS: Record<string, string> = { 패시브: "t-pas", "공격 시": "t-atk", "적중 시": "t-hit", "턴 시작 시": "t-start", "턴 종료 시": "t-end", "밀려날 때": "t-push", 기술: "t-skill" };
 
 /** 발동 시점 색 클래스 */
 export function fxClass(e: EffectDef): string {
@@ -21,7 +23,7 @@ export function fxClass(e: EffectDef): string {
 export function richText(t: string): string {
   return t
     .replace(/</g, "&lt;")
-    .replace(/&lt;(패시브|공격 시|적중 시|턴 시작 시|턴 종료 시)>/g, (_, k: string) => `<b class="tag ${TAG_CLASS[k]}">${k}</b>`);
+    .replace(/&lt;(패시브|공격 시|적중 시|턴 시작 시|턴 종료 시|밀려날 때|기술)>/g, (_, k: string) => `<b class="tag ${TAG_CLASS[k]}">${k}</b>`);
 }
 
 export function effectChips(c: GameContent, ids: string[]): string {
@@ -72,6 +74,12 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
       return `<b>${name(ev.unit)}</b> 퇴각 (HP·강화 유지, 턴 종료 시 버림)`;
     case "spell":
       return `✦ <b>${c.cards[ev.cardId].name}</b>${ev.target ? " → " + name(ev.target) : ""}`;
+    case "skill":
+      return `⚙ <b>${name(ev.unit)}</b> 기술${ev.target && ev.target !== ev.unit ? " → " + name(ev.target) : ""}`;
+    case "turnEndFx":
+      return `✧ <b>${name(ev.unit)}</b>: ${c.effects[ev.effect]?.label ?? ""}`;
+    case "pledge":
+      return ev.kept ? "💰 적금 유지: 다음 턴 2장 더" : "💰 적금 깨짐";
     case "turnStart":
       return `── ${ev.turn}턴 ──`;
     case "won":
@@ -114,6 +122,10 @@ function boardText(c: GameContent, ev: Extract<BattleEvent, { type: "board" }>, 
       return `🧮 ${who}: 소수 ${L(ev.before)} → ${L(ev.after)}`;
     case "goldbach":
       return `🧮 ${who}: ${L(ev.before)} → ${L(ev.after)}`;
+    case "unpin":
+      return `📌 ${who}: ${L(ev.before)} 고정 풀림`;
+    case "forget":
+      return `🧮 ${who}: ${L(ev.before)} 지움`;
     case "pin":
     case "full":
       return null;
