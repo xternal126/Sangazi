@@ -195,60 +195,36 @@ export function goldbachSplit(n: number): [number, number] | null {
 
 export const fibIndex = (n: number) => FIB_LIST.indexOf(n);
 
-const CLASS_SYM: Record<NumClass, string> = {
-  any: "★", prime: "◆", composite: "◇", even: "●", odd: "○", square: "■", triangular: "▲", fibonacci: "✿", pow2: "2ⁿ", big: "⑽", enemy: "♦",
-};
 export const CLASS_NAME: Record<NumClass, string> = {
   any: "아무 수", prime: "소수", composite: "합성수", even: "짝수", odd: "홀수", square: "제곱수", triangular: "삼각수",
   fibonacci: "피보나치 수", pow2: "2의 거듭제곱", big: "10 이상", enemy: "적의 수",
 };
 
-/** 비용 표기 (기호) */
+/** 비용 표기 (짧은 글). 기호를 외우지 않아도 읽히게 */
 export function costLabel(cost: Cost): string {
   switch (cost.kind) {
     case "free":
       return "무료";
     case "class": {
-      const sym = CLASS_SYM[cost.cls].repeat(cost.count);
-      const lo = cost.min !== undefined && cost.min > 1 && !(cost.cls === "pow2" && cost.min === 2) && !(cost.cls === "odd" && cost.min === 3) && !(cost.cls === "square" && cost.min === 4);
-      const rng = cost.max !== undefined ? ` ${cost.min ?? 1}~${cost.max}` : lo ? ` ≥${cost.min}` : "";
-      return sym + rng + (cost.distinct ? " 서로 다른" : "");
-    }
-    case "pair":
-      return "＝＝";
-    case "twin":
-      return "◆◆ 쌍둥이";
-    case "run":
-      return `연속${cost.len}`;
-    case "fibRun":
-      return `✿연속${cost.len}`;
-    case "sum":
-      return `Σ${cost.min}`;
-    case "all":
-      return `전부 ≥${cost.min}개`;
-  }
-}
-
-/** 비용 설명 (문장) */
-export function costText(cost: Cost): string {
-  switch (cost.kind) {
-    case "free":
-      return "비용 없음";
-    case "class": {
-      const r = cost.min !== undefined && cost.max !== undefined ? ` (${cost.min}~${cost.max})` : cost.min !== undefined && cost.min > 1 ? ` (${cost.min} 이상)` : "";
-      return `${CLASS_NAME[cost.cls]}${r} ${cost.count}개${cost.distinct ? " (서로 다른)" : ""}`;
+      const name = CLASS_NAME[cost.cls];
+      const lo = cost.min !== undefined && cost.min > 1 && !(cost.cls === "pow2" && cost.min === 2);
+      const rng = cost.max !== undefined ? `(${cost.min ?? 1}~${cost.max})` : lo ? `(${cost.min} 이상)` : "";
+      return `${cost.distinct ? "서로 다른 " : ""}${name}${rng}${cost.count > 1 ? ` ${cost.count}개` : ""}`;
     }
     case "pair":
       return "같은 수 2개";
     case "twin":
-      return "쌍둥이 소수 한 쌍 (차이 2)";
+      return "쌍둥이 소수 쌍";
     case "run":
       return `연속한 수 ${cost.len}개`;
     case "fibRun":
-      return `연속한 피보나치 수 ${cost.len}개`;
+      return `연속 피보나치 ${cost.len}개`;
     case "sum":
-      return `합이 ${cost.min} 이상인 수들`;
+      return `합 ${cost.min} 이상`;
     case "all":
-      return `산판 전부 (${cost.min}개 이상)`;
+      return `산판 전부(${cost.min}개 이상)`;
   }
 }
+
+/** 비용 설명 (문장). 표기와 같다 */
+export const costText = costLabel;

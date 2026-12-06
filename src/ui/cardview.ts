@@ -1,5 +1,5 @@
 /** 카드 한 장 그리기 (손패·보상·상점·덱·도감 공용) */
-import { costLabel, costText } from "../core/board";
+import { costLabel } from "../core/board";
 import { sumRange } from "../core/dice";
 import type { GameContent, Unit, UnitCardDef } from "../core/types";
 import { emblemSVG, INK, rodSVG } from "./svg";
@@ -32,8 +32,8 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
   const tg = { ally: "→ 아군", enemy: "→ 적", none: "즉시" }[d.target];
   const free = d.pay.kind === "free";
   return `<div class="cc spell t-${d.target} ${o.cls ?? ""}"${attrs}>
-    <div class="pay${free ? " free" : ""}" title="${costText(d.pay)}">${costLabel(d.pay).replace(/</g, "&lt;")}</div><div class="rar">${RARITY[d.rarity]}</div>
-    <div class="cn">${d.name}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}${d.keep ? " · 수 남음" : ""}</div><div class="tx">${d.text}</div>${o.extra ?? ""}</div>`;
+    <div class="rar">${RARITY[d.rarity]}</div>
+    <div class="cn">${d.name}</div><div class="pay${free ? " free" : ""}">${free ? "비용 없음" : "비용: " + costLabel(d.pay)}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}${d.keep ? " · 수 남음" : ""}</div><div class="tx">${d.text}</div>${o.extra ?? ""}</div>`;
 }
 
 /** 덱 정렬: 유닛 먼저, 코스트 순 */
