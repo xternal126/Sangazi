@@ -3,7 +3,7 @@ import { costLabel } from "../core/board";
 import { sumRange } from "../core/dice";
 import type { GameContent, Unit, UnitCardDef } from "../core/types";
 import { emblemSVG, INK, rodSVG } from "./svg";
-import { effectLines, RARITY } from "./text";
+import { effectLines, RARITY, richText } from "./text";
 
 export interface CardViewOpts {
   cls?: string;
@@ -33,7 +33,7 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
   const free = d.pay.kind === "free";
   return `<div class="cc spell t-${d.target} ${o.cls ?? ""}"${attrs}>
     <div class="rar">${RARITY[d.rarity]}</div>
-    <div class="cn">${d.name}</div><div class="pay${free ? " free" : ""}">${free ? "비용 없음" : "비용: " + costLabel(d.pay)}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}${d.keep ? " · 수 남음" : ""}</div><div class="tx">${d.text}</div>${o.extra ?? ""}</div>`;
+    <div class="cn">${d.name}</div><div class="pay${free ? " free" : ""}">${free ? "비용 없음" : (d.keep ? "고르기: " : "연소: ") + costLabel(d.pay)}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}</div><div class="tx">${richText(d.text)}</div>${o.extra ?? ""}</div>`;
 }
 
 /** 덱 정렬: 유닛 먼저, 코스트 순 */

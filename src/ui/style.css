@@ -41,6 +41,13 @@ button.end{background:var(--seal)}
 .fx-ep{background:#fff3cc;color:#7a6000;font-weight:700}
 .fx-heal{background:#dceee0;color:var(--green);font-weight:700}
 .fx-deb{background:#ede0f5;color:var(--purple);font-weight:700}
+.t-pas{background:#dceee0;color:#2f5a3b}
+.t-atk{background:#fff3cc;color:#6b5200}
+.t-hit{background:#ffe0e0;color:#8f2530}
+.t-start{background:#ede0f5;color:#5e3a91}
+.t-end{background:#e0e8f0;color:#2d5878}
+.chip.t-pas,.chip.t-atk,.chip.t-hit,.chip.t-start{font-weight:700}
+.tag{display:inline-block;font-size:9.5px;border-radius:3px;padding:0 3px;margin-right:1px;filter:brightness(.93);white-space:nowrap}
 .ico{font-size:11px;min-height:14px;position:relative}
 .intent{font-size:10.5px;color:var(--soft);border-top:1px dashed var(--line);padding-top:2px;margin-top:2px;position:relative;line-height:1.35}
 .intent b{color:var(--seal)}

@@ -17,7 +17,7 @@ import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
 import { toast } from "./fx";
 import { emblemSVG, RED } from "./svg";
-import { pct } from "./text";
+import { pct, richText } from "./text";
 
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
@@ -445,7 +445,7 @@ function dexOv() {
   const u = (r: number) => (id: string) => C.cards[id].type === "unit" && C.cards[id].rarity === r;
   const sp = (t: string) => (id: string) => { const d = C.cards[id]; return d.type === "spell" && d.target === t; };
   const enemies = Object.values(C.enemies)
-    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + C.effects[x].text).join("")}${e.note ? " · " + e.note : ""}</span></span></div>`)
+    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + richText(C.effects[x].text)).join("")}${e.note ? " · " + richText(e.note) : ""}</span></span></div>`)
     .join("");
   openOv(
     `<h2>카드 도감</h2><div class="hint" style="text-align:center">◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>
@@ -528,8 +528,9 @@ function rulesHTML(): string {
   return `<h2>규칙</h2><div class="panel rules">
   <b>명중</b>: 공격 유닛의 주사위 <b>합</b>이 대상 <b>방어 수의 약수</b>면 명중. 방어 수가 크다고 단단한 게 아니라, 약수가 적을수록(소수일수록) 맞히기 어렵습니다. 1은 모든 수의 약수입니다.<br>
   <b>크기</b>: 주사위는 작을수록 잘 맞힙니다. 비싼 유닛일수록 작은 주사위와 단단한 방어 수를 가집니다.<br>
-  <b>산판</b>: 유닛이나 적이 공격하면 굴린 합이 산판 <b>맨 오른쪽</b>에 놓입니다 (명중 여부와 무관). ${R.boardSize}칸이 차면 <b>맨 왼쪽</b>(가장 오래된) 수가 밀려납니다. 산판은 전투 내내 남고, 적이 놓은 수(빨강)도 똑같이 쓸 수 있습니다. 유닛 효과는 굴린 합을 놓은 <b>다음</b>에 적용됩니다.<br>
-  <b>주문 비용</b>: 카드에 적힌 조건의 수를 산판에서 <b>내면</b> 그 수는 사라집니다 (산가지 묶음만 예외). 낼 수는 자동으로 고릅니다: 보통은 왼쪽부터, 낸 수 n이 효과가 되는 주문(배가·열쇠 꺼내기 등)은 효과가 있는 가장 큰 수부터. 주문을 고른 뒤 산판의 수를 탭하면 그 수를 내도록 바꿉니다.<br>
+  <b>산판</b>: 공격할 때마다 주사윗값(굴린 합)이 산판 <b>맨 오른쪽</b>에 추가됩니다 (적중 여부와 무관, 적의 공격도 마찬가지). 효과는 그 다음에 적용됩니다. ${R.boardSize}칸이 차면 <b>맨 왼쪽</b> 수부터 밀려납니다. 적이 추가한 수(빨강)도 똑같이 쓸 수 있습니다.<br>
+  <b>연소</b>: 주문은 산판의 수를 연소해서 씁니다. 연소한 수는 사라집니다. 연소할 수는 왼쪽부터 자동으로 고르고, n을 쓰는 주문은 효과가 있는 가장 큰 수부터 고릅니다. 주문을 고른 뒤 산판의 수를 탭하면 바꿀 수 있습니다. 효과가 없는 주문은 쓸 수 없고 연소도 되지 않습니다.<br>
+  <b>효과 표시</b>: <b class="tag t-atk">공격 시</b> <b class="tag t-hit">적중 시</b> <b class="tag t-start">턴 시작 시</b> <b class="tag t-pas">패시브</b> <b class="tag t-end">턴 종료 시</b>(적). 기간 표시가 없으면 이번 전투 내내, "이번 턴"이면 그 턴만. <b>마비</b>: 대상의 다음 행동을 막음. 추가 공격은 턴당 최대 2회.<br>
   <b>행동</b>: 출격은 진영 칸이 빌 때까지 자유. 유닛마다 턴당 1번 공격. 퇴각은 그 유닛의 공격 대신 손패로 돌아갑니다. 순서가 자유라 공격으로 수를 쌓은 뒤 주문을 쓰는 것이 기본입니다.<br>
   <b>턴</b>: 매 턴 ${R.drawPerTurn}장을 뽑고, 턴 종료 시 손패는 버림 더미로. 진영의 유닛은 남습니다 (최대 ${R.fieldSize}).<br>
   <b>적 의도</b>: 적은 가장 맞히기 쉬운 내 유닛을 노립니다. 진영이 비었거나 맞힐 유닛이 없으면 지휘관을 직격합니다 (도발 유닛이 있으면 예외).<br>

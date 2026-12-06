@@ -1,32 +1,27 @@
+import { requiresHit } from "../core/effects";
 import type { BattleEvent, EffectDef, GameContent } from "../core/types";
 
 export const pct = (p: number) => Math.round(p * 100) + "%";
 
+/** 발동 시점 태그 */
+export function effectTag(e: EffectDef): string {
+  if (e.at === "passive") return "패시브";
+  if (e.at === "turnStart") return "턴 시작 시";
+  return requiresHit(e) ? "적중 시" : "공격 시";
+}
+
+const TAG_CLASS: Record<string, string> = { 패시브: "t-pas", "공격 시": "t-atk", "적중 시": "t-hit", "턴 시작 시": "t-start", "턴 종료 시": "t-end" };
+
+/** 발동 시점 색 클래스 */
 export function fxClass(e: EffectDef): string {
-  switch (e.action.kind) {
-    case "extraAttack":
-    case "bonusDamage":
-    case "resOddDamage":
-    case "resRunDamage":
-      return "fx-atk";
-    case "place":
-    case "dupIfPresent":
-    case "nextTriangular":
-    case "factorRoll":
-    case "fibNext":
-    case "twinPrime":
-    case "mergePair":
-    case "splitLargest":
-    case "startFactor":
-    case "startMersenne":
-      return "fx-ep";
-    case "heal":
-    case "resSquareGuard":
-    case "eatDivisor":
-      return "fx-heal";
-    default:
-      return "fx-deb";
-  }
+  return TAG_CLASS[effectTag(e)];
+}
+
+/** 설명 글의 <태그>를 색 표시로 바꾸고 나머지 '<'는 이스케이프 */
+export function richText(t: string): string {
+  return t
+    .replace(/</g, "&lt;")
+    .replace(/&lt;(패시브|공격 시|적중 시|턴 시작 시|턴 종료 시)>/g, (_, k: string) => `<b class="tag ${TAG_CLASS[k]}">${k}</b>`);
 }
 
 export function effectChips(c: GameContent, ids: string[]): string {
@@ -130,6 +125,6 @@ export function effectLines(c: GameContent, ids: string[]): string {
   return ids
     .map((id) => c.effects[id])
     .filter(Boolean)
-    .map((e) => `<div class="fxl ${fxClass(e)}">${e.text}</div>`)
+    .map((e) => `<div class="fxl ${fxClass(e)}"><b class="tag ${fxClass(e)}">${effectTag(e)}</b> ${richText(e.text)}</div>`)
     .join("");
 }

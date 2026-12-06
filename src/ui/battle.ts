@@ -10,7 +10,7 @@ import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameConten
 import { cardHTML as cardView, sortCards } from "./cardview";
 import { popAt, sleep, stampAt, toast } from "./fx";
 import { bitsHTML, emblemSVG, INK, RED, rodSVG } from "./svg";
-import { effectChips, eventText, pct } from "./text";
+import { effectChips, eventText, pct, richText } from "./text";
 
 export interface BattleScreenOpts {
   content: GameContent;
@@ -75,7 +75,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       const e = u as Enemy;
       const it = enemyIntent(s, e);
       const note = c.enemies[e.enemyId]?.note;
-      if (note) below += `<div class="gm">${note}</div>`;
+      if (note) below += `<div class="gm">${richText(note)}</div>`;
       if (it.kind === "stunned") below += `<div class="intent">😵 다음 턴 행동 불가</div>`;
       else if (it.kind === "commander") below += `<div class="intent">→ <b>지휘관 직격 -${e.dmg}</b></div>`;
       else below += `<div class="intent">→ ${name(it.target)} <b>${pct(it.prob)}</b> · 피해${e.dmg}</div>`;
@@ -145,9 +145,9 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (s.phase !== "player") hint = "전투 종료";
     else if (busy) hint = "…";
     else if (scDef && scDef.type === "spell")
-      hint = `${scDef.name} (${costText(scDef.pay)}): ${spellTarget === "none" ? "카드를 한 번 더 탭하면 사용" : (spellTarget === "ally" ? "아군" : "적") + " 유닛을 탭"} · 산판 수를 탭해 지불 수 바꾸기`;
+      hint = `${scDef.name} (${costText(scDef.pay)}): ${spellTarget === "none" ? "카드를 한 번 더 탭하면 사용" : (spellTarget === "ally" ? "아군" : "적") + " 유닛을 탭"} · 산판 수를 탭해 연소할 수 바꾸기`;
     else if (atk) hint = `${atk.name} 공격 태세 — 적을 탭 · 초록 약수가 사정거리 안`;
-    else hint = "유닛을 내고, 내 유닛을 탭해 공격 → 굴린 수가 산판에 쌓임";
+    else hint = "유닛을 내고, 내 유닛을 탭해 공격 → 주사윗값이 산판에 추가됨";
     const payIdx = scDef && scDef.type === "spell" ? previewPay(scDef) : [];
     const empties = Math.max(0, c.rules.fieldSize - s.field.length);
     app.innerHTML = `
