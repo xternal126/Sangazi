@@ -207,7 +207,7 @@ export function costLabel(cost: Cost): string {
       return "무료";
     case "class": {
       const name = CLASS_NAME[cost.cls];
-      const lo = cost.min !== undefined && cost.min > 1 && !(cost.cls === "pow2" && cost.min === 2);
+      const lo = cost.min !== undefined && cost.min > 1;
       const rng = cost.max !== undefined ? `(${cost.min ?? 1}~${cost.max})` : lo ? `(${cost.min} 이상)` : "";
       return `${cost.distinct ? "서로 다른 " : ""}${name}${rng}${cost.count > 1 ? ` ${cost.count}개` : ""}`;
     }
