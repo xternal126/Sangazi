@@ -229,7 +229,7 @@ export interface Rules {
   maxEnemyDice: number;
   maxDef: number; // 배가 상한
   /** 기술 방식: free = 공격과 별개 (기본), replace = 그 턴 공격 대신 */
-  skillMode?: "free" | "replace";
+  skillMode?: "free" | "replace" | "one";
 }
 
 /** 전투 묶음 (지도 칸의 적 구성) */
@@ -363,6 +363,8 @@ export interface BattleState {
   phase: Phase;
   enemyTurns: number;
   nextEnemyUid: number;
+  /** 이번 턴 쓴 기술 수 (skillMode one) */
+  skillsUsed?: number;
   /** 다음 턴 추가로 뽑을 장 수 */
   bonusDraw?: number;
   /** 이번 턴 밀려난 수 */

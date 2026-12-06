@@ -483,6 +483,7 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
     }
   }
   s.pushed = [];
+  s.skillsUsed = 0;
   for (const u of s.field) {
     u.extra = 0;
     u.bonus = 0;
@@ -660,6 +661,7 @@ export function skillReady(c: GameContent, s: BattleState, u: Unit): string | nu
   if (u.skillUsed) return "이번 턴 이미 기술을 썼습니다";
   if (u.dazed) return "마비 상태";
   if (c.rules.skillMode === "replace" && u.attacked) return "이번 턴 이미 공격했습니다";
+  if (c.rules.skillMode === "one" && (s.skillsUsed ?? 0) >= 1) return "기술은 턴당 한 번";
   return null;
 }
 
@@ -684,6 +686,7 @@ export function useSkill(c: GameContent, s: BattleState, unitUid: string, target
   if (typeof pay === "string") return { ok: false, reason: pay };
   const events: BattleEvent[] = [{ type: "skill", unit: u.uid, cardId: u.cardId, target: t?.uid }];
   u.skillUsed = true;
+  s.skillsUsed = (s.skillsUsed ?? 0) + 1;
   if (c.rules.skillMode === "replace") u.attacked = true;
   castPaid(c, s, d, t, pay, u.uid, events);
   checkEnd(s, events);

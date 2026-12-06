@@ -22,6 +22,12 @@ export const VARIANTS: Record<string, TensionOpts> = {
   K_noSkill: { ...FULL_OPTS, skills: "off" },
   L_fullRep7: { ...FULL_OPTS, skillMode: "replace", boardSize: 7 },
   M_fullRep6: { ...FULL_OPTS, skillMode: "replace", boardSize: 6 },
+  N_narrow: { ...FULL_OPTS, narrowMore: true },
+  O_one: { ...FULL_OPTS, skillMode: "one" },
+  P_oneNarrow: { ...FULL_OPTS, skillMode: "one", narrowMore: true },
+  Q_hardNarrow: { ...FULL_OPTS, hardSkills: true, narrowMore: true },
+  R_one7: { ...FULL_OPTS, skillMode: "one", boardSize: 7 },
+  S_oneNarrow7: { ...FULL_OPTS, skillMode: "one", narrowMore: true, boardSize: 7 },
 };
 
 const name = process.argv[2] ?? "A_now";

@@ -8,7 +8,9 @@ import { CONTENT } from "../src/data";
 export interface TensionOpts {
   /** 유닛 기술: off / 모든 유닛 / 고급·희귀만 */
   skills: "off" | "all" | "rare";
-  skillMode: "free" | "replace";
+  skillMode: "free" | "replace" | "one";
+  /** 주문 비용 넓게 좁히기 (2차 실험) */
+  narrowMore?: boolean;
   /** 새 유닛 4종 + 적금 (<턴 종료 시>) */
   turnEnd: boolean;
   /** 유클리드 + 되새김 (<밀려날 때>) */
@@ -107,6 +109,21 @@ export function buildContent(o: TensionOpts): GameContent {
     if (ct.type === "spell") ct.pay = { kind: "class", cls: "even", count: 2 };
     const g = c.cards.gcd_gate;
     if (g.type === "spell") g.pay = { kind: "class", cls: "prime", count: 2, distinct: true };
+  }
+  if (o.narrowMore) {
+    const set = (id: string, pay: import("../src/core/types").Cost) => {
+      const d = c.cards[id];
+      if (d.type === "spell") d.pay = pay;
+    };
+    set("double", { kind: "class", cls: "pow2", count: 1, min: 4 });
+    set("add_die", { kind: "sum", min: 20 });
+    set("squaring", { kind: "class", cls: "prime", count: 1, max: 31 });
+    set("twice", { kind: "class", cls: "triangular", count: 1 });
+    set("sum", { kind: "class", cls: "odd", count: 2 });
+    set("key", { kind: "class", cls: "prime", count: 1 });
+    set("bless", { kind: "class", cls: "prime", count: 2, distinct: true });
+    set("expand", { kind: "class", cls: "odd", count: 3 });
+    set("factorize", { kind: "class", cls: "composite", count: 1, min: 10 });
   }
   return c;
 }
