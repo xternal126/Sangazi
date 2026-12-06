@@ -139,7 +139,8 @@ function title() {
     <button class="big ghost" data-a="practice">연습 전투</button>
     <button class="big ghost" data-a="dex">카드 도감</button>
     <button class="big ghost" data-a="rules">규칙</button>
-    <button class="big ghost" data-a="calc">판정 계산기</button>`,
+    <button class="big ghost" data-a="calc">판정 계산기</button>
+    <div class="hint" style="text-align:center;margin-top:10px">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"} (한국 시간)</div>`,
     {
       continue: () => {
         run = loadSaved();
