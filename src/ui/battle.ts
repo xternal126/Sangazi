@@ -11,6 +11,7 @@ import { hitProb, hittingSums } from "../core/judge";
 import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, NumClass, Unit } from "../core/types";
 import { cardHTML as cardView, sortCards } from "./cardview";
 import { popAt, sleep, stampAt, toast } from "./fx";
+import { setSound, sfx, soundOn } from "./sfx";
 import { bitsHTML, emblemSVG, INK, RED, rodSVG } from "./svg";
 import { effectChips, eventText, pct, richText } from "./text";
 
@@ -162,7 +163,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     const skBtn = atk && unitSkill(c, atk) ? skillReady(c, s, atk) : "없음";
     const empties = Math.max(0, c.rules.fieldSize - s.field.length);
     app.innerHTML = `
-    <div class="bar"><span data-uid="cmd">지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</span><span>${o.title} · ${s.turn}턴</span><button class="ghost" data-a="menu">메뉴</button></div>
+    <div class="bar"><span data-uid="cmd">지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</span><span>${o.title} · ${s.turn}턴</span><span><button class="ghost snd" data-a="sound">${soundOn() ? "🔊" : "🔇"}</button> <button class="ghost" data-a="menu">메뉴</button></span></div>
     <div class="zl">적 진영</div>
     <div class="field">${s.enemies.map((e) => unitHTML(e, atk, spellTarget)).join("")}</div>
     <div class="mid">${boardHTML(payIdx)}<div class="hint">${hint}</div><div class="last">${last || "&nbsp;"}</div></div>
@@ -253,6 +254,9 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       if (t && ev.type !== "turnStart" && lastEl()) lastEl()!.innerHTML = t;
       switch (ev.type) {
         case "attack":
+          sfx("roll");
+          await sleep(slow ? 220 : 150);
+          sfx(ev.hit ? "hit" : "miss");
           if (ev.hit) {
             popAt(ev.target, `-${ev.damage}`, "hit");
             stampAt(ev.target);
@@ -262,6 +266,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           await sleep(slow ? 900 : 380);
           break;
         case "spellHit": {
+          sfx("hit");
           popAt(ev.target, `-${ev.damage}`, "hit");
           const cur = hp.get(ev.target);
           if (cur) setHp(ev.target, cur[0] - ev.damage);
@@ -269,6 +274,9 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           break;
         }
         case "commanderHit": {
+          sfx("roll");
+          await sleep(200);
+          sfx("hurt");
           cmdHp -= ev.damage;
           const el = app.querySelector('[data-uid="cmd"]');
           if (el) el.textContent = `지휘관 ❤ ${Math.max(0, cmdHp)}/${s.commander.maxHp}`;
@@ -277,6 +285,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           break;
         }
         case "poisonTick": {
+          sfx("miss");
           popAt(ev.target, "🩸-1", "hit");
           const cur = hp.get(ev.target);
           if (cur) setHp(ev.target, cur[0] - 1);
@@ -287,7 +296,11 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           popAt(ev.target, "😵", "miss");
           await sleep(600);
           break;
+        case "turnStart":
+          sfx("turn");
+          break;
         case "destroyed":
+          sfx("kill");
           app.querySelector(`[data-uid="${ev.target}"]`)?.classList.add("dead");
           await sleep(420);
           break;
@@ -299,6 +312,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     busy = false;
     render();
     if (s.phase !== "player") {
+      sfx(s.phase === "won" ? "win" : "lose");
       await sleep(700);
       o.onEnd(s);
     }
@@ -334,6 +348,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       if (d.type === "unit") {
         const r = playCard(c, s, uid);
         if (!r.ok) return toast(r.reason);
+        sfx("deploy");
         sel = null;
         selCard = null;
         record(r.events);
@@ -450,6 +465,11 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       if (!r.ok) return toast(r.reason);
       void play(r.events, true);
     },
+    sound(el) {
+      setSound(!soundOn());
+      el.textContent = soundOn() ? "🔊" : "🔇";
+      sfx("tap");
+    },
     menu() {
       o.onMenu();
     },
@@ -472,9 +492,11 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       busy = true;
       app.querySelector(".hint")!.textContent = `✦ ${d.name}`;
       for (const i of pay.idx) app.querySelector(`.bn[data-i="${i}"]`)?.classList.add("burn");
+      sfx("burn");
       await sleep(750);
       busy = false;
     }
+    sfx("spell");
     if (r.events.some((e) => e.type === "spellHit" || e.type === "won")) return void play(r.events, false);
     record(r.events);
     render();
@@ -497,9 +519,11 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       busy = true;
       app.querySelector(".hint")!.textContent = `⚙ ${u.name} 기술`;
       for (const i of pay.idx) app.querySelector(`.bn[data-i="${i}"]`)?.classList.add("burn");
+      sfx("burn");
       await sleep(750);
       busy = false;
     }
+    sfx("skill");
     if (r.events.some((e) => e.type === "spellHit" || e.type === "won")) return void play(r.events, false);
     record(r.events);
     render();

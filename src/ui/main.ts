@@ -17,6 +17,7 @@ import { runBattleScreen } from "./battle";
 import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
 import { toast } from "./fx";
+import { setSound, sfx, soundOn, unlockAudio } from "./sfx";
 import { emblemSVG, RED } from "./svg";
 import { pct, richText } from "./text";
 
@@ -46,6 +47,17 @@ function equalizeCards() {
     for (const el of els) el.style.minHeight = h + "px";
   }
 }
+// 모바일은 첫 탭 뒤에만 소리를 낼 수 있다. 버튼을 누를 때 짧은 소리
+document.addEventListener("pointerdown", unlockAudio, true);
+document.addEventListener(
+  "click",
+  (e) => {
+    const b = (e.target as HTMLElement).closest("button");
+    if (b && !b.disabled && b.dataset.a !== "sound") sfx("tap");
+  },
+  true,
+);
+
 let eqQueued = false;
 new MutationObserver(() => {
   if (eqQueued) return;
@@ -172,6 +184,7 @@ function title() {
     <button class="big ghost" data-a="dex">카드 도감</button>
     <button class="big ghost" data-a="rules">규칙</button>
     <button class="big ghost" data-a="calc">판정 계산기</button>
+    <button class="big ghost" data-a="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     <div class="hint" style="text-align:center;margin-top:10px">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"} (한국 시간)</div>`,
     {
       continue: () => {
@@ -186,6 +199,11 @@ function title() {
       dex: () => dexOv(),
       rules: () => rules(),
       calc: () => renderCalc(app, title),
+      sound: () => {
+        setSound(!soundOn());
+        sfx("tap");
+        title();
+      },
     },
   );
 }

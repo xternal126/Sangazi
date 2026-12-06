@@ -164,3 +164,5 @@ svg.arrows path.cmd{stroke-width:2.5;opacity:.85}
 100%{background:#111;color:#111;border-color:#111;opacity:0;transform:scale(.6)}}
 .cc.unit{display:flex;flex-direction:column}
 .cc.unit .rng{margin-top:auto}
+.hand .cc{width:145px}
+.bar .snd{padding:4px 8px;min-width:40px}
