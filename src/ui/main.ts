@@ -11,7 +11,7 @@ import {
 } from "../core/run";
 import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
 import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
-import { CONTENT } from "../data";
+import { CONTENT, TEST_DECK } from "../data";
 import { runBattleScreen } from "./battle";
 import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
@@ -457,7 +457,7 @@ function dexOv() {
 
 /* ---------- 연습 전투 ---------- */
 
-type DeckKind = "starter" | "all";
+type DeckKind = "starter" | "test" | "all";
 let deckKind: DeckKind = "starter";
 
 function practice() {
@@ -475,6 +475,7 @@ function practice() {
     `<div class="bar"><span>연습 전투 (저장 안 됨)</span><button class="ghost" data-a="back">타이틀</button></div>
     <div class="zl">덱</div>
     <div class="seg"><button data-a="deckKind" data-d="starter" class="${deckKind === "starter" ? "on" : "ghost"}">시작 덱 ${C.run.starterDeck.length}장</button>
+    <button data-a="deckKind" data-d="test" class="${deckKind === "test" ? "on" : "ghost"}">시험 덱 ${TEST_DECK.length}장</button>
     <button data-a="deckKind" data-d="all" class="${deckKind === "all" ? "on" : "ghost"}">모든 카드 ${Object.keys(C.cards).length}장</button></div>
     <div class="zl">상대 (숫자는 방어 수)</div>${rows}`,
     {
@@ -489,7 +490,7 @@ function practice() {
 }
 
 function practiceBattle(fi: number, kind: keyof Encounters, i: number) {
-  const ids = deckKind === "starter" ? C.run.starterDeck : Object.keys(C.cards);
+  const ids = deckKind === "starter" ? C.run.starterDeck : deckKind === "test" ? TEST_DECK : Object.keys(C.cards);
   const deck: CardInstance[] = ids.map((id, n) => ({ uid: n + 1, id }));
   const { state, events } = createBattle(C, {
     deck,

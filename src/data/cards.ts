@@ -64,3 +64,9 @@ const list: CardDef[] = [
 export const CARDS: Record<string, CardDef> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const STARTER_DECK: string[] = ["sangaji", "sangaji", "jupan", "jupan", "even", "double", "twice", "taunt"];
+
+/** 연습 전투용 시험 덱 (가독성 점검: 산판이 저절로 바뀌고 관계형 비용이 많은 덱) */
+export const TEST_DECK: string[] = [
+  "sieve", "factor", "fibo", "ramanujan", "jupan",
+  "key", "spiral", "induction", "counter", "bundle", "reduce", "sieve_all",
+];
