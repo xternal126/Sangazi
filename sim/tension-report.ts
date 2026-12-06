@@ -9,7 +9,7 @@ import { buildContent, FULL_OPTS } from "./tension-content";
 const dir = process.argv[2];
 const focus = process.argv[3];
 const rows = readdirSync(dir)
-  .filter((f) => f.endsWith(".json"))
+  .filter((f) => f.endsWith(".json") && readFileSync(`${dir}/${f}`, "utf8").trim())
   .map((f) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")))
   .sort((a, b) => a.name.localeCompare(b.name));
 
