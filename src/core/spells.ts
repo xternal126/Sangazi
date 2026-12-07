@@ -1,7 +1,10 @@
-import { fibIndex, longestRun, place } from "./board";
+import { countClass, fibIndex, longestRun, place } from "./board";
 import { stepFace } from "./dice";
 import { collatzStep, divisors, FIB_LIST, gcd, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
-import type { BattleEvent, BattleState, Combatant, Enemy, GameContent, SpellOp, Unit } from "./types";
+import type { BattleEvent, BattleState, Combatant, Enemy, GameContent, PerClass, SpellOp, Unit } from "./types";
+
+/** 계열 보너스 (산판에 남은 그 계열 수 개수, 최대 cap) */
+export const perBonus = (s: BattleState, per?: PerClass) => (per ? Math.min(per.cap, countClass(s, per.cls)) : 0);
 
 /** 각 작업이 맞는 대상 진영 (방향의 대칭 원칙) */
 export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
@@ -264,7 +267,7 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       if (!dry) t.def /= x;
       return null;
     case "armor":
-      if (!dry) t.status.armor += op.n;
+      if (!dry) t.status.armor += op.n + perBonus(s, op.per);
       return null;
     case "armorGcd": {
       if (ctx.paid.length < 2) return "수 2개가 필요합니다";
@@ -272,7 +275,7 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       return null;
     }
     case "dmgUp":
-      if (!dry) u.dmgUp = (u.dmgUp ?? 0) + op.n;
+      if (!dry) u.dmgUp = (u.dmgUp ?? 0) + op.n + perBonus(s, op.per);
       return null;
     case "rollPlus":
       if (t.status.key) return "열쇠가 이미 있습니다";
@@ -314,7 +317,7 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       if (!dry) t.status.key = 1;
       return null;
     case "damage": {
-      const n = op.n + (op.addMinPaid ? Math.min(...ctx.paid) : 0);
+      const n = op.n + (op.addMinPaid ? Math.min(...ctx.paid) : 0) + perBonus(s, op.per);
       if (!dry) ctx.hurt(t as Enemy, n);
       return null;
     }

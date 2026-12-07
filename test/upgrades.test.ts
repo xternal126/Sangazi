@@ -113,3 +113,28 @@ describe("유닛 재설계", () => {
     expect(s.enemies.map((e) => e.hp).reduce((a, b) => a + b)).toBe(5);
   });
 });
+
+describe("수 계열 개편", () => {
+  it("측량사: 피해 1 + 남은 삼각수 개수 (최대 +2)", () => {
+    const s = arena(C, ["surveyor"], ["f1_even"]);
+    s.enemies[0].hp = 20;
+    setBoard(s, [3, 6, 10, 15, 21]);
+    expect(useSkill(C, s, "u100", s.enemies[0].uid, { pay: [0, 1] }).ok).toBe(true);
+    expect(s.enemies[0].hp).toBe(20 - 3);
+  });
+  it("덧셈: 남은 홀수가 없으면 피해 1, 합(짝수)을 놓음", () => {
+    const s = arena(C, ["even"], ["f1_even"]);
+    s.enemies[0].hp = 20;
+    setBoard(s, [3, 5]);
+    s.hand.push({ uid: 900, id: "sum" });
+    expect(playCard(C, s, 900, s.enemies[0].uid).ok).toBe(true);
+    expect(s.enemies[0].hp).toBe(19);
+    expect(s.board.map((b) => b.n)).toEqual([8]);
+  });
+  it("쌍둥이 탐색자 기술이 실제로 공격 +1회", () => {
+    const s = arena(C, ["twinseek"], ["f1_even"]);
+    setBoard(s, [5, 7]);
+    expect(useSkill(C, s, "u100").ok).toBe(true);
+    expect(s.field[0].bonus).toBe(1);
+  });
+});

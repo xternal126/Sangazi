@@ -2,9 +2,9 @@
  * 산판의 긴장 (기획서 12장) 가안 로스터. 현행 CONTENT에 옵션별로 덧붙인 GameContent를 만든다.
  * 시뮬 실험(sim/tension.ts)과 체험판 빌드(dist/sangaji-tension.html)에서 쓴다. 본편 데이터는 바꾸지 않는다.
  */
-import type { CardDef, Cost, EffectDef, EnemyDef, GameContent, SkillDef, UnitCardDef } from "../core/types";
+import type { CardDef, Cost, EffectDef, EnemyDef, GameContent, SkillDef, SpellCardDef, UnitCardDef } from "../core/types";
 import { CONTENT } from "./index";
-import { REWORK_UPGRADES, UpPatch, UPGRADES } from "./upgrades";
+import { FAMILY_UPGRADES, REWORK_UPGRADES, UpPatch, UPGRADES } from "./upgrades";
 
 export interface TensionOpts {
   /** 유닛 기술: off / 모든 유닛 / 고급·희귀만 */
@@ -30,13 +30,15 @@ export interface TensionOpts {
   rework?: boolean;
   /** 카드 고유 강화 (src/data/upgrades.ts) */
   upgrades?: boolean;
+  /** 수 계열 개편: 계열 유닛 기술·계열 주문이 산판의 같은 계열 수 개수만큼 강해짐 (docs/units.md) */
+  family?: boolean;
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
 }
 
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, enemyBuff: { charge: "strong", every: 5, hp: 1.25 } };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.25 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -250,8 +252,9 @@ export function buildContent(o: TensionOpts): GameContent {
     set("factorize", { kind: "class", cls: "composite", count: 1, min: 10 });
   }
   if (o.rework) applyRework(c);
+  if (o.family) applyFamily(c);
   // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
-  if (o.upgrades) addUpgrades(c, o.rework ? { ...UPGRADES, ...REWORK_UPGRADES } : UPGRADES);
+  if (o.upgrades) addUpgrades(c, { ...UPGRADES, ...(o.rework ? REWORK_UPGRADES : {}), ...(o.family ? FAMILY_UPGRADES : {}) });
   return c;
 }
 
@@ -279,7 +282,7 @@ export function applyRework(c: GameContent) {
   skill("divider", { pay: { kind: "class", cls: "even", count: 1, min: 2 }, ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" });
   // 쌍둥이 탐색자: 쌍둥이 소수를 찾아내 한 번 더
   unit("twinseek").hp = 5;
-  skill("twinseek", { pay: { kind: "twin" }, ops: [{ op: "bonusAttack" }, { op: "dmgUp", n: 1 }], text: "이번 턴 이 유닛 공격 +1회, 피해 +1" });
+  skill("twinseek", { pay: { kind: "twin" }, target: "self", ops: [{ op: "bonusAttack" }, { op: "dmgUp", n: 1 }], text: "이번 턴 이 유닛 공격 +1회, 피해 +1" });
   // 쌍둥이: 쌍둥이 소수로 묶어 둔다 → 마비
   unit("twin").hp = 6;
   skill("twin", { pay: { kind: "twin" }, target: "enemy", ops: [{ op: "stun" }, { op: "damage", n: 2 }], text: "대상 적 마비, 피해 2" });
@@ -309,4 +312,35 @@ export function applyRework(c: GameContent) {
   // 라마누잔: 직관의 천재 → 곱을 만들고 1장, 피해 3
   unit("ramanujan").dmg = 3;
   skill("ramanujan", { ops: [{ op: "placeProduct" }, { op: "draw", n: 1 }], text: "두 수의 곱 추가, 1장 뽑기" });
+}
+
+/* ---------------- 수 계열 개편 (reports/decks-family.md) ----------------
+ * 계열 수를 만드는 건 쉬운데 그 수를 이득으로 바꾸는 카드가 없었다.
+ * → 계열 유닛 기술과 계열 주문에 "산판에 남은 같은 계열 수 개수만큼 +" (per) 를 붙여, 계열 수를 모을수록 강해지게.
+ * 넓은 계열(짝수·홀수·피보나치·소수)은 최대 +1~2, 좁은 계열(삼각수·제곱수·세제곱)은 최대 +2. */
+export function applyFamily(c: GameContent) {
+  const unit = (id: string) => c.cards[id] as UnitCardDef;
+  const skill = (id: string, sk: Partial<SkillDef>) => {
+    const u = unit(id);
+    u.skill = { ...u.skill!, ...sk };
+  };
+  const spell = (id: string, p: Partial<SpellCardDef>) => Object.assign(c.cards[id], p);
+  // ── 유닛: 계열과 강하게 엮인 것 → 강화
+  skill("even", { ops: [{ op: "armor", n: 1 }, { op: "dmgUp", n: 0, per: { cls: "even", cap: 2 } }], text: "이 유닛 보호막 +1, 이번 턴 피해 + 산판의 짝수 개수 (최대 +2)" });
+  skill("odd", { ops: [{ op: "bonusAttack" }, { op: "dmgUp", n: 0, per: { cls: "odd", cap: 1 } }], text: "이번 턴 이 유닛 공격 +1회, 산판에 홀수가 남아 있으면 피해 +1" });
+  skill("surveyor", { ops: [{ op: "damage", n: 1, per: { cls: "triangular", cap: 2 } }], text: "대상 적에게 피해 1 + 산판의 삼각수 개수 (최대 +2)" });
+  skill("fibo", { ops: [{ op: "damage", n: 2, per: { cls: "fibonacci", cap: 1 } }], text: "대상 적에게 피해 2, 산판에 피보나치 수가 남아 있으면 +1" });
+  skill("pyth", { target: "enemy", ops: [{ op: "placeSquare" }, { op: "damage", n: 0, per: { cls: "square", cap: 2 } }], text: "연소한 수의 제곱 추가 (3→9), 대상 적에게 피해 = 산판의 제곱수 개수 (최대 2)" });
+  skill("cube", { ops: [{ op: "dmgUp", n: 2, per: { cls: "cube", cap: 1 } }], text: "이번 턴 이 유닛 피해 +2, 산판에 세제곱수가 남아 있으면 +1" });
+  // ── 유닛: 조합 경직 완화 (서로 다른 소수 3개 → 2개, 체 거르기와 덜 겹치게)
+  skill("sieve", { pay: { kind: "class", cls: "prime", count: 2, distinct: true } });
+  // ── 주문: 계열 덱 마무리·지원
+  spell("sum", { target: "enemy", ops: [{ op: "placeSum" }, { op: "damage", n: 1, per: { cls: "odd", cap: 2 } }], text: "연소한 두 홀수의 합을 추가, 적 하나에게 피해 1 + 산판의 홀수 개수 (최대 +2)" });
+  spell("twice", { target: "enemy", ops: [{ op: "placeDouble" }, { op: "damage", n: 1, per: { cls: "triangular", cap: 2 } }], text: "연소한 수의 두 배를 추가, 적 하나에게 피해 1 + 산판의 삼각수 개수 (최대 +2)" });
+  spell("division", { target: "enemy", pay: { kind: "class", cls: "even", count: 2, min: 2 }, ops: [{ op: "placeQuot" }, { op: "damage", n: 0, per: { cls: "even", cap: 2 } }], text: "연소한 두 짝수 중 큰 수 ÷ 작은 수를 추가 (나누어떨어질 때만, 12·4→3), 적 하나에게 피해 = 산판의 짝수 개수 (최대 2)" });
+  spell("squaring", { target: "enemy", ops: [{ op: "placeSquare" }, { op: "damage", n: 0, per: { cls: "square", cap: 2 } }], text: "연소한 소수의 제곱을 추가 (3→9), 적 하나에게 피해 = 산판의 제곱수 개수 (최대 2)" });
+  spell("cubing", { target: "enemy", ops: [{ op: "placeCube" }, { op: "damage", n: 0, per: { cls: "cube", cap: 2 } }], text: "연소한 수의 세제곱을 추가 (2→8, 3→27), 적 하나에게 피해 = 산판의 세제곱수 개수 (최대 2)" });
+  spell("widen", { pay: { kind: "class", cls: "square", count: 1 }, ops: [{ op: "boardPlus" }, { op: "draw", n: 1 }], text: "이번 전투 동안 산판 +1칸. 1장 뽑기" });
+  spell("spiral", { pay: { kind: "fibRun", len: 2 } });
+  spell("factorize", { pay: { kind: "class", cls: "composite", count: 1, min: 8 }, ops: [{ op: "placeFactors" }, { op: "draw", n: 1 }], text: "연소한 수의 소인수들을 추가 (12→2·2·3). 1장 뽑기" });
 }

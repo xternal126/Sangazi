@@ -53,6 +53,10 @@ export const VARIANTS: Record<string, TensionOpts> = {
   V3_strong5: { ...P_OPTS, enemyBuff: { charge: "strong", every: 5 } },
   V4_bossHp: { ...P_OPTS, enemyBuff: { charge: "boss", hp: 1.3 } },
   U5_brkStrongHp: { ...P_OPTS, enemyBuff: { charge: "strong", hp: 1.2 } },
+  F1_family: { ...P_OPTS, family: true },
+  F2_familyHp14: { ...P_OPTS, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.4 } },
+  F3_familyHp15: { ...P_OPTS, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.5 } },
+  F4_familyChAll: { ...P_OPTS, family: true, enemyBuff: { charge: "all", every: 5, hp: 1.35 } },
 };
 
 const name = process.argv[2] ?? "A_now";

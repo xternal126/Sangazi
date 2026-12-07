@@ -129,6 +129,12 @@ export type Cost =
   | { kind: "targetDivisor"; count: number; min?: number } // 대상 적 방어 수의 약수
   | { kind: "divisorOf"; n: number; count: number; min?: number }; // 정해진 수의 약수
 
+/** 계열 보너스: 비용을 낸 뒤 산판에 남은 cls 수의 개수만큼 +, 최대 cap */
+export interface PerClass {
+  cls: NumClass;
+  cap: number;
+}
+
 /** 주문 작업. x = 낸 수 (한 개를 낼 때 그 값) */
 export type SpellOp =
   // 산판 (대상 없음)
@@ -168,15 +174,15 @@ export type SpellOp =
   | { op: "keyOne" } // 다음 공격 합을 1로 (반드시 명중)
   | { op: "divideDef" } // 방어 수 ÷ x (나눠떨어질 때)
   | { op: "armorSqrt" } // 보호막 +√x
-  | { op: "armor"; n: number }
+  | { op: "armor"; n: number; per?: PerClass }
   | { op: "armorGcd"; cap: number } // 낸 두 수의 최대공약수만큼 보호막 (최대 cap)
-  | { op: "dmgUp"; n: number } // 이번 턴 피해 +n
+  | { op: "dmgUp"; n: number; per?: PerClass } // 이번 턴 피해 +n
   | { op: "rollPlus"; n: number } // 다음 공격 주사윗값 +n
   // 적
   | { op: "growDie" }
   | { op: "addDie"; die: DieSpec }
   | { op: "multiplyDef"; factor?: number } // factor 없으면 ×x
-  | { op: "damage"; n: number; addMinPaid?: boolean }
+  | { op: "damage"; n: number; addMinPaid?: boolean; per?: PerClass }
   | { op: "stunIfDivides" } // x가 방어 수의 약수면 마비
   | { op: "stun" } // 대상 마비
   | { op: "poison"; n: number };

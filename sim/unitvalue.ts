@@ -109,8 +109,10 @@ export function payRate(sk: SkillDef, samples: BoardSample[]): number {
   return samples.filter((x) => can(x.start, x.defs) || can(x.end, x.defs)).length / samples.length;
 }
 
+/** 계열 보너스(per) 어림: 상한의 절반만큼 (산판에 그 계열 수가 남아 있을 때가 많지 않음) */
+const perValue = (op: SpellOp, pHit: number) => ("per" in op && op.per ? op.per.cap * 0.5 * (op.op === "dmgUp" ? pHit : op.op === "armor" ? ARMOR : 1) : 0);
 export function skillValue(sk: SkillDef, u: UnitCardDef, pHit: number, fs: Foe[]): number {
-  const gain = sk.ops.reduce((t, op) => t + opValue(op, u, pHit, fs), 0);
+  const gain = sk.ops.reduce((t, op) => t + opValue(op, u, pHit, fs) + perValue(op, pHit), 0);
   return gain - (sk.keep ? 0 : burnCount(sk.pay) * BURN);
 }
 

@@ -12,7 +12,7 @@ import type { CardInstance, UnitCardDef } from "../src/core/types";
 import { buildContent, P_OPTS } from "../src/data/tension";
 import { botTurn, countEvents, Metrics, newMetrics } from "./bot";
 
-const C = buildContent(P_OPTS);
+const C = buildContent(process.env.NOFAMILY ? { ...P_OPTS, family: false } : P_OPTS);
 const N = +(process.argv[2] ?? 30);
 const OUT = process.argv[3] ?? "reports/decks.md";
 const MODE = process.argv[4] ?? "";

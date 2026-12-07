@@ -12,6 +12,13 @@ export function validateContent(c: GameContent): string[] {
       if (p.count !== 1) out.push(`${id}: 유닛은 주사위 1개`);
       if (d.effects.length > 2) out.push(`${id}: 효과는 2개까지`);
       for (const e of d.effects) if (!c.effects[e]) out.push(`${id}: 없는 효과 ${e}`);
+      if (d.skill) {
+        const tg = d.skill.target === "self" ? "ally" : d.skill.target;
+        for (const op of d.skill.ops) {
+          const side = OP_SIDE[op.op];
+          if (op.op !== "draw" && side !== tg && side !== "none") out.push(`${id}: 기술 ${op.op}는 ${side} 대상 작업인데 기술 대상은 ${d.skill.target}`);
+        }
+      }
     } else {
       for (const op of d.ops) {
         const side = OP_SIDE[op.op];

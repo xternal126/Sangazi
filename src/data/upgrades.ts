@@ -1,4 +1,4 @@
-import type { Cost, SkillDef, SpellOp } from "../core/types";
+import type { Cost, NumClass, SkillDef, SpellOp } from "../core/types";
 
 /**
  * 카드 고유 강화 (체험판). 카드마다 단계별 덮어쓰기 목록.
@@ -164,7 +164,7 @@ export const REWORK_UPGRADES: Record<string, UpPatch[]> = {
   factor: [{ hp: 7 }],
   monad: [{ skill: { ops: [{ op: "keyOne" }, { op: "dmgUp", n: 1 }], text: "이 유닛 다음 공격의 주사윗값을 1로 (반드시 명중), 이번 턴 피해 +1" } }],
   locksmith: [{ skill: { ops: [{ op: "setKey" }, { op: "dmgUp", n: 1 }], text: "이 유닛 다음 공격의 주사윗값을 연소한 수로 정함 (산판에 추가 안 함), 이번 턴 피해 +1" } }],
-  gauss: [{ skill: { ops: [{ op: "placeRunExt" }, { op: "dmgUp", n: 1 }], text: "n−1 또는 n+1 추가, 이번 턴 이 유닛 피해 +1" } }],
+  gauss: [{ skill: { target: "self", ops: [{ op: "placeRunExt" }, { op: "dmgUp", n: 1 }], text: "n−1 또는 n+1 추가, 이번 턴 이 유닛 피해 +1" } }],
   fermat: [{ skill: { keep: true } }, { skill: { keep: true, target: "self", ops: [{ op: "placeNextPrime" }, { op: "armor", n: 1 }], text: "고른 수보다 큰 가장 작은 소수 추가, 이 유닛 보호막 +1" } }],
   even: [
     { skill: { pay: { kind: "class", cls: "even", count: 2 } } },
@@ -180,4 +180,44 @@ export const REWORK_UPGRADES: Record<string, UpPatch[]> = {
   sieve: [{ skill: { pay: { kind: "class", cls: "prime", count: 2, distinct: true } } }, { hp: 6, skill: { pay: { kind: "class", cls: "prime", count: 2, distinct: true } } }],
   cube: [{ skill: { ops: [{ op: "dmgUp", n: 3 }], text: "이번 턴 이 유닛 피해 +3" } }],
   zen: [{ skill: { pay: { kind: "class", cls: "any", count: 2 } } }],
+};
+
+/** 수 계열 개편(applyFamily)에 맞춘 강화. REWORK_UPGRADES 위에 덮어씀 */
+const per = (cls: NumClass, cap: number) => ({ cls, cap });
+export const FAMILY_UPGRADES: Record<string, UpPatch[]> = {
+  even: [
+    { skill: { pay: { kind: "class", cls: "even", count: 2 } } },
+    { skill: { pay: { kind: "class", cls: "even", count: 2 }, ops: [{ op: "taunt" }, { op: "armor", n: 1 }, { op: "dmgUp", n: 0, per: per("even", 2) }], text: "이 유닛 도발 + 보호막 +1, 이번 턴 피해 + 산판의 짝수 개수 (최대 +2)" } },
+  ],
+  cube: [{ skill: { ops: [{ op: "dmgUp", n: 3, per: per("cube", 1) }], text: "이번 턴 이 유닛 피해 +3, 산판에 세제곱수가 남아 있으면 +1" } }],
+  sieve: [
+    { skill: { ops: [{ op: "damage", n: 2, per: per("prime", 1) }], text: "대상 적에게 피해 2, 산판에 소수가 남아 있으면 +1" } },
+    { hp: 6, skill: { ops: [{ op: "damage", n: 2, per: per("prime", 1) }], text: "대상 적에게 피해 2, 산판에 소수가 남아 있으면 +1" } },
+  ],
+  sum: [
+    { ops: [{ op: "placeSum" }, { op: "damage", n: 1, per: per("odd", 2) }, { op: "draw", n: 1 }], text: "연소한 두 홀수의 합을 추가, 적 하나에게 피해 1 + 산판의 홀수 개수 (최대 +2). 1장 뽑기" },
+    { keep: true, ops: [{ op: "placeSum" }, { op: "damage", n: 1, per: per("odd", 2) }, { op: "draw", n: 1 }], text: "고른 두 홀수의 합을 추가 (수는 남음), 적 하나에게 피해 1 + 산판의 홀수 개수 (최대 +2). 1장 뽑기" },
+  ],
+  twice: [
+    { keep: true, text: "고른 수의 두 배를 추가 (수는 남음), 적 하나에게 피해 1 + 산판의 삼각수 개수 (최대 +2)" },
+    { keep: true, ops: [{ op: "placeDouble" }, { op: "damage", n: 1, per: per("triangular", 2) }, { op: "draw", n: 1 }], text: "고른 수의 두 배를 추가 (수는 남음), 적 하나에게 피해 1 + 산판의 삼각수 개수 (최대 +2). 1장 뽑기" },
+  ],
+  division: [
+    { keep: true, text: "고른 두 짝수 중 큰 수 ÷ 작은 수를 추가 (나누어떨어질 때만, 수는 남음), 적 하나에게 피해 = 산판의 짝수 개수 (최대 2)" },
+    { keep: true, ops: [{ op: "placeQuot" }, { op: "damage", n: 0, per: per("even", 2) }, { op: "draw", n: 1 }], text: "고른 두 짝수 중 큰 수 ÷ 작은 수를 추가 (수는 남음), 적 하나에게 피해 = 산판의 짝수 개수 (최대 2). 1장 뽑기" },
+  ],
+  squaring: [
+    { pay: any(1, 2, 31), text: "연소한 수의 제곱을 추가 (3→9), 적 하나에게 피해 = 산판의 제곱수 개수 (최대 2)" },
+    { pay: any(1, 2, 31), keep: true, text: "고른 수의 제곱을 추가 (3→9, 원래 수는 남음), 적 하나에게 피해 = 산판의 제곱수 개수 (최대 2)" },
+  ],
+  cubing: [
+    { keep: true, text: "고른 수의 세제곱을 추가 (원래 수는 남음), 적 하나에게 피해 = 산판의 세제곱수 개수 (최대 2)" },
+    { keep: true, ops: [{ op: "placeCube" }, { op: "damage", n: 0, per: per("cube", 2) }, { op: "draw", n: 1 }], text: "고른 수의 세제곱을 추가 (원래 수는 남음), 적 하나에게 피해 = 산판의 세제곱수 개수 (최대 2). 1장 뽑기" },
+  ],
+  widen: [{ exhaust: false, text: "이번 전투 동안 산판 +1칸. 1장 뽑기 (소멸하지 않음)" }],
+  spiral: [{ ops: [{ op: "damage", n: 2, addMinPaid: true }], text: "적 하나에게 피해 (연소한 수 중 가장 작은 수 + 2)" }],
+  factorize: [
+    { pay: { kind: "class", cls: "composite", count: 1 } },
+    { pay: { kind: "class", cls: "composite", count: 1 }, keep: true, text: "고른 합성수의 소인수들을 추가 (수는 남음). 1장 뽑기" },
+  ],
 };
