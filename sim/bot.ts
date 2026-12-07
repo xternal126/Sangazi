@@ -35,7 +35,10 @@ function hitProbPlus(dice: string[], def: number, ts: Unit["status"]["transforms
 function unitDamage(c: GameContent, s: BattleState, u: Unit, e: Combatant, now: boolean): number {
   const ts = now ? u.status.transforms : [];
   const base = u.dmg + (now ? (u.dmgUp ?? 0) : 0);
-  if (now && u.status.key) return judge(u.status.key, e.def, ts) ? base : 0;
+  if (now && u.status.key) {
+    const kb = u.effects.reduce((t, id) => { const ka = c.effects[id]?.action; return t + (ka?.kind === "keyDamage" ? ka.n : 0); }, 0);
+    return judge(u.status.key, e.def, ts) ? base + kb : 0;
+  }
   let dmg = hitProbPlus(u.dice, e.def, ts, now ? (u.status.rollPlus ?? 0) : 0) * base;
   let extra = 0;
   for (const id of u.effects) {
@@ -49,6 +52,7 @@ function unitDamage(c: GameContent, s: BattleState, u: Unit, e: Combatant, now: 
     else if (a.kind === "poison") dmg += p * Math.min(a.n, 2) * 0.7;
     else if (a.kind === "resOddDamage") dmg += p * Math.min(a.cap, countClass(s, "odd") + 1);
     else if (a.kind === "resRunDamage") dmg += p * Math.max(0, longestRun(s) - 1);
+    else if (a.kind === "resClassDamage" && countClass(s, a.cls) >= a.need) dmg += p * a.n;
     else if (a.kind === "resPrimeStun" && countClass(s, "prime") >= a.need - 1) dmg += p * 0.8;
   }
   const red = damageReduction(c, s, e as Unit);

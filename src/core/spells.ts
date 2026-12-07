@@ -1,6 +1,6 @@
 import { fibIndex, longestRun, place } from "./board";
 import { stepFace } from "./dice";
-import { divisors, FIB_LIST, gcd, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
+import { collatzStep, divisors, FIB_LIST, gcd, isPrime, isSquare, primeFactors, reverseDigits } from "./numtheory";
 import type { BattleEvent, BattleState, Combatant, Enemy, GameContent, SpellOp, Unit } from "./types";
 
 /** 각 작업이 맞는 대상 진영 (방향의 대칭 원칙) */
@@ -22,6 +22,12 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   placeProduct: "none",
   placeGcd: "none",
   placeNextPrime: "none",
+  placeCube: "none",
+  placeCollatz: "none",
+  placeQuot: "none",
+  placeHalves: "none",
+  placeNeighborPrimes: "none",
+  keyOne: "ally",
   healLowest: "none",
   pledge: "none",
   recall: "none",
@@ -162,6 +168,35 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       put([p]);
       return null;
     }
+    case "placeCube":
+      if (x === undefined || x < 2 || !fit(x * x * x)) return "세제곱할 수 없습니다";
+      put([x * x * x]);
+      return null;
+    case "placeCollatz": {
+      if (x === undefined || x < 2) return "2 이상이 필요합니다";
+      const v = collatzStep(x);
+      if (!fit(v)) return "999를 넘습니다";
+      put([v]);
+      return null;
+    }
+    case "placeQuot": {
+      if (ctx.paid.length < 2) return "수 2개가 필요합니다";
+      const [a, b] = [Math.max(...ctx.paid), Math.min(...ctx.paid)];
+      if (b < 2 || a % b) return "나누어떨어지지 않습니다";
+      put([a / b]);
+      return null;
+    }
+    case "placeHalves":
+      if (x === undefined || x < 2 || x % 2) return "짝수가 필요합니다";
+      put([x / 2, x / 2]);
+      return null;
+    case "placeNeighborPrimes": {
+      if (x === undefined) return "수가 필요합니다";
+      const vs = [x - 1, x + 1].filter((v) => isPrime(v) && fit(v));
+      if (!vs.length) return "이웃한 소수가 없습니다";
+      put(vs);
+      return null;
+    }
     case "healLowest": {
       const t = [...s.field].filter((u) => u.hp < u.maxHp).sort((a, b) => a.hp - b.hp)[0];
       if (!t) return "다친 아군이 없습니다";
@@ -265,6 +300,11 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       if (!x || x < 2) return "1은 열쇠로 쓸 수 없습니다";
       if (u.dazed) return "마비 상태";
       if (!dry) t.status.key = x;
+      return null;
+    case "keyOne":
+      if (u.dazed) return "마비 상태";
+      if (t.status.key === 1) return "이미 열쇠가 있습니다";
+      if (!dry) t.status.key = 1;
       return null;
     case "damage": {
       const n = op.n + (op.addMinPaid ? Math.min(...ctx.paid) : 0);

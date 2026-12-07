@@ -123,3 +123,35 @@ describe("새 유닛 기술", () => {
     expect(s.board[0]).toMatchObject({ n: 5, pin: true });
   });
 });
+
+describe("확장 카드", () => {
+  const X = buildContent({ ...FULL_OPTS, moreCards: true });
+  it("나눗셈·콜라츠 한 걸음·세제곱 주문", () => {
+    const s = arena(X, [], ["f1_even"]);
+    setBoard(s, [12, 3]);
+    expect(playCard(X, s, give(s, "division")).ok).toBe(true);
+    expect(ns(s)).toEqual([4]);
+    setBoard(s, [5]);
+    expect(playCard(X, s, give(s, "collatz_step")).ok).toBe(true);
+    expect(ns(s)).toEqual([16]);
+    setBoard(s, [3]);
+    expect(playCard(X, s, give(s, "cubing")).ok).toBe(true);
+    expect(ns(s)).toEqual([27]);
+  });
+  it("모나드 기술: 1을 연소해 다음 공격 반드시 명중", () => {
+    const s = arena(X, ["monad"], ["f1_sentry"]);
+    setBoard(s, [1, 7]);
+    expect(useSkill(X, s, "u100").ok).toBe(true);
+    expect(ns(s)).toEqual([7]);
+    const hp = s.enemies[0].hp;
+    attack(X, s, "u100", s.enemies[0].uid);
+    expect(s.enemies[0].hp).toBe(hp - 2);
+  });
+  it("콜라츠: 턴 시작에 가장 큰 수를 한 걸음", () => {
+    const s = arena(X, ["collatz"], ["f1_even"]);
+    s.enemies[0].status.stunned = true;
+    setBoard(s, [3, 16]);
+    endTurn(X, s);
+    expect(ns(s)).toContain(8);
+  });
+});

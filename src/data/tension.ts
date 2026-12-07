@@ -20,6 +20,8 @@ export interface TensionOpts {
   /** 축약·공약수의 문 비용 좁히기 */
   narrow: boolean;
   boardSize: number;
+  /** 확장 유닛 8종 + 주문 6종 */
+  moreCards?: boolean;
   /** 기술 비용 배율 조정용: 수 하나짜리 기술 비용을 2개로 */
   hardSkills?: boolean;
 }
@@ -27,7 +29,7 @@ export interface TensionOpts {
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -88,6 +90,60 @@ const PUSH_CARDS: CardDef[] = [
   { type: "spell", id: "recall", name: "되새김", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 1, max: 5 }, ops: [{ op: "recall" }], text: "이번 턴에 밀려난 수 중 가장 큰 수를 다시 추가" },
 ];
 
+/* ---------- 확장: 유닛 8종 + 주문 6종 ---------- */
+
+const MORE_EFFECTS: EffectDef[] = [
+  { id: "enemy_res", label: "적의 수 2+→피해+1", text: "산판에 적의 수가 2개 이상이면 피해 +1", when: "any", action: { kind: "resClassDamage", cls: "enemy", need: 2, n: 1 } },
+  { id: "div_quot", label: "나눠떨어지면 몫", text: "굴리기 전 산판 맨 오른쪽 수가 주사윗값(2 이상)으로 나누어떨어지면 그 몫 추가 (12, 3→4)", when: "any", action: { kind: "placeQuotient" } },
+  { id: "twin_mid", label: "4·6→양옆 소수", text: "주사윗값의 양옆(±1)이 모두 소수면 둘 다 추가 (6→5·7)", when: "even", action: { kind: "placeTwinMid" } },
+  { id: "cube_roll", label: "2·3→세제곱", text: "주사윗값이 2나 3이면 그 세제곱 추가 (2→8, 3→27)", when: "any", action: { kind: "placeCubeRoll" } },
+  { id: "few_draw", label: "산판 3개 이하→1장 더", text: "산판의 수가 3개 이하면 이번 턴 1장 더 뽑기", when: "any", at: "turnStart", action: { kind: "startDrawIfFew", max: 3 } },
+  { id: "one_more", label: "1→1 하나 더", text: "주사윗값이 1이면 1을 하나 더 추가", when: "any", action: { kind: "placeOneIfOne" } },
+  { id: "key_dmg", label: "열쇠 공격 피해+1", text: "열쇠로 정한 주사윗값으로 공격하면 피해 +1", when: "any", at: "passive", action: { kind: "keyDamage", n: 1 } },
+  { id: "collatz_start", label: "턴 시작: 콜라츠", text: "산판의 가장 큰 수 n을 그 자리에서 짝수면 n÷2, 홀수면 3n+1로 바꿈 (결과 999 이하)", when: "any", at: "turnStart", action: { kind: "startCollatz" } },
+];
+
+const MORE_CARDS: CardDef[] = [
+  {
+    type: "unit", id: "riposte", name: "응수자", cost: 2, rarity: 0, def: 48, die: "1d8", hp: 4, dmg: 1, effects: ["enemy_res"],
+    skill: { pay: { kind: "class", cls: "enemy", count: 1 }, target: "self", ops: [{ op: "armor", n: 1 }], text: "이 유닛 보호막 +1" },
+  },
+  {
+    type: "unit", id: "divider", name: "나눗셈 서기", cost: 2, rarity: 0, def: 42, die: "1d8", hp: 4, dmg: 1, effects: ["div_quot"],
+    skill: { pay: { kind: "class", cls: "even", count: 1, min: 2 }, target: "none", ops: [{ op: "placeHalves" }], text: "연소한 수의 절반을 2개 추가 (10→5·5)" },
+  },
+  {
+    type: "unit", id: "twinseek", name: "쌍둥이 탐색자", cost: 2, rarity: 0, def: 40, die: "1d8", hp: 4, dmg: 1, effects: ["twin_mid"],
+    skill: { pay: { kind: "class", cls: "even", count: 1 }, target: "none", ops: [{ op: "placeNeighborPrimes" }], text: "연소한 수 ±1 중 소수인 것 모두 추가 (12→11·13)" },
+  },
+  {
+    type: "unit", id: "cube", name: "입방체", cost: 3, rarity: 1, def: 27, die: "1d6", hp: 5, dmg: 1, effects: ["cube_roll"],
+    skill: { pay: { kind: "class", cls: "cube", count: 2 }, target: "self", ops: [{ op: "dmgUp", n: 2 }], text: "이번 턴 이 유닛 피해 +2" },
+  },
+  {
+    type: "unit", id: "zen", name: "공(空)의 선승", cost: 3, rarity: 1, def: 33, die: "1d6", hp: 5, dmg: 1, effects: ["few_draw"],
+    skill: { pay: { kind: "class", cls: "any", count: 4 }, target: "none", ops: [{ op: "damageAll", n: 1 }], text: "모든 적에게 피해 1" },
+  },
+  {
+    type: "unit", id: "monad", name: "모나드", cost: 4, rarity: 2, def: 37, die: "1d4", hp: 6, dmg: 2, effects: ["one_more"],
+    skill: { pay: { kind: "class", cls: "any", count: 1, max: 1 }, target: "self", ops: [{ op: "keyOne" }], text: "이 유닛 다음 공격의 주사윗값을 1로 (반드시 명중)" },
+  },
+  {
+    type: "unit", id: "locksmith", name: "자물쇠장이", cost: 4, rarity: 2, def: 41, die: "1d4", hp: 6, dmg: 2, effects: ["key_dmg"],
+    skill: { pay: { kind: "class", cls: "any", count: 1, min: 2 }, target: "self", ops: [{ op: "setKey" }], text: "이 유닛 다음 공격의 주사윗값을 연소한 수로 정함 (산판에 추가 안 함)" },
+  },
+  {
+    type: "unit", id: "collatz", name: "콜라츠", cost: 5, rarity: 2, def: 97, die: "1d4", hp: 8, dmg: 3, effects: ["collatz_start"],
+    skill: { pay: { kind: "class", cls: "any", count: 1, max: 1 }, target: "none", ops: [{ op: "damageAll", n: 1 }], text: "모든 적에게 피해 1" },
+  },
+  { type: "spell", id: "cubing", name: "세제곱", rarity: 1, target: "none", pay: { kind: "class", cls: "any", count: 1, min: 2, max: 9 }, ops: [{ op: "placeCube" }], text: "연소한 수의 세제곱을 추가 (2→8, 3→27)" },
+  { type: "spell", id: "collatz_step", name: "콜라츠 한 걸음", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 1, min: 2 }, ops: [{ op: "placeCollatz" }], text: "연소한 수가 짝수면 ÷2, 홀수면 ×3+1을 추가 (6→3, 5→16)" },
+  { type: "spell", id: "division", name: "나눗셈", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 2, min: 2 }, ops: [{ op: "placeQuot" }], text: "연소한 두 수 중 큰 수 ÷ 작은 수를 추가 (나누어떨어질 때만, 12·3→4)" },
+  { type: "spell", id: "retort", name: "응수", rarity: 0, target: "enemy", pay: { kind: "class", cls: "enemy", count: 2 }, ops: [{ op: "damage", n: 2 }], text: "적 하나에게 피해 2" },
+  { type: "spell", id: "master_key", name: "만능 열쇠", rarity: 2, target: "ally", pay: { kind: "class", cls: "any", count: 1, max: 1 }, ops: [{ op: "keyOne" }], text: "아군 하나의 다음 공격 주사윗값을 1로 (반드시 명중)" },
+  { type: "spell", id: "empty", name: "비움", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 3 }, ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" },
+];
+
 const NEW_ENEMIES: EnemyDef[] = [
   { id: "f2_auditor", name: "감사관", def: 33, dice: ["1d8"], hp: 5, dmg: 1, effects: [], gimmick: "unpin", note: "<턴 종료 시> 가장 오른쪽 고정된 수의 고정을 품" },
   { id: "f3_cap99", name: "상한 99", def: 99, dice: ["1d10"], hp: 8, dmg: 2, effects: [], gimmick: "fullRage", note: "<패시브> 산판에 빈칸이 없으면 피해 +1" },
@@ -108,7 +164,11 @@ export function buildContent(o: TensionOpts): GameContent {
       if (o.hardSkills && d.skill.pay.kind === "class" && d.skill.pay.count === 1) d.skill.pay.count = 2;
     }
   const addCards = (xs: CardDef[]) => xs.forEach((d) => (c.cards[d.id] = clone(d)));
-  for (const e of NEW_EFFECTS) c.effects[e.id] = e;
+  for (const e of [...NEW_EFFECTS, ...MORE_EFFECTS]) c.effects[e.id] = e;
+  if (o.moreCards) {
+    addCards(MORE_CARDS);
+    if (o.skills === "off") for (const d of MORE_CARDS) if (d.type === "unit") delete (c.cards[d.id] as UnitCardDef).skill;
+  }
   if (o.turnEnd) {
     addCards(TURN_END_CARDS);
     if (o.skills === "off") for (const d of TURN_END_CARDS) delete (c.cards[d.id] as UnitCardDef).skill;

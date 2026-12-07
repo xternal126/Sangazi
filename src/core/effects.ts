@@ -9,7 +9,7 @@ export function conditionHolds(cond: Condition, sum: number, max: number): boole
   return inClass(cond, sum);
 }
 
-const NEEDS_HIT = new Set(["bonusDamage", "stun", "poison", "resOddDamage", "resPrimeStun", "resRunDamage", "eatEnemyPoison"]);
+const NEEDS_HIT = new Set(["bonusDamage", "stun", "poison", "resOddDamage", "resPrimeStun", "resRunDamage", "eatEnemyPoison", "resClassDamage"]);
 
 /** 이 효과가 명중을 필요로 하는가 (대상에 거는 행동은 항상 명중 필요) */
 export function requiresHit(e: EffectDef): boolean {

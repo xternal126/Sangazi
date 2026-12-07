@@ -39,6 +39,16 @@ export function divisors(n: number): number[] {
 }
 
 /** 피보나치 수 (1은 한 번만) */
+export function isCube(n: number): boolean {
+  if (n < 1) return false;
+  const r = Math.round(Math.cbrt(n));
+  return r * r * r === n;
+}
+
+export function collatzStep(n: number): number {
+  return n % 2 === 0 ? n / 2 : 3 * n + 1;
+}
+
 export const FIB_LIST = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987];
 const FIB = new Set(FIB_LIST);
 export function isFibonacci(n: number): boolean {

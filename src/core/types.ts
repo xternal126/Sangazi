@@ -16,6 +16,7 @@ export type NumClass =
   | "fibonacci"
   | "pow2"
   | "mersenne" // 2ⁿ−1 (1·3·7·15·31…)
+  | "cube" // 세제곱수 (1·8·27·64…)
   | "big" // 10 이상
   | "enemy"; // 적이 놓은 수
 
@@ -50,6 +51,14 @@ export type EffectAction =
   | { kind: "resSquareGuard"; need: number } // 제곱수 need개 이상이면 받는 피해 −1
   | { kind: "resPrimeStun"; need: number } // 소수 need개 이상이면 마비
   | { kind: "resRunDamage" } // 가장 긴 연속 수 길이 −1만큼 피해 +
+  | { kind: "resClassDamage"; cls: NumClass; need: number; n: number } // 그 계열 need개 이상이면 피해 +n
+  | { kind: "placeQuotient" } // 굴리기 전 맨 오른쪽 수 ÷ 주사윗값 (나눠떨어지면)
+  | { kind: "placeTwinMid" } // 주사윗값 ±1이 모두 소수면 둘 다
+  | { kind: "placeCubeRoll" } // 주사윗값이 2·3이면 세제곱
+  | { kind: "placeOneIfOne" } // 주사윗값이 1이면 1 하나 더
+  | { kind: "keyDamage"; n: number } // (패시브) 열쇠로 공격하면 피해 +n
+  | { kind: "startDrawIfFew"; max: number } // (턴 시작) 산판 수 max개 이하면 1장 더
+  | { kind: "startCollatz" } // (턴 시작) 가장 큰 수를 콜라츠 한 걸음
   // 턴 종료 공명 (플레이어가 턴을 끝낼 때, 적 차례 전)
   | { kind: "resPinDraw"; need: number } // 고정된 수 need개 이상 → 다음 턴 1장 더
   | { kind: "resSquareShot"; need: number; n: number } // 제곱수 need개 이상 → 무작위 적 피해 n
@@ -136,6 +145,11 @@ export type SpellOp =
   | { op: "placeProduct" } // 낸 수들의 곱
   | { op: "placeGcd" } // 낸 두 수의 최대공약수
   | { op: "placeNextPrime" } // x보다 큰 가장 작은 소수
+  | { op: "placeCube" } // x³
+  | { op: "placeCollatz" } // 짝수면 x/2, 홀수면 3x+1
+  | { op: "placeQuot" } // 두 수 중 큰 수 ÷ 작은 수 (나눠떨어질 때)
+  | { op: "placeHalves" } // x/2 두 개 (짝수)
+  | { op: "placeNeighborPrimes" } // x±1 중 소수
   | { op: "healLowest"; n: number } // 생명이 가장 적은 아군 회복
   | { op: "pledge" } // 적금: 낸 수를 고정하고 턴 끝까지 남으면 다음 턴 2장 더 (keep)
   | { op: "recall" } // 이번 턴 밀려난 수 중 가장 큰 수를 다시 추가
@@ -147,6 +161,7 @@ export type SpellOp =
   | { op: "grantEffect"; effect: string }
   | { op: "bonusAttack" } // 이번 턴 공격 1회 더
   | { op: "setKey" } // 다음 공격 합을 x로 (1 제외)
+  | { op: "keyOne" } // 다음 공격 합을 1로 (반드시 명중)
   | { op: "divideDef" } // 방어 수 ÷ x (나눠떨어질 때)
   | { op: "armorSqrt" } // 보호막 +√x
   | { op: "armor"; n: number }

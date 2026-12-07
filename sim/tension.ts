@@ -6,7 +6,7 @@
 import { validateContent } from "../src/core/validate";
 import { newMetrics } from "./bot";
 import { simRun } from "./expedition";
-import { BASE_OPTS, buildContent, FULL_OPTS, TensionOpts } from "./tension-content";
+import { BASE_OPTS, buildContent, FULL_OPTS, P_OPTS, TensionOpts } from "./tension-content";
 
 export const VARIANTS: Record<string, TensionOpts> = {
   A_now: BASE_OPTS,
@@ -28,6 +28,8 @@ export const VARIANTS: Record<string, TensionOpts> = {
   Q_hardNarrow: { ...FULL_OPTS, hardSkills: true, narrowMore: true },
   R_one7: { ...FULL_OPTS, skillMode: "one", boardSize: 7 },
   S_oneNarrow7: { ...FULL_OPTS, skillMode: "one", narrowMore: true, boardSize: 7 },
+  P2_noMore: { ...P_OPTS, moreCards: false },
+  P3_more: P_OPTS,
 };
 
 const name = process.argv[2] ?? "A_now";

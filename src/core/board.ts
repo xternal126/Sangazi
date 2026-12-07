@@ -2,7 +2,7 @@
  * 산판: 굴린 수가 쌓이는 판. 계열 판정, 칸 관리, 비용 지불 후보 찾기.
  * DOM 의존 없음.
  */
-import { FIB_LIST, isFibonacci, isPow2, isPrime, isSquare, isTriangular } from "./numtheory";
+import { FIB_LIST, isCube, isFibonacci, isPow2, isPrime, isSquare, isTriangular } from "./numtheory";
 import type { BattleEvent, BattleState, BoardNum, Combatant, Cost, GameContent, NumClass, Unit } from "./types";
 
 export function inClass(cls: NumClass, n: number, from: BoardNum["from"] = "ally"): boolean {
@@ -27,6 +27,8 @@ export function inClass(cls: NumClass, n: number, from: BoardNum["from"] = "ally
       return isPow2(n);
     case "mersenne":
       return isPow2(n + 1);
+    case "cube":
+      return isCube(n);
     case "big":
       return n >= 10;
     case "enemy":
@@ -232,7 +234,7 @@ export const fibIndex = (n: number) => FIB_LIST.indexOf(n);
 
 export const CLASS_NAME: Record<NumClass, string> = {
   any: "아무 수", prime: "소수", composite: "합성수", even: "짝수", odd: "홀수", square: "제곱수", triangular: "삼각수",
-  fibonacci: "피보나치 수", pow2: "2의 거듭제곱", mersenne: "메르센 수", big: "10 이상", enemy: "적의 수",
+  fibonacci: "피보나치 수", pow2: "2의 거듭제곱", mersenne: "메르센 수", cube: "세제곱수", big: "10 이상", enemy: "적의 수",
 };
 
 /** 비용 표기 (짧은 글). 기호를 외우지 않아도 읽히게 */
@@ -242,8 +244,9 @@ export function costLabel(cost: Cost): string {
       return "무료";
     case "class": {
       const name = CLASS_NAME[cost.cls];
+      if (cost.cls === "any" && cost.max === 1) return cost.count > 1 ? `1 ${cost.count}개` : "1";
       const lo = cost.min !== undefined && cost.min > 1;
-      const rng = cost.max !== undefined ? `(${cost.min ?? 1}~${cost.max})` : lo ? `(${cost.min} 이상)` : "";
+      const rng = cost.max !== undefined ? (lo ? `(${cost.min}~${cost.max})` : `(${cost.max} 이하)`) : lo ? `(${cost.min} 이상)` : "";
       return `${cost.distinct ? "서로 다른 " : ""}${name}${rng}${cost.count > 1 ? ` ${cost.count}개` : ""}`;
     }
     case "pair":

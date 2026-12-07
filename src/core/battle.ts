@@ -6,7 +6,7 @@ import { boardFull, canPay, countClass, fitBoard, goldbachSplit, fibIndex, longe
 import { roll, stepFace } from "./dice";
 import { effectTriggers } from "./effects";
 import { hitProb, judge } from "./judge";
-import { FIB_LIST, isPow2, isPrime, nextTriangular, primeFactors } from "./numtheory";
+import { collatzStep, FIB_LIST, isPow2, isPrime, nextTriangular, primeFactors } from "./numtheory";
 import { createRng, nextInt, shuffle } from "./rng";
 import { applyOp, OP_SIDE, SpellCtx } from "./spells";
 import type {
@@ -417,10 +417,30 @@ export function resolveAttack(
       case "resRunDamage":
         damage += Math.max(0, longestRun(s) - 1);
         break;
+      case "resClassDamage":
+        if (countClass(s, act.cls) >= act.need) damage += act.n;
+        break;
+      case "placeQuotient":
+        if (!keyed && lastBefore !== undefined && sum >= 2 && lastBefore % sum === 0 && lastBefore / sum >= 1) place(c, s, lastBefore / sum, from, sub);
+        break;
+      case "placeTwinMid":
+        if (isPrime(sum - 1) && isPrime(sum + 1)) for (const v of [sum - 1, sum + 1]) place(c, s, v, from, sub);
+        break;
+      case "placeCubeRoll":
+        if (sum === 2 || sum === 3) place(c, s, sum ** 3, from, sub);
+        break;
+      case "placeOneIfOne":
+        if (sum === 1) place(c, s, 1, from, sub);
+        break;
       default:
         break;
     }
   }
+  if (keyed)
+    for (const id of a.effects) {
+      const ka = c.effects[id]?.action;
+      if (ka?.kind === "keyDamage") damage += ka.n;
+    }
   damage = Math.max(0, damage - damageReduction(c, s, t));
   let killed = false;
   let revived = false;
@@ -468,6 +488,17 @@ function turnStartEffects(c: GameContent, s: BattleState, u: Unit, events: Battl
       const v = s.board[i].n;
       s.board[i].n = v - 1;
       events.push({ type: "board", who: u.uid, what: "dec", before: [v], after: [v - 1] });
+    } else if (e.action.kind === "startDrawIfFew") {
+      if (s.board.length <= e.action.max) {
+        s.bonusDraw = (s.bonusDraw ?? 0) + 1;
+        events.push({ type: "turnEndFx", unit: u.uid, effect: id });
+      }
+    } else if (e.action.kind === "startCollatz") {
+      const i = largestIdx(s, (n) => n >= 2 && collatzStep(n) <= c.rules.maxNum);
+      if (i < 0) continue;
+      const v = s.board[i].n;
+      s.board[i].n = collatzStep(v);
+      events.push({ type: "board", who: u.uid, what: "dec", before: [v], after: [s.board[i].n] });
     }
   }
 }
