@@ -24,7 +24,7 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
     return `<div class="cc unit ${o.cls ?? ""}"${attrs}>
       <div class="cost">${d.cost}</div><div class="rar">${RARITY[d.rarity]}</div>
       <div class="wm">${emblemSVG(ud.def, INK)}</div>
-      <div class="cn">${d.name}</div>
+      <div class="cn${d.level ? " up" : ""}">${d.name}</div>
       <div class="urow"><span><span class="defc">${ud.def}</span></span><span class="st">❤${hp} ⚔${ud.dmg}</span></div>
       <div class="chips"><span class="chip die${modded ? " mod" : ""}">${die}${modded ? " ✚" : ""}</span></div>${effectLines(c, ud.effects)}${ud.skill ? `<div class="fxl t-skill"><b class="tag t-skill">기술</b> <b>${ud.skill.keep ? "고르기" : "연소"}: ${costLabel(ud.skill.pay)}</b> → ${richText(ud.skill.text)}</div>` : ""}
       <div class="rng">합 ${rg.min}~${rg.max} ${rodSVG(ud.def)}</div>${o.extra ?? ""}</div>`;
@@ -33,7 +33,7 @@ export function cardHTML(c: GameContent, k: { id: string; die?: string; unit?: U
   const free = d.pay.kind === "free";
   return `<div class="cc spell t-${d.target} ${o.cls ?? ""}"${attrs}>
     <div class="rar">${RARITY[d.rarity]}</div>
-    <div class="cn">${d.name}</div><div class="pay${free ? " free" : ""}">${free ? "비용 없음" : (d.keep ? "고르기: " : "연소: ") + costLabel(d.pay)}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}</div><div class="tx">${richText(d.text)}</div>${o.extra ?? ""}</div>`;
+    <div class="cn${d.level ? " up" : ""}">${d.name}</div><div class="pay${free ? " free" : ""}">${free ? "비용 없음" : (d.keep ? "고르기: " : "연소: ") + costLabel(d.pay)}</div><div class="tg">${tg}${d.exhaust ? " · 소멸" : ""}</div><div class="tx">${richText(d.text)}</div>${o.extra ?? ""}</div>`;
 }
 
 /** 덱 정렬: 유닛 먼저, 코스트 순 */

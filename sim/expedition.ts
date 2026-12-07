@@ -9,7 +9,7 @@ import { hitProb } from "../src/core/judge";
 import { nextFloat, nextInt, Rng } from "../src/core/rng";
 import {
   buy, commandCheck, continueEndless, currentNode, enterNode, finishBattle, floorEncounters, leaveShop, modResult, newRun,
-  reachableNodes, removeCard, replaceOptions, restHeal, restModify, RunState, shopModify, takeReward,
+  reachableNodes, removeCard, replaceOptions, restHeal, restModify, restUpgrade, RunState, shopModify, shopUpgrade, takeReward, upgradeTo,
 } from "../src/core/run";
 import type { GameContent, UnitCardDef } from "../src/core/types";
 import { botTurn, countEvents, Metrics } from "./bot";
@@ -87,6 +87,18 @@ function botModTarget(c: GameContent, run: RunState): number | null {
   return units[0]?.uid ?? null;
 }
 
+/** 강화 대상: 유닛(코스트 큰 순) 먼저, 그다음 주문 (희귀도 높은 순) */
+function botUpgradeTarget(c: GameContent, run: RunState): number | null {
+  const ks = run.deck
+    .filter((k) => upgradeTo(c, k))
+    .sort((a, b) => {
+      const A = c.cards[a.id], B = c.cards[b.id];
+      const va = A.type === "unit" ? 10 + A.cost : A.rarity, vb = B.type === "unit" ? 10 + B.cost : B.rarity;
+      return vb - va;
+    });
+  return ks[0]?.uid ?? null;
+}
+
 function botRemoveTarget(c: GameContent, run: RunState): number | null {
   const spells = run.deck.filter((k) => c.cards[k.id].type === "spell" && c.cards[k.id].rarity === 0);
   if (spells.length) return spells[0].uid;
@@ -133,6 +145,7 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
   const run = newRun(c, seed, difficulty);
   const rng: Rng = { state: (seed * 2654435761) >>> 0 };
   const battles: [string, number][] = [];
+  let restCount = 0;
   for (let guard = 0; guard < 1000; guard++) {
     switch (run.screen) {
       case "map": {
@@ -159,6 +172,8 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
         }
         const m = botModTarget(c, run);
         if (m !== null && strat === "smart") shopModify(c, run, m, "down");
+        const u = strat === "smart" ? botUpgradeTarget(c, run) : null;
+        if (u !== null) shopUpgrade(c, run, u);
         const rm = strat === "smart" ? botRemoveTarget(c, run) : null;
         if (rm !== null) removeCard(c, run, rm);
         leaveShop(run);
@@ -166,8 +181,11 @@ export function simRun(c: GameContent, seed: number, strat: Strategy = "smart", 
       }
       case "rest": {
         const m = botModTarget(c, run);
-        if (run.hp / run.maxHp < 0.7 || m === null || (strat === "random" && nextFloat(rng) < 0.5)) restHeal(c, run);
-        else restModify(c, run, m, "down");
+        const u = botUpgradeTarget(c, run);
+        restCount++;
+        if (run.hp / run.maxHp < 0.7 || (m === null && u === null) || (strat === "random" && nextFloat(rng) < 0.5)) restHeal(c, run);
+        else if (u !== null && (m === null || restCount % 2 === 0)) restUpgrade(c, run, u);
+        else restModify(c, run, m!, "down");
         break;
       }
       case "won":

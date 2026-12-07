@@ -168,3 +168,7 @@ svg.arrows path.cmd{stroke-width:2.5;opacity:.85}
 .cc.unit .rng{margin-top:auto}
 .hand .cc{width:145px}
 .bar .snd{padding:4px 8px;min-width:40px}
+
+/* 고유 강화 */
+.cc .cn.up{color:#1f6b3a}
+.cc.upnext{outline:2px solid #1f6b3a;outline-offset:-2px}

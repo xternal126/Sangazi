@@ -98,6 +98,10 @@ export interface UnitCardDef {
   effects: string[];
   /** 기술: 산판의 수를 연소해서 쓰는 능동 능력 (턴당 1회) */
   skill?: SkillDef;
+  /** 고유 강화: 다음 단계 카드 id · 원본 id · 단계 (강화판은 보상·상점·도감에 따로 나오지 않음) */
+  up?: string;
+  base?: string;
+  level?: number;
 }
 
 /** 유닛 기술. target self = 이 유닛 */
@@ -188,6 +192,10 @@ export interface SpellCardDef {
   /** 쓰면 이번 전투에서 소멸 */
   exhaust?: boolean;
   text: string;
+  /** 고유 강화: 다음 단계 카드 id · 원본 id · 단계 (강화판은 보상·상점·도감에 따로 나오지 않음) */
+  up?: string;
+  base?: string;
+  level?: number;
 }
 
 export type CardDef = UnitCardDef | SpellCardDef;
@@ -285,6 +293,8 @@ export interface RunConfig {
   shopPrice: [number, number, number];
   removePrice: number;
   modPrice: number;
+  /** 상점 카드 강화 가격 (강화판이 있는 로스터에서만 쓰임) */
+  upgradePrice?: number;
   restHealFrac: number;
   minUnits: number;
   modLimit: number; // ±보정 한계

@@ -25,6 +25,7 @@ export const RUN: RunConfig = {
   shopPrice: [40, 70, 110],
   removePrice: 50,
   modPrice: 60,
+  upgradePrice: 50,
   restHealFrac: 0.3,
   minUnits: 3,
   modLimit: 3,

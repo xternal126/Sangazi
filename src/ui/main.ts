@@ -4,10 +4,12 @@
  */
 import "./style.css";
 import { createBattle } from "../core/battle";
+import { costLabel } from "../core/board";
 import { hitProb } from "../core/judge";
 import {
-  buy, canRemove, commandCheck, continueEndless, currentNode, difficultyOf, enterNode, finishBattle, leaveShop, modResult, ModOp, newRun,
-  reachable, removeCard, replaceOptions, restHeal, restHealAmount, restModify, RunState, shopModify, takeReward, unitCost,
+  buy, canRemove, commandCheck, continueEndless, currentNode, difficultyOf, enterNode, finishBattle, hasUpgrades, leaveShop, modResult, ModOp, newRun,
+  reachable, removeCard, replaceOptions, restHeal, restHealAmount, restModify, restUpgrade, RunState, shopModify, shopUpgrade, takeReward, unitCost,
+  upgradeTo,
 } from "../core/run";
 import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
 import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
@@ -331,9 +333,10 @@ function shopScreen() {
         }),
       )
       .join("")}</div>
-    <div class="btns" style="grid-template-columns:1fr 1fr">
+    <div class="btns" style="grid-template-columns:1fr 1fr${hasUpgrades(C) ? " 1fr" : ""}">
       <button data-a="remove" ${sh.removed || run!.gold < R.removePrice ? "disabled" : ""}>카드 제거 💰${R.removePrice}</button>
       <button data-a="mod" ${sh.modded || run!.gold < R.modPrice ? "disabled" : ""}>주사위 개조 💰${R.modPrice}</button>
+      ${hasUpgrades(C) ? `<button data-a="upg" ${sh.upgraded || run!.gold < (R.upgradePrice ?? 50) || !canUpgradeAny() ? "disabled" : ""}>카드 강화 💰${R.upgradePrice ?? 50}</button>` : ""}
     </div>
     <button class="big" data-a="leave">떠나기</button>`,
     {
@@ -351,6 +354,7 @@ function shopScreen() {
       },
       remove: () => removeOv(),
       mod: () => modPickOv("shop"),
+      upg: () => upgPickOv("shop"),
       leave: () => {
         leaveShop(run!);
         go();
@@ -415,6 +419,71 @@ function modOpsOv(uid: number, src: "shop" | "rest") {
   );
 }
 
+/* ---------- 고유 강화 ---------- */
+
+const canUpgradeAny = () => run!.deck.some((k) => upgradeTo(C, k));
+
+/** 강화 단계 표시: 지금 단계/최대 단계 */
+function upgLevels(id: string): string {
+  let max = 0, d = C.cards[C.cards[id].base ?? id];
+  while (d?.up) {
+    max++;
+    d = C.cards[d.up];
+  }
+  return max ? `<div class="price">강화 ${C.cards[id].level ?? 0}/${max}</div>` : "";
+}
+
+/** 강화로 바뀐 점 (짧은 글) */
+function upgDiff(fromId: string, toId: string): string {
+  const a = C.cards[fromId], b = C.cards[toId];
+  const out: string[] = [];
+  const pay = (keep: boolean | undefined, p: Parameters<typeof costLabel>[0]) => `${keep ? "고르기" : "연소"} ${costLabel(p)}`;
+  if (a.type === "unit" && b.type === "unit") {
+    if (a.hp !== b.hp) out.push(`생명 ${a.hp}→${b.hp}`);
+    if (a.dmg !== b.dmg) out.push(`피해 ${a.dmg}→${b.dmg}`);
+    if (a.skill && b.skill) {
+      const pa = pay(a.skill.keep, a.skill.pay), pb = pay(b.skill.keep, b.skill.pay);
+      if (pa !== pb) out.push(`기술 비용 ${pa}→${pb}`);
+      if (a.skill.text !== b.skill.text) out.push(`기술: ${b.skill.text}`);
+    }
+  } else if (a.type === "spell" && b.type === "spell") {
+    const pa = a.pay.kind === "free" ? "비용 없음" : pay(a.keep, a.pay), pb = b.pay.kind === "free" ? "비용 없음" : pay(b.keep, b.pay);
+    if (pa !== pb) out.push(`비용 ${pa}→${pb}`);
+    if (a.exhaust && !b.exhaust) out.push("소멸 안 함");
+    if (a.text !== b.text && !(pa !== pb && b.text.replace(/연소한|고른/g, "") === a.text.replace(/연소한|고른/g, ""))) out.push(b.text);
+  }
+  return out.join(" · ");
+}
+
+function upgPickOv(src: "shop" | "rest") {
+  const list = sortCards(C, run!.deck.filter((k) => upgradeTo(C, k)));
+  openOv(
+    `<h2>강화할 카드</h2><div class="hint" style="text-align:center">카드마다 고유 강화 · 약한 카드 2단계, 강한 카드 1단계, 5코스트는 없음</div>
+    <div class="grid">${list.map((k) => cardHTML(C, k, { attrs: ` data-a="pickUp" data-uid="${k.uid}"`, extra: upgLevels(k.id) })).join("")}</div>`,
+    { pickUp: (el) => upgConfirmOv(+el.dataset.uid!, src) },
+  );
+}
+
+function upgConfirmOv(uid: number, src: "shop" | "rest") {
+  const k = run!.deck.find((x) => x.uid === uid)!;
+  const to = upgradeTo(C, k)!;
+  openOv(
+    `<h2>${C.cards[k.id].name} → ${C.cards[to].name}</h2>
+    <div class="grid">${cardHTML(C, k)}${cardHTML(C, { ...k, id: to }, { cls: "upnext" })}</div>
+    <div class="panel">⬆ ${upgDiff(k.id, to)}</div>
+    <button class="big" data-a="doUp">강화하기${src === "shop" ? ` 💰${C.run.upgradePrice ?? 50}` : ""}</button>`,
+    {
+      doUp: () => {
+        const r = src === "shop" ? shopUpgrade(C, run!, uid) : restUpgrade(C, run!, uid);
+        if (!r.ok) return toast(r.reason);
+        sfx("skill");
+        toast(`${C.cards[to].name} 강화 완료`);
+        go();
+      },
+    },
+  );
+}
+
 /* ---------- 휴식 ---------- */
 
 function restScreen() {
@@ -423,7 +492,8 @@ function restScreen() {
     `${topBar()}<h2>🔥 휴식처</h2>
     <div class="panel">하나를 고르세요</div>
     <button class="big" data-a="heal">쉬기 — 지휘관 ❤ +${h} (${run!.hp}→${Math.min(run!.maxHp, run!.hp + h)})</button>
-    <button class="big" data-a="mod">개조 — 유닛 주사위 1회 영구 변경</button>`,
+    <button class="big" data-a="mod">개조 — 유닛 주사위 1회 영구 변경</button>
+    ${hasUpgrades(C) ? `<button class="big" data-a="upg" ${canUpgradeAny() ? "" : "disabled"}>강화 — 카드 1장 고유 강화</button>` : ""}`,
     {
       ...commonHandlers(),
       heal: () => {
@@ -432,6 +502,7 @@ function restScreen() {
         go();
       },
       mod: () => modPickOv("rest"),
+      upg: () => upgPickOv("rest"),
     },
   );
 }
@@ -512,10 +583,10 @@ function deckOv() {
 }
 
 function dexOv() {
-  const ids = Object.keys(C.cards);
+  const ids = Object.keys(C.cards).filter((id) => !C.cards[id].base);
   const sec = (t: string, f: (id: string) => boolean) => {
     const list = sortCards(C, ids.filter(f).map((id) => ({ id })));
-    return list.length ? `<div class="zl">${t} (${list.length})</div><div class="grid">${list.map((k) => cardHTML(C, k)).join("")}</div>` : "";
+    return list.length ? `<div class="zl">${t} (${list.length})</div><div class="grid">${list.map((k) => cardHTML(C, k, C.cards[k.id].up ? { attrs: ` data-a="dexUp" data-id="${k.id}"`, extra: upgLevels(k.id).replace("강화 0/", "강화 ") } : {})).join("")}</div>` : "";
   };
   const u = (r: number) => (id: string) => C.cards[id].type === "unit" && C.cards[id].rarity === r;
   const sp = (t: string) => (id: string) => { const d = C.cards[id]; return d.type === "spell" && d.target === t; };
@@ -523,10 +594,17 @@ function dexOv() {
     .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + richText(C.effects[x].text)).join("")}${e.note ? " · " + richText(e.note) : ""}</span></span></div>`)
     .join("");
   openOv(
-    `<h2>카드 도감</h2><div class="hint" style="text-align:center">◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>
+    `<h2>카드 도감</h2><div class="hint" style="text-align:center">${hasUpgrades(C) ? "‘강화’ 표시 카드를 누르면 단계별 강화를 봅니다 · " : ""}◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>
     ${sec("유닛 · 일반", u(0))}${sec("유닛 · 고급 ◆", u(1))}${sec("유닛 · 희귀 ◆◆", u(2))}
     ${sec("주문 · 아군 대상", sp("ally"))}${sec("주문 · 적 대상", sp("enemy"))}${sec("주문 · 즉시", sp("none"))}
     <div class="zl">적 (${Object.keys(C.enemies).length})</div>${enemies}`,
+    {
+      dexUp: (el) => {
+        const chain = [el.dataset.id!];
+        while (C.cards[chain[chain.length - 1]].up) chain.push(C.cards[chain[chain.length - 1]].up!);
+        openOv(`<h2>${C.cards[chain[0]].name} 강화</h2><div class="grid">${chain.map((id) => cardHTML(C, { id })).join("")}</div>${chain.slice(1).map((id, i) => `<div class="panel"><b>${C.cards[id].name}</b> ${upgDiff(chain[i], id)}</div>`).join("")}<button class="big ghost" data-a="back">도감으로</button>`, { back: () => dexOv() });
+      },
+    },
   );
 }
 

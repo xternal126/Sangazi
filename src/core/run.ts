@@ -45,7 +45,7 @@ export interface RunState {
   screen: Screen;
   battle: BattleState | null;
   reward: { gold: number; cards: string[]; elite: boolean; boss?: boolean; command?: number } | null;
-  shop: { items: ShopItem[]; removed: boolean; modded: boolean } | null;
+  shop: { items: ShopItem[]; removed: boolean; modded: boolean; upgraded?: boolean } | null;
   stats: { battles: number; turns: number };
   /** 현재 층 (1부터). 본편 층 수를 넘으면 무한 모드 */
   floor: number;
@@ -326,7 +326,7 @@ function rollRarity(rng: Rng, w: [number, number, number]): Rarity {
 
 export function rollCards(c: GameContent, rng: Rng, n: number, kind: "normal" | "elite" | "boss" | "shop"): string[] {
   const pools: string[][] = [[], [], []];
-  for (const d of Object.values(c.cards)) pools[d.rarity].push(d.id);
+  for (const d of Object.values(c.cards)) if (!d.base) pools[d.rarity].push(d.id);
   const out: string[] = [];
   for (let g = 0; out.length < n && g < 200; g++) {
     const pool = pools[rollRarity(rng, c.run.rewardRarity[kind])];
@@ -433,6 +433,47 @@ export function shopModify(c: GameContent, run: RunState, uid: number, op: ModOp
   if (!r.ok) return r;
   run.gold -= c.run.modPrice;
   run.shop.modded = true;
+  return OK;
+}
+
+/* ---------------- 고유 강화 ---------------- */
+
+/** 강화하면 될 카드 id (없으면 null) */
+export function upgradeTo(c: GameContent, card: CardInstance): string | null {
+  return c.cards[card.id]?.up ?? null;
+}
+
+/** 이 로스터에 강화가 있는가 (본편은 없음) */
+export function hasUpgrades(c: GameContent): boolean {
+  return Object.values(c.cards).some((d) => d.up);
+}
+
+function applyUpgrade(c: GameContent, run: RunState, uid: number): RunResult {
+  const k = run.deck.find((x) => x.uid === uid);
+  if (!k) return fail("없는 카드");
+  const to = upgradeTo(c, k);
+  if (!to) return fail("더 강화할 수 없습니다");
+  k.id = to;
+  return OK;
+}
+
+export function shopUpgrade(c: GameContent, run: RunState, uid: number): RunResult {
+  if (run.screen !== "shop" || !run.shop) return fail("상점이 아닙니다");
+  if (run.shop.upgraded) return fail("이번 상점에서 이미 강화했습니다");
+  const price = c.run.upgradePrice ?? 50;
+  if (run.gold < price) return fail("💰 부족");
+  const r = applyUpgrade(c, run, uid);
+  if (!r.ok) return r;
+  run.gold -= price;
+  run.shop.upgraded = true;
+  return OK;
+}
+
+export function restUpgrade(c: GameContent, run: RunState, uid: number): RunResult {
+  if (run.screen !== "rest") return fail("휴식처가 아닙니다");
+  const r = applyUpgrade(c, run, uid);
+  if (!r.ok) return r;
+  run.screen = "map";
   return OK;
 }
 

@@ -4,6 +4,7 @@
  */
 import type { CardDef, Cost, EffectDef, EnemyDef, GameContent, SkillDef, UnitCardDef } from "../core/types";
 import { CONTENT } from "./index";
+import { UpPatch, UPGRADES } from "./upgrades";
 
 export interface TensionOpts {
   /** 유닛 기술: off / 모든 유닛 / 고급·희귀만 */
@@ -25,13 +26,15 @@ export interface TensionOpts {
   /** 기술 비용 배율 조정용: 수 하나짜리 기술 비용을 2개로 */
   hardSkills?: boolean;
   /** 적 강화: 생명 배율(2층 이상), 피해 +(3층), 돌격 대상·주기 */
+  /** 카드 고유 강화 (src/data/upgrades.ts) */
+  upgrades?: boolean;
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
 }
 
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, enemyBuff: { charge: "strong", every: 5 } };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, upgrades: true, enemyBuff: { charge: "strong", every: 5 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -154,6 +157,28 @@ const NEW_ENEMIES: EnemyDef[] = [
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
+/** 강화판 카드를 만들어 넣는다: id·이름 뒤에 + (단계 수만큼) */
+export function addUpgrades(c: GameContent, table: Record<string, UpPatch[]>) {
+  for (const [id, patches] of Object.entries(table)) {
+    let prev = c.cards[id];
+    if (!prev) continue;
+    const baseName = prev.name;
+    patches.forEach((p, i) => {
+      const plus = "+".repeat(i + 1);
+      const d = clone(prev) as CardDef & Record<string, unknown>;
+      const { skill, exhaust, ...rest } = p;
+      Object.assign(d, rest, { id: id + plus, name: baseName + plus, base: id, level: i + 1 });
+      delete d.up;
+      if (exhaust === false) delete d.exhaust;
+      else if (exhaust) d.exhaust = true;
+      if (skill && d.type === "unit" && d.skill) d.skill = { ...d.skill, ...clone(skill) };
+      prev.up = d.id;
+      c.cards[d.id] = d;
+      prev = d;
+    });
+  }
+}
+
 export function buildContent(o: TensionOpts): GameContent {
   const c = clone(CONTENT);
   c.rules.boardSize = o.boardSize;
@@ -222,5 +247,7 @@ export function buildContent(o: TensionOpts): GameContent {
     set("expand", { kind: "class", cls: "odd", count: 3 });
     set("factorize", { kind: "class", cls: "composite", count: 1, min: 10 });
   }
+  // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
+  if (o.upgrades) addUpgrades(c, UPGRADES);
   return c;
 }

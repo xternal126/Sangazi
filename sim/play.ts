@@ -6,14 +6,14 @@
  *   npx tsx sim/play.ts <저장파일> go <열>            지도: 다음 행의 열로 이동 (전투면 봇이 끝까지 둠)
  *   npx tsx sim/play.ts <저장파일> take <번호|skip> [교체 uid]
  *   npx tsx sim/play.ts <저장파일> buy <번호> [교체 uid] | remove <uid> | mod <uid> | leave
- *   npx tsx sim/play.ts <저장파일> heal | rmod <uid>
+ *   npx tsx sim/play.ts <저장파일> heal | rmod <uid> | up <uid>  (상점·휴식 모두 up)
  */
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { costLabel } from "../src/core/board";
 import { endTurn } from "../src/core/battle";
 import {
-  buy, commandCheck, currentNode, enterNode, finishBattle, leaveShop, newRun, reachableNodes, removeCard, restHeal, restModify, RunState, shopModify,
-  takeReward, unitCost,
+  buy, commandCheck, currentNode, enterNode, finishBattle, leaveShop, newRun, reachableNodes, removeCard, restHeal, restModify, restUpgrade, RunState, shopModify,
+  shopUpgrade, takeReward, unitCost, upgradeTo,
 } from "../src/core/run";
 import { loadRun, serializeRun } from "../src/core/save";
 import type { BattleEvent, BattleState, UnitCardDef } from "../src/core/types";
@@ -121,6 +121,13 @@ function act(): void {
     case "leave":
       leaveShop(run);
       return;
+    case "up": {
+      const k = run.deck.find((x) => x.uid === +args[0]);
+      const to = k && upgradeTo(C, k);
+      const r = run.screen === "shop" ? shopUpgrade(C, run, +args[0]) : restUpgrade(C, run, +args[0]);
+      if (ok(r)) appendFileSync(logFile, `  - ${run.screen === "shop" ? "상점" : "휴식"} 강화: ${name(to!)}\n`);
+      return;
+    }
     case "heal":
       if (ok(restHeal(C, run))) appendFileSync(logFile, `  - 휴식: 회복\n`);
       return;
@@ -145,8 +152,10 @@ function show() {
     run.reward!.cards.forEach((id, i) => say(`  ${i}: ${cardLine(id)}${commandCheck(C, run, id) ? " ⚠지휘력 초과" : ""}`));
   } else if (run.screen === "shop") {
     run.shop!.items.forEach((it, i) => say(`  ${i}: ${it.sold ? "(판매됨) " : ""}${it.price}G ${cardLine(it.id)}`));
+    say(`  강화 가능(up <uid>): ${run.deck.filter((k) => upgradeTo(C, k)).map((k) => `${k.uid}=${name(k.id)}`).join(" ")}`);
     say(`  덱 uid: ${run.deck.map((k) => `${k.uid}=${name(k.id)}${k.die ? "(" + k.die + ")" : ""}`).join(" ")}`);
   } else if (run.screen === "rest") {
+    say(`  강화 가능(up <uid>): ${run.deck.filter((k) => upgradeTo(C, k)).map((k) => `${k.uid}=${name(k.id)}→${name(upgradeTo(C, k)!)}`).join(" ")}`);
     say(`  heal 또는 rmod <uid>: ${run.deck.filter((k) => C.cards[k.id].type === "unit").map((k) => `${k.uid}=${name(k.id)}${k.die ? "(" + k.die + ")" : ""}`).join(" ")}`);
   } else if (run.screen === "won" || run.screen === "lost") {
     appendFileSync(logFile, `\n**결과: ${run.screen === "won" ? "클리어" : "패배"}** · ❤${run.hp} · 최종 덱: ${deckLine()}\n`);

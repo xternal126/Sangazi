@@ -50,6 +50,8 @@ function sanitize(c: GameContent, run: RunState): RunState {
   run.difficulty = difficultyOf(c, run.difficulty).id;
   run.command = Math.max(run.command, unitCost(c, run.deck));
   const known = (id: string) => !!c.cards[id];
+  // 없어진 강화판(이름 끝 +)은 남아 있는 가장 높은 단계로 되돌린다
+  for (const k of run.deck) while (!known(k.id) && k.id.endsWith("+")) k.id = k.id.slice(0, -1);
   run.deck = run.deck.filter((k) => known(k.id));
   if (run.reward) run.reward.cards = run.reward.cards.filter(known);
   if (run.shop) run.shop.items = run.shop.items.filter((it) => known(it.id));
