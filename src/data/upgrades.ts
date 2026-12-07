@@ -21,7 +21,7 @@ const any = (count: number, min?: number, max?: number): Cost => ({ kind: "class
 
 export const UPGRADES: Record<string, UpPatch[]> = {
   /* ───────── 주문 · 강함 (1단계) ───────── */
-  insight: [{ ops: [{ op: "draw", n: 2 }], text: "2장 뽑기" }],
+  insight: [{ ops: [{ op: "draw", n: 3 }], text: "3장 뽑기" }],
   pledge: [{ pay: any(2), text: "고른 수를 고정. 턴이 끝날 때 모두 남아 있으면 다음 턴 2장 더 뽑기" }],
   taunt: [{ ops: [{ op: "taunt" }, { op: "armor", n: 1 }], text: "다음 적 턴에 적이 이 아군만 노림. 보호막 +1" }],
   empty: [{ ops: [{ op: "draw", n: 2 }], text: "2장 뽑기" }],

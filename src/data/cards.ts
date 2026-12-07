@@ -37,7 +37,7 @@ const list: CardDef[] = [
   { type: "spell", id: "widen", name: "판 넓히기", rarity: 1, target: "none", pay: { kind: "class", cls: "square", count: 2 }, ops: [{ op: "boardPlus" }], exhaust: true, text: "이번 전투 동안 산판 +1칸" },
   { type: "spell", id: "cleanup", name: "정리", rarity: 0, target: "none", pay: { kind: "all", min: 4 }, ops: [{ op: "draw", n: 2 }], exhaust: true, text: "2장 뽑기" },
   // ── 주문 · 즉시
-  { type: "spell", id: "insight", name: "직관", rarity: 0, target: "none", pay: { kind: "free" }, ops: [{ op: "draw", n: 1 }], exhaust: true, text: "1장 뽑기" },
+  { type: "spell", id: "insight", name: "직관", rarity: 0, target: "none", pay: { kind: "free" }, ops: [{ op: "draw", n: 2 }], exhaust: true, text: "2장 뽑기" },
   { type: "spell", id: "induction", name: "귀납법", rarity: 1, target: "none", pay: { kind: "run", len: 3 }, ops: [{ op: "draw", n: 3 }], text: "3장 뽑기" },
   // ── 주문 · 아군 강화
   { type: "spell", id: "contract", name: "축약", rarity: 1, target: "ally", pay: { kind: "class", cls: "even", count: 1 }, ops: [{ op: "shrinkDie" }], text: "아군 하나의 주사위를 한 단계 축소 (d8→d6, 최소 d4)" },
