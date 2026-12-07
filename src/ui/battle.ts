@@ -2,7 +2,7 @@
  * 전투 화면. core 상태를 그리고, 입력을 core 행동으로 넘기고, 돌려받은 이벤트로 연출한다.
  */
 import {
-  attack, canAttack, Castable, choosePayment, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../core/battle";
 import { boardSize, canPay, CLASS_NAME, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
@@ -82,8 +82,12 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       const note = c.enemies[e.enemyId]?.note;
       if (note) below += `<div class="gm">${richText(note)}</div>`;
       if (it.kind === "stunned") below += `<div class="intent">😵 다음 턴 행동 불가</div>`;
+      else if (it.kind === "commander" && it.charge) below += `<div class="intent charge">⚡ <b>돌격! 지휘관 -${e.dmg}</b> · 이번 턴 생명을 깎으면 저지</div>`;
       else if (it.kind === "commander") below += `<div class="intent">→ <b>지휘관 직격 -${e.dmg}</b></div>`;
       else below += `<div class="intent">→ ${name(it.target)} <b>${pct(it.prob)}</b> · 피해${e.dmg}</div>`;
+      const ci = chargeIn(s, e);
+      if (ci === 0 && chargeBroken(e) && !e.status.stunned) below += `<div class="intent">✋ 돌격 저지됨</div>`;
+      else if (ci !== null && ci > 0) below += `<div class="intent dim">⚡ 돌격까지 ${ci}턴 (${e.charge}턴마다)</div>`;
       if (atk) {
         const p = hitProb(atk.dice, e.def, atk.status.transforms);
         const rg = sumRange(atk.dice);

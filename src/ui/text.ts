@@ -52,7 +52,7 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
       return t;
     }
     case "commanderHit":
-      return `<b>${name(ev.attacker)}</b> 🎲${ev.sum} → 지휘관 직격 <b class="hitc">-${ev.damage}</b>`;
+      return `<b>${name(ev.attacker)}</b> 🎲${ev.sum} → ${ev.charge ? "⚡돌격! " : ""}지휘관 직격 <b class="hitc">-${ev.damage}</b>`;
     case "spellHit":
       return `✦ ${name(ev.target)} <b class="hitc">-${ev.damage}</b>${ev.killed ? " 💀" : ""}`;
     case "place":

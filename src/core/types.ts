@@ -213,6 +213,8 @@ export interface EnemyDef {
   boss?: boolean;
   /** every 턴마다 enemy를 소환 (적이 max 미만일 때) */
   summon?: { every: number; enemy: string; max: number };
+  /** 돌격: n번째 적 턴마다 도발을 무시하고 지휘관을 직격 */
+  charge?: number;
 }
 
 export type EnemyGimmick =
@@ -349,6 +351,10 @@ export interface Enemy extends Combatant {
   side: "enemy";
   enemyId: string;
   boss: boolean;
+  /** 돌격 주기 (EnemyDef.charge) */
+  charge?: number;
+  /** 플레이어 턴 시작 때 생명 (이보다 줄면 돌격 저지) */
+  chargeHp?: number;
 }
 
 /** 덱의 카드 한 장. die는 영구 개조된 주사위 (없으면 원본) */
@@ -435,7 +441,7 @@ export type BattleEvent =
       revived: boolean;
     }
   | { type: "spellHit"; target: string; damage: number; killed: boolean }
-  | { type: "commanderHit"; attacker: string; damage: number; sum: number }
+  | { type: "commanderHit"; attacker: string; damage: number; sum: number ; charge?: boolean }
   | { type: "place"; n: number; from: "ally" | "enemy" }
   | { type: "pushOut"; n: number }
   /** 산판 변화. who = 유닛·적 uid 또는 카드 id, what = 설명 키 */

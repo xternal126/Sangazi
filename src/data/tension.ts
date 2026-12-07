@@ -24,12 +24,14 @@ export interface TensionOpts {
   moreCards?: boolean;
   /** 기술 비용 배율 조정용: 수 하나짜리 기술 비용을 2개로 */
   hardSkills?: boolean;
+  /** 적 강화: 생명 배율(2층 이상), 피해 +(3층), 돌격 대상·주기 */
+  enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
 }
 
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, enemyBuff: { charge: "strong", every: 5 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -183,6 +185,21 @@ export function buildContent(o: TensionOpts): GameContent {
     c.floors[2].early.push(["f3_cap99", "f3_peano"]);
     c.floors[2].late.push(["f3_forget", "f3_ghost"]);
     c.floors[2].elite.push(["f3_cap99", "f3_forget"]);
+  }
+  if (o.enemyBuff) {
+    const b = o.enemyBuff;
+    const floorOf = (id: string) => +(id.match(/^f(\d)/)?.[1] ?? 1);
+    for (const e of Object.values(c.enemies)) {
+      const f = floorOf(e.id);
+      if (b.hp && f >= 2) e.hp = Math.round(e.hp * b.hp);
+      if (b.dmg3 && f >= 3) e.dmg += b.dmg3;
+      const strong = e.boss || e.dmg >= 2;
+      if (b.charge === "all" || (b.charge === "boss" && e.boss) || (b.charge === "strong" && strong)) {
+        e.charge = b.every ?? 3;
+        const t = `<돌격> ${e.charge}턴마다 도발을 무시하고 지휘관 직격. 그 턴에 이 적의 생명을 깎거나 마비시키면 저지`;
+        e.note = e.note ? `${e.note} · ${t}` : t;
+      }
+    }
   }
   if (o.narrow) {
     const ct = c.cards.contract;

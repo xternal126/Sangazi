@@ -28,8 +28,26 @@ export const VARIANTS: Record<string, TensionOpts> = {
   Q_hardNarrow: { ...FULL_OPTS, hardSkills: true, narrowMore: true },
   R_one7: { ...FULL_OPTS, skillMode: "one", boardSize: 7 },
   S_oneNarrow7: { ...FULL_OPTS, skillMode: "one", narrowMore: true, boardSize: 7 },
-  P2_noMore: { ...P_OPTS, moreCards: false },
-  P3_more: P_OPTS,
+  P2_noMore: { ...P_OPTS, moreCards: false, enemyBuff: undefined },
+  P3_more: { ...P_OPTS, enemyBuff: undefined },
+  P4_charge: P_OPTS,
+  T1_hp: { ...P_OPTS, enemyBuff: { hp: 1.3 } },
+  T2_dmg: { ...P_OPTS, enemyBuff: { dmg3: 1 } },
+  T3_hpDmg: { ...P_OPTS, enemyBuff: { hp: 1.3, dmg3: 1 } },
+  T4_chBoss: { ...P_OPTS, enemyBuff: { charge: "boss" } },
+  T5_chStrong: { ...P_OPTS, enemyBuff: { charge: "strong" } },
+  T6_chAll: { ...P_OPTS, enemyBuff: { charge: "all" } },
+  T7_chAll4: { ...P_OPTS, enemyBuff: { charge: "all", every: 4 } },
+  T8_hpChStrong: { ...P_OPTS, enemyBuff: { hp: 1.3, charge: "strong" } },
+  U1_brkBoss: { ...P_OPTS, enemyBuff: { charge: "boss" } },
+  U2_brkStrong: { ...P_OPTS, enemyBuff: { charge: "strong" } },
+  U3_brkAll: { ...P_OPTS, enemyBuff: { charge: "all" } },
+  U4_brkAll4: { ...P_OPTS, enemyBuff: { charge: "all", every: 4 } },
+  V1_bossHpDmg: { ...P_OPTS, enemyBuff: { charge: "boss", hp: 1.3, dmg3: 1 } },
+  V2_strong4: { ...P_OPTS, enemyBuff: { charge: "strong", every: 4 } },
+  V3_strong5: { ...P_OPTS, enemyBuff: { charge: "strong", every: 5 } },
+  V4_bossHp: { ...P_OPTS, enemyBuff: { charge: "boss", hp: 1.3 } },
+  U5_brkStrongHp: { ...P_OPTS, enemyBuff: { charge: "strong", hp: 1.2 } },
 };
 
 const name = process.argv[2] ?? "A_now";
@@ -42,9 +60,11 @@ if (bad.length) throw new Error(bad.join("\n"));
 
 const t0 = Date.now();
 const m = newMetrics();
-let smart = 0, random = 0, hell = 0;
+let smart = 0, random = 0, hell = 0, normal = 0, hard = 0;
 for (let i = 0; i < RUNS; i++) smart += +simRun(c, 7777 + i, "smart", 0, undefined, m).win;
 for (let i = 0; i < RUNS; i++) random += +simRun(c, 7777 + i, "random").win;
+for (let i = 0; i < RUNS; i++) normal += +simRun(c, 6666 + i, "smart", 0, "normal").win;
+for (let i = 0; i < RUNS; i++) hard += +simRun(c, 4444 + i, "smart", 0, "hard").win;
 for (let i = 0; i < RUNS; i++) hell += +simRun(c, 5555 + i, "smart", 0, "hell").win;
 
 console.log(
@@ -55,6 +75,8 @@ console.log(
     smart: smart / RUNS,
     random: random / RUNS,
     hell: hell / RUNS,
+    normal: normal / RUNS,
+    hard: hard / RUNS,
     occ: m.occ / m.turns,
     pushPerTurn: m.pushOut / m.turns,
     spells: m.spells,

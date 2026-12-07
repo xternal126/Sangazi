@@ -192,7 +192,10 @@ function bestAttack(c: GameContent, s: BattleState): [Unit, string] | null {
     if (!canAttack(c, s, u)) continue;
     for (const e of s.enemies) {
       const d = unitDamage(c, s, u, e, true);
-      const sc = d * (1 + (e.hp + e.status.armor <= u.dmg ? 1.5 : 0)) + 0.02; // 빗나가도 산판에 수가 쌓인다
+      const it = enemyIntent(s, e);
+      // 돌격 예고: 명중하면 지휘관 피해를 막는다 (명중 확률 ≈ 기대 피해 / 피해량)
+      const stop = it.kind === "commander" && it.charge ? (d / Math.max(1, u.dmg)) * e.dmg * 1.5 : 0;
+      const sc = d * (1 + (e.hp + e.status.armor <= u.dmg ? 1.5 : 0)) + stop + 0.02; // 빗나가도 산판에 수가 쌓인다
       if (sc > bs) {
         bs = sc;
         best = [u, e.uid];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attack, endTurn, playCard, useSkill } from "../src/core/battle";
+import { attack, chargeBroken, chargeIn, endTurn, enemyIntent, playCard, useSkill } from "../src/core/battle";
 import { payCandidates, place } from "../src/core/board";
 import type { BattleState } from "../src/core/types";
 import { buildContent, FULL_OPTS } from "../sim/tension-content";
@@ -153,5 +153,26 @@ describe("확장 카드", () => {
     setBoard(s, [3, 16]);
     endTurn(X, s);
     expect(ns(s)).toContain(8);
+  });
+});
+
+describe("돌격", () => {
+  const X = buildContent({ ...FULL_OPTS, enemyBuff: { charge: "all", every: 2 } });
+  it("주기마다 도발을 무시하고 지휘관 직격, 생명을 깎으면 저지", () => {
+    const s = arena(X, ["even"], ["f1_sentry"]);
+    const e = s.enemies[0];
+    expect(chargeIn(s, e)).toBe(1);
+    expect(enemyIntent(s, e).kind).toBe("unit");
+    endTurn(X, s);
+    expect(chargeIn(s, e)).toBe(0);
+    s.field[0].status.taunt = true;
+    expect(enemyIntent(s, e)).toMatchObject({ kind: "commander", charge: true });
+    e.hp -= 1;
+    expect(chargeBroken(e)).toBe(true);
+    expect(enemyIntent(s, e).kind).toBe("unit");
+    const hp = s.commander.hp;
+    e.hp += 1;
+    endTurn(X, s);
+    expect(s.commander.hp).toBe(hp - e.dmg);
   });
 });

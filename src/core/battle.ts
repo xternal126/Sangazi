@@ -66,6 +66,7 @@ export function makeEnemy(c: GameContent, id: string, uid: string, scale?: Enemy
     effects: [...t.effects],
     status,
     boss: !!t.boss,
+    ...(t.charge ? { charge: t.charge } : {}),
   };
 }
 
@@ -145,8 +146,20 @@ export function canAttack(c: GameContent, s: BattleState, u: Unit): boolean {
 
 export type Intent =
   | { kind: "unit"; target: string; prob: number }
-  | { kind: "commander"; damage: number }
+  | { kind: "commander"; damage: number; charge?: boolean }
   | { kind: "stunned" };
+
+/** 돌격까지 남은 적 턴 (0 = 이번 적 턴에 돌격). 돌격이 없으면 null */
+export function chargeIn(s: BattleState, e: Enemy): number | null {
+  if (!e.charge) return null;
+  const k = e.charge - ((s.enemyTurns + 1) % e.charge);
+  return k === e.charge ? 0 : k;
+}
+
+/** 돌격 저지: 이번 플레이어 턴에 그 적의 생명을 깎았다 */
+export function chargeBroken(e: Enemy): boolean {
+  return e.chargeHp !== undefined && e.hp < e.chargeHp;
+}
 
 /**
  * 적의 의도: 가장 맞히기 쉬운 유닛 (동률이면 HP 낮은 쪽, 그다음 왼쪽).
@@ -154,6 +167,7 @@ export type Intent =
  */
 export function enemyIntent(s: BattleState, e: Enemy): Intent {
   if (e.status.stunned) return { kind: "stunned" };
+  if (chargeIn(s, e) === 0 && !chargeBroken(e)) return { kind: "commander", damage: e.dmg, charge: true };
   const alive = s.field.filter((u) => u.hp > 0);
   const taunters = alive.filter((u) => u.status.taunt);
   const pool = taunters.length ? taunters : alive;
@@ -515,6 +529,7 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
   }
   s.pushed = [];
   s.skillsUsed = 0;
+  for (const e of s.enemies) if (e.charge) e.chargeHp = e.hp;
   for (const u of s.field) {
     u.extra = 0;
     u.bonus = 0;
@@ -953,7 +968,7 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
         const r = roll(e.dice, s.rng);
         const dmg = e.dmg + (c.enemies[e.enemyId]?.gimmick === "fullRage" && boardFull(c, s) ? 1 : 0);
         s.commander.hp -= dmg;
-        events.push({ type: "commanderHit", attacker: e.uid, damage: dmg, sum: r.sum });
+        events.push({ type: "commanderHit", attacker: e.uid, damage: dmg, sum: r.sum, ...(intent.kind === "commander" && intent.charge ? { charge: true } : {}) });
         if (c.enemies[e.enemyId]?.gimmick === "splitDice") for (const f of r.faces) place(c, s, f, "enemy", events);
         else place(c, s, r.sum, "enemy", events);
         break;
