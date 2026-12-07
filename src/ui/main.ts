@@ -48,7 +48,7 @@ function equalizeCards() {
   }
 }
 // 모바일은 첫 탭 뒤에만 소리를 낼 수 있다. 버튼을 누를 때 짧은 소리
-document.addEventListener("pointerdown", unlockAudio, true);
+for (const ev of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(ev, unlockAudio, true);
 document.addEventListener(
   "click",
   (e) => {

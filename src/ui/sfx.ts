@@ -40,10 +40,23 @@ function ac(): AudioContext | null {
   return ctx;
 }
 
-/** 첫 사용자 입력에서 호출: 오디오 잠금 해제 */
+let unlocked = false;
+/**
+ * 사용자 입력에서 호출: 오디오 잠금 해제.
+ * 터치 화면은 pointerdown이 '사용자 활성화'로 치지 않아서 pointerup·touchend·click에서도 부른다.
+ * 소리 없는 아주 짧은 버퍼를 한 번 재생해 오래된 브라우저도 깨운다.
+ */
 export function unlockAudio() {
   const c = ac();
-  if (c && c.state === "suspended") void c.resume();
+  if (!c) return;
+  if (c.state !== "running") void c.resume().catch(() => {});
+  if (!unlocked) {
+    const s = c.createBufferSource();
+    s.buffer = c.createBuffer(1, 1, 22050);
+    s.connect(c.destination);
+    s.start(0);
+    unlocked = true;
+  }
 }
 
 /** 음 하나: 주파수(끝 주파수로 미끄러짐), 길이, 파형, 음량 */
@@ -87,7 +100,17 @@ const PENTA = [262, 294, 349, 392, 440, 523, 587, 698, 784];
 export function sfx(name: Sfx) {
   if (!soundOn()) return;
   const c = ac();
-  if (!c || c.state !== "running") return;
+  if (!c) return;
+  if (c.state !== "running") {
+    // 아직 깨는 중이면 깨운 뒤 재생
+    void c.resume().then(() => c.state === "running" && play(name)).catch(() => {});
+    return;
+  }
+  play(name);
+}
+
+function play(name: Sfx) {
+  const c = ctx!;
   const t = c.currentTime + 0.01;
   switch (name) {
     case "tap":
