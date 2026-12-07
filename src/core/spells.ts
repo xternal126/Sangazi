@@ -32,6 +32,7 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   pledge: "none",
   recall: "none",
   armor: "ally",
+  armorGcd: "ally",
   dmgUp: "ally",
   rollPlus: "ally",
   poison: "enemy",
@@ -49,6 +50,7 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   multiplyDef: "enemy",
   damage: "enemy",
   stunIfDivides: "enemy",
+  stun: "enemy",
 };
 
 /** 주문 하나를 쓸 때의 맥락 */
@@ -264,6 +266,11 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
     case "armor":
       if (!dry) t.status.armor += op.n;
       return null;
+    case "armorGcd": {
+      if (ctx.paid.length < 2) return "수 2개가 필요합니다";
+      if (!dry) t.status.armor += Math.min(op.cap, gcd(ctx.paid[0], ctx.paid[1]));
+      return null;
+    }
     case "dmgUp":
       if (!dry) u.dmgUp = (u.dmgUp ?? 0) + op.n;
       return null;
@@ -311,6 +318,10 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
       if (!dry) ctx.hurt(t as Enemy, n);
       return null;
     }
+    case "stun":
+      if (t.status.stunned) return "이미 마비";
+      if (!dry) t.status.stunned = true;
+      return null;
     case "stunIfDivides":
       if (!x || !divisors(t.def).includes(x)) return `${x}은 ${t.def}의 약수가 아닙니다`;
       if (t.status.stunned) return "이미 마비";

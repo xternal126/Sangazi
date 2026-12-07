@@ -913,7 +913,8 @@ function playerTurnEnd(c: GameContent, s: BattleState, events: BattleEvent[]) {
         hurt(s.enemies[nextInt(s.rng, s.enemies.length)], a.n);
         fired = true;
       } else if (a.kind === "resEmptyNova" && s.board.length <= a.max && s.enemies.length) {
-        for (const e of [...s.enemies]) hurt(e, a.n);
+        if (a.single) hurt(s.enemies[nextInt(s.rng, s.enemies.length)], a.n);
+        else for (const e of [...s.enemies]) hurt(e, a.n);
         fired = true;
       } else if (a.kind === "resPrimeArmor" && countClass(s, "prime") >= a.need) {
         const t = lowestAlly(s);

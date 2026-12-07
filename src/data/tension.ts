@@ -4,7 +4,7 @@
  */
 import type { CardDef, Cost, EffectDef, EnemyDef, GameContent, SkillDef, UnitCardDef } from "../core/types";
 import { CONTENT } from "./index";
-import { UpPatch, UPGRADES } from "./upgrades";
+import { REWORK_UPGRADES, UpPatch, UPGRADES } from "./upgrades";
 
 export interface TensionOpts {
   /** 유닛 기술: off / 모든 유닛 / 고급·희귀만 */
@@ -26,6 +26,8 @@ export interface TensionOpts {
   /** 기술 비용 배율 조정용: 수 하나짜리 기술 비용을 2개로 */
   hardSkills?: boolean;
   /** 적 강화: 생명 배율(2층 이상), 피해 +(3층), 돌격 대상·주기 */
+  /** 유닛 컨셉 재설계 (docs/units.md) */
+  rework?: boolean;
   /** 카드 고유 강화 (src/data/upgrades.ts) */
   upgrades?: boolean;
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
@@ -34,7 +36,7 @@ export interface TensionOpts {
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, upgrades: true, enemyBuff: { charge: "strong", every: 5 } };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, enemyBuff: { charge: "strong", every: 5, hp: 1.25 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -247,7 +249,64 @@ export function buildContent(o: TensionOpts): GameContent {
     set("expand", { kind: "class", cls: "odd", count: 3 });
     set("factorize", { kind: "class", cls: "composite", count: 1, min: 10 });
   }
+  if (o.rework) applyRework(c);
   // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
-  if (o.upgrades) addUpgrades(c, UPGRADES);
+  if (o.upgrades) addUpgrades(c, o.rework ? { ...UPGRADES, ...REWORK_UPGRADES } : UPGRADES);
   return c;
+}
+
+/* ---------------- 유닛 컨셉 재설계 (docs/units.md) ----------------
+ * 원칙: 패시브가 만드는 수를 기술이 소비해 실제 이득(피해·보호막·드로·마비)으로 바꾼다.
+ * 가치는 sim/unitvalue.ts 로 잰다 (기준선 대비 85~115%를 목표). */
+export function applyRework(c: GameContent) {
+  const unit = (id: string) => c.cards[id] as UnitCardDef;
+  const skill = (id: string, sk: Partial<SkillDef>) => {
+    const u = unit(id);
+    u.skill = { ...u.skill!, ...sk };
+  };
+  // 산가지: 기본 막대. 생명 +1, 기술은 6 이상이면 됨
+  unit("sangaji").hp = 4;
+  skill("sangaji", { pay: { kind: "class", cls: "any", count: 1, min: 6 } });
+  // 산학자: 고정해 두고 다음 계산을 준비 → 고정하면 1장
+  skill("sanhak", { ops: [{ op: "pin" }, { op: "draw", n: 1 }], text: "고른 수를 고정. 1장 뽑기" });
+  // 짝수 기사: 초반 탱커. 기술 비용 짝수 3개 (강화로 2개 → 자동 도발)
+  skill("even", { pay: { kind: "class", cls: "even", count: 3 } });
+  // 홀수 궁수: 홀수 공명 상한 +3 → +2
+  c.effects.odd_res = { ...c.effects.odd_res, text: "주사윗값이 홀수면 피해 + 산판의 홀수 개수 (방금 추가한 수 포함, 최대 +2)", action: { kind: "resOddDamage", cap: 2 } };
+  // 측량사: 삼각수를 모아 쏜다
+  skill("surveyor", { pay: { kind: "class", cls: "triangular", count: 2 }, target: "enemy", ops: [{ op: "damage", n: 1 }], text: "대상 적에게 피해 1" });
+  // 나눗셈 서기: 몫을 모아 계산을 끝낸다 → 드로
+  skill("divider", { pay: { kind: "class", cls: "even", count: 1, min: 2 }, ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" });
+  // 쌍둥이 탐색자: 쌍둥이 소수를 찾아내 한 번 더
+  unit("twinseek").hp = 5;
+  skill("twinseek", { pay: { kind: "twin" }, ops: [{ op: "bonusAttack" }, { op: "dmgUp", n: 1 }], text: "이번 턴 이 유닛 공격 +1회, 피해 +1" });
+  // 쌍둥이: 쌍둥이 소수로 묶어 둔다 → 마비
+  unit("twin").hp = 6;
+  skill("twin", { pay: { kind: "twin" }, target: "enemy", ops: [{ op: "stun" }, { op: "damage", n: 2 }], text: "대상 적 마비, 피해 2" });
+  // 소인수분해: 약수를 찾아 정확히 찌른다 → 피해 2
+  unit("factor").dmg = 2;
+  skill("factor", { ops: [{ op: "damage", n: 2 }], text: "그 적에게 피해 2" });
+  // 피보나치: 나선을 쌓아 찌른다
+  skill("fibo", { target: "enemy", ops: [{ op: "damage", n: 2 }], text: "대상 적에게 피해 2" });
+  // 거듭제곱: 2의 거듭제곱을 모아 연타
+  skill("power", { pay: { kind: "class", cls: "pow2", count: 1, min: 2 }, target: "self", ops: [{ op: "bonusAttack" }, { op: "dmgUp", n: 1 }], text: "이번 턴 이 유닛 공격 +1회, 피해 +1" });
+  // 유클리드: 최대공약수로 방벽을 세운다
+  skill("euclid", { ops: [{ op: "armorGcd", cap: 3 }], target: "self", text: "두 수의 최대공약수만큼 이 유닛 보호막 (최대 3)" });
+  // 에라토스테네스: 체로 걸러 묶는다 → 마비
+  skill("sieve", { pay: { kind: "class", cls: "prime", count: 3, distinct: true }, target: "enemy", ops: [{ op: "damage", n: 2 }], text: "대상 적에게 피해 2" });
+  // 입방체: 세제곱수 하나로 강타
+  skill("cube", { pay: { kind: "class", cls: "cube", count: 1 } });
+  // 공의 선승: 광역 대신 한 명. 비움은 그대로
+  skill("zen", { pay: { kind: "class", cls: "any", count: 3 }, target: "enemy", ops: [{ op: "damage", n: 1 }], text: "대상 적에게 피해 1" });
+  // 브라마굽타: 빈 산판의 일격은 무작위 적 하나에게
+  c.effects.empty_nova = { ...c.effects.empty_nova, label: "산판 3개 이하→피해", text: "산판의 수가 3개 이하면 무작위 적 하나에게 피해 1", action: { kind: "resEmptyNova", max: 3, n: 1, single: true } };
+  // 자물쇠장이: 열쇠 피해 +1 패시브 제거 (기술만으로 충분히 강함)
+  unit("locksmith").effects = [];
+  // 메르센: 광역 기술 비용 메르센 수 2개
+  skill("mersenne", { pay: { kind: "class", cls: "mersenne", count: 2, min: 3 } });
+  // 콜라츠: 1로 떨어진 수를 모아 광역 → 1 두 개
+  skill("collatz", { pay: { kind: "class", cls: "any", count: 2, max: 1 } });
+  // 라마누잔: 직관의 천재 → 곱을 만들고 1장, 피해 3
+  unit("ramanujan").dmg = 3;
+  skill("ramanujan", { ops: [{ op: "placeProduct" }, { op: "draw", n: 1 }], text: "두 수의 곱 추가, 1장 뽑기" });
 }

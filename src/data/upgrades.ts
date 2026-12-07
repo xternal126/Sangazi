@@ -155,3 +155,29 @@ export const UPGRADES: Record<string, UpPatch[]> = {
   sanhak: [{ skill: { ops: [{ op: "pin" }, { op: "draw", n: 1 }], text: "고른 수를 고정. 1장 뽑기" } }, { hp: 5, dmg: 2, skill: { ops: [{ op: "pin" }, { op: "draw", n: 1 }], text: "고른 수를 고정. 1장 뽑기" } }],
   euler: [{ skill: { pay: { kind: "class", cls: "enemy", count: 1 } } }, { skill: { pay: { kind: "class", cls: "enemy", count: 1 }, ops: [{ op: "poison", n: 2 }], text: "대상 적에게 독 +2" } }],
 };
+
+/** 유닛 재설계(rework)에 맞춘 강화. UPGRADES의 같은 키를 덮어쓴다 */
+export const REWORK_UPGRADES: Record<string, UpPatch[]> = {
+  jupan: [{ hp: 5, skill: { ops: [{ op: "draw", n: 2 }], text: "2장 뽑기" } }],
+  sangaji: [{ hp: 5 }, { hp: 5, skill: { pay: { kind: "class", cls: "any", count: 1, min: 4 } } }],
+  sanhak: [{ hp: 5 }, { hp: 5, dmg: 2 }],
+  factor: [{ hp: 7 }],
+  monad: [{ skill: { ops: [{ op: "keyOne" }, { op: "dmgUp", n: 1 }], text: "이 유닛 다음 공격의 주사윗값을 1로 (반드시 명중), 이번 턴 피해 +1" } }],
+  locksmith: [{ skill: { ops: [{ op: "setKey" }, { op: "dmgUp", n: 1 }], text: "이 유닛 다음 공격의 주사윗값을 연소한 수로 정함 (산판에 추가 안 함), 이번 턴 피해 +1" } }],
+  gauss: [{ skill: { ops: [{ op: "placeRunExt" }, { op: "dmgUp", n: 1 }], text: "n−1 또는 n+1 추가, 이번 턴 이 유닛 피해 +1" } }],
+  fermat: [{ skill: { keep: true } }, { skill: { keep: true, target: "self", ops: [{ op: "placeNextPrime" }, { op: "armor", n: 1 }], text: "고른 수보다 큰 가장 작은 소수 추가, 이 유닛 보호막 +1" } }],
+  even: [
+    { skill: { pay: { kind: "class", cls: "even", count: 2 } } },
+    { skill: { pay: { kind: "class", cls: "even", count: 2 }, ops: [{ op: "taunt" }, { op: "armor", n: 1 }], text: "이 유닛 도발 + 보호막 +1" } },
+  ],
+  surveyor: [{ skill: { pay: { kind: "class", cls: "triangular", count: 1 } } }, { hp: 5, dmg: 2, skill: { pay: { kind: "class", cls: "triangular", count: 1 } } }],
+  divider: [{ hp: 5 }, { hp: 5, dmg: 2 }],
+  twinseek: [{ hp: 6 }, { hp: 6, dmg: 2 }],
+  twin: [{ dmg: 2 }, { dmg: 2, hp: 7 }],
+  fibo: [{ hp: 6 }, { hp: 6, dmg: 2 }],
+  power: [{ hp: 6 }, { hp: 6, dmg: 2 }],
+  euclid: [{ hp: 6 }, { hp: 6, dmg: 2 }],
+  sieve: [{ skill: { pay: { kind: "class", cls: "prime", count: 2, distinct: true } } }, { hp: 6, skill: { pay: { kind: "class", cls: "prime", count: 2, distinct: true } } }],
+  cube: [{ skill: { ops: [{ op: "dmgUp", n: 3 }], text: "이번 턴 이 유닛 피해 +3" } }],
+  zen: [{ skill: { pay: { kind: "class", cls: "any", count: 2 } } }],
+};

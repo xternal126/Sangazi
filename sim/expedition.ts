@@ -132,7 +132,7 @@ function playBattle(c: GameContent, run: RunState, log: [string, number][], m?: 
     botTurn(c, s, undefined, m);
     if (s.phase !== "player") break;
     const r = endTurn(c, s);
-    if (r.ok) countEvents(m, r.events);
+    if (r.ok) countEvents(m, r.events, s);
   }
   if (s.phase === "player") s.phase = "lost"; // 시간 초과는 패배로 본다
   log.push([currentNode(run)!.type, s.turn]);

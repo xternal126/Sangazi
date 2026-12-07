@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { playCard, useSkill } from "../src/core/battle";
+import { endTurn, playCard, useSkill } from "../src/core/battle";
 import { createRng } from "../src/core/rng";
 import { newRun, restUpgrade, rollCards, shopUpgrade, upgradeTo } from "../src/core/run";
 import { loadRun, serializeRun } from "../src/core/save";
-import type { BattleState, UnitCardDef } from "../src/core/types";
+import type { BattleState } from "../src/core/types";
 import { validateContent } from "../src/core/validate";
 import { buildContent, P_OPTS } from "../src/data/tension";
 import { UPGRADES } from "../src/data/upgrades";
@@ -46,19 +46,20 @@ describe("강화 효과", () => {
     expect(playCard(C, s, 900, s.field[0].uid).ok).toBe(true);
     expect(s.field[0].status.armor).toBe(1);
   });
-  it("고르기 기술: 가우스+는 원래 수를 남긴다", () => {
-    const s = arena(C, ["gauss+"], ["f1_even"]);
-    setBoard(s, [5]);
+  it("고르기 기술: 페르마+는 원래 수를 남긴다", () => {
+    const s = arena(C, ["fermat+"], ["f1_even"]);
+    setBoard(s, [8]);
     expect(useSkill(C, s, "u100", undefined, { pay: [0] }).ok).toBe(true);
-    expect(s.board.map((b) => b.n)[0]).toBe(5);
-    expect(s.board.length).toBe(2);
+    expect(s.board.map((b) => b.n)).toEqual([8, 11]);
   });
-  it("2단계: 짝수 기사++는 짝수 1개로 보호막 2, 생명 6", () => {
-    expect((C.cards["even++"] as UnitCardDef).hp).toBe(6);
-    const s = arena(C, ["even++"], ["f1_even"]);
-    setBoard(s, [4]);
-    expect(useSkill(C, s, "u100").ok).toBe(true);
-    expect(s.field[0].status.armor).toBe(2);
+  it("짝수 기사: 짝수 3개 → 강화 2개 → 2단계는 도발까지", () => {
+    const s = arena(C, ["even"], ["f1_even"]);
+    setBoard(s, [4, 6]);
+    expect(useSkill(C, s, "u100").ok).toBe(false);
+    const t = arena(C, ["even++"], ["f1_even"]);
+    setBoard(t, [4, 6]);
+    expect(useSkill(C, t, "u100").ok).toBe(true);
+    expect(t.field[0].status).toMatchObject({ armor: 1, taunt: true });
   });
   it("소멸 해제: 정리++는 소멸하지 않음", () => {
     expect(C.cards["cleanup+"].type === "spell" && C.cards["cleanup+"].exhaust).toBe(true);
@@ -87,5 +88,28 @@ describe("원정에서 강화", () => {
     sang.id = "sangaji+++";
     const again = loadRun(C, serializeRun(back))!;
     expect(again.deck.some((x) => x.id === "sangaji++")).toBe(true);
+  });
+});
+
+describe("유닛 재설계", () => {
+  it("쌍둥이: 쌍둥이 소수 쌍으로 마비와 피해 2", () => {
+    const s = arena(C, ["twin"], ["f1_even"]);
+    setBoard(s, [5, 7]);
+    const hp = s.enemies[0].hp;
+    expect(useSkill(C, s, "u100", s.enemies[0].uid).ok).toBe(true);
+    expect(s.enemies[0].status.stunned).toBe(true);
+    expect(s.enemies[0].hp).toBe(hp - 2);
+  });
+  it("유클리드: 최대공약수만큼 보호막 (최대 3)", () => {
+    const s = arena(C, ["euclid"], ["f1_even"]);
+    setBoard(s, [12, 18]);
+    expect(useSkill(C, s, "u100", undefined, { pay: [0, 1] }).ok).toBe(true);
+    expect(s.field[0].status.armor).toBe(3);
+  });
+  it("브라마굽타: 산판 3개 이하면 적 하나에게만 피해", () => {
+    const s = arena(C, ["brahma"], ["f1_even", "f1_odd"]);
+    setBoard(s, [1, 2]);
+    endTurn(C, s);
+    expect(s.enemies.map((e) => e.hp).reduce((a, b) => a + b)).toBe(5);
   });
 });

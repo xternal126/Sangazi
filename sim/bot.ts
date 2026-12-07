@@ -10,7 +10,7 @@ import {
 import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
 import { hitProb, judge } from "../src/core/judge";
-import type { BattleEvent, BattleState, Combatant, GameContent, SpellCardDef, Unit, UnitCardDef } from "../src/core/types";
+import type { BattleEvent, BattleState, BoardNum, Combatant, GameContent, SpellCardDef, Unit, UnitCardDef } from "../src/core/types";
 
 export type EventSink = (ev: BattleEvent[], s: BattleState) => void;
 
@@ -216,11 +216,67 @@ export interface Metrics {
   spells: Record<string, { hand: number; pay: number; used: number }>;
   /** 기술: 진영에 있던 턴 / 그중 비용을 낼 수 있던 턴 / 쓴 턴 */
   skills: Record<string, { field: number; pay: number; used: number }>;
+  /** 유닛(원본 id)별 실측: 진영 턴·공격·명중·준 피해·받은 피해·쓰러짐·기술·효과 발동 */
+  units: Record<string, UnitStat>;
+  uidCard: Record<string, string>;
+  /** 유닛이 진영에 있던 턴의 산판 표본 (턴 시작·끝): 비용 가능률을 어떤 비용으로든 다시 재려고 */
+  boards: Record<string, BoardSample[]>;
 }
-export const newMetrics = (): Metrics => ({ turns: 0, occ: 0, pushOut: 0, spells: {}, skills: {} });
+export interface BoardSample {
+  start: BoardNum[];
+  end: BoardNum[];
+  defs: number[];
+}
+export interface UnitStat {
+  turns: number;
+  attacks: number;
+  hits: number;
+  dealt: number;
+  taken: number;
+  targeted: number;
+  deaths: number;
+  skills: number;
+  trig: Record<string, number>;
+}
+export const newMetrics = (): Metrics => ({ turns: 0, occ: 0, pushOut: 0, spells: {}, skills: {}, units: {}, uidCard: {}, boards: {} });
+const baseId = (id: string) => id.replace(/\++$/, "");
+const ustat = (m: Metrics, id: string): UnitStat =>
+  (m.units[id] ??= { turns: 0, attacks: 0, hits: 0, dealt: 0, taken: 0, targeted: 0, deaths: 0, skills: 0, trig: {} });
 
-export function countEvents(m: Metrics | undefined, events: BattleEvent[]) {
-  if (m) for (const e of events) if (e.type === "pushOut") m.pushOut++;
+export function countEvents(m: Metrics | undefined, events: BattleEvent[], s?: BattleState) {
+  if (!m) return;
+  if (s) for (const u of s.field) m.uidCard[u.uid] = baseId(u.cardId);
+  const card = (uid: string) => (uid.startsWith("u") ? m.uidCard[uid] : undefined);
+  const fx = (uid: string, eff: string) => {
+    const id = card(uid);
+    if (id) ustat(m, id).trig[eff] = (ustat(m, id).trig[eff] ?? 0) + 1;
+  };
+  for (const e of events) {
+    if (e.type === "pushOut") m.pushOut++;
+    else if (e.type === "attack") {
+      const a = card(e.attacker), t = card(e.target);
+      if (a) {
+        const st = ustat(m, a);
+        st.attacks++;
+        if (e.hit) st.hits++;
+        st.dealt += e.damage;
+        for (const x of e.triggered) fx(e.attacker, x);
+      }
+      if (t) {
+        const st = ustat(m, t);
+        st.targeted++;
+        st.taken += e.damage;
+      }
+    } else if (e.type === "turnEndFx") fx(e.unit, e.effect);
+    else if (e.type === "board" && e.who.startsWith("u")) fx(e.who, "board:" + e.what);
+    else if (e.type === "skill") {
+      const id = card(e.unit);
+      if (id) ustat(m, id).skills++;
+    } else if (e.type === "destroyed") {
+      const id = card(e.target);
+      if (id) ustat(m, id).deaths++;
+    }
+  }
 }
 
 /** 플레이어 한 턴 (턴 종료 전까지) */
@@ -246,7 +302,7 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   };
   const act = (ev: BattleEvent[]) => {
     sink(ev, s);
-    countEvents(m, ev);
+    countEvents(m, ev, s);
     if (m) for (const e of ev) if (e.type === "spell") (m.spells[e.cardId] ??= { hand: 0, pay: 0, used: 0 }).used++;
     else if (e.type === "skill") used.add(e.unit);
     look();
@@ -254,6 +310,13 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   const sinkDeploy: EventSink = (ev) => act(ev);
   look();
   deploy(c, s, sinkDeploy);
+  if (m) {
+    countEvents(m, [], s);
+    for (const u of s.field) ustat(m, baseId(u.cardId)).turns++;
+  }
+  const startBoard = s.board.map((b) => ({ ...b }));
+  const startIds = s.field.map((u) => baseId(u.cardId));
+
   for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
     const sp = bestSpell(c, s);
     if (sp) {
@@ -271,6 +334,11 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
     act(r.events);
   }
   if (!m) return;
+  const sample = { start: startBoard, end: s.board.map((b) => ({ ...b })), defs: s.enemies.map((e) => e.def) };
+  for (const id of startIds) {
+    const arr = (m.boards[id] ??= []);
+    if (arr.length < 600) arr.push(sample);
+  }
   m.turns++;
   m.occ += s.board.length / boardSize(c, s);
   for (const [uid, ok] of handPay) {

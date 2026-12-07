@@ -62,7 +62,7 @@ export type EffectAction =
   // 턴 종료 공명 (플레이어가 턴을 끝낼 때, 적 차례 전)
   | { kind: "resPinDraw"; need: number } // 고정된 수 need개 이상 → 다음 턴 1장 더
   | { kind: "resSquareShot"; need: number; n: number } // 제곱수 need개 이상 → 무작위 적 피해 n
-  | { kind: "resEmptyNova"; max: number; n: number } // 산판 수 max개 이하 → 모든 적 피해 n
+  | { kind: "resEmptyNova"; max: number; n: number; single?: boolean } // 산판 수 max개 이하 → 모든 적 피해 n
   | { kind: "resPrimeArmor"; need: number } // 소수 need개 이상 → 생명이 가장 적은 아군 보호막 +1
   // 밀려날 때
   | { kind: "pushSquareArmor"; cap: number }; // 제곱수가 밀려나면 생명이 가장 적은 아군 보호막 +1 (턴당 cap)
@@ -169,6 +169,7 @@ export type SpellOp =
   | { op: "divideDef" } // 방어 수 ÷ x (나눠떨어질 때)
   | { op: "armorSqrt" } // 보호막 +√x
   | { op: "armor"; n: number }
+  | { op: "armorGcd"; cap: number } // 낸 두 수의 최대공약수만큼 보호막 (최대 cap)
   | { op: "dmgUp"; n: number } // 이번 턴 피해 +n
   | { op: "rollPlus"; n: number } // 다음 공격 주사윗값 +n
   // 적
@@ -177,6 +178,7 @@ export type SpellOp =
   | { op: "multiplyDef"; factor?: number } // factor 없으면 ×x
   | { op: "damage"; n: number; addMinPaid?: boolean }
   | { op: "stunIfDivides" } // x가 방어 수의 약수면 마비
+  | { op: "stun" } // 대상 마비
   | { op: "poison"; n: number };
 
 export interface SpellCardDef {
