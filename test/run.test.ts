@@ -202,8 +202,8 @@ describe("지휘력·층·무한 모드", () => {
     const back = loadRun(C, JSON.stringify(run))!;
     expect(back).toMatchObject({ version: RUN_VERSION, floor: 1, command: C.run.commandStart, endless: false, difficulty: "easy" });
   });
-  it("난이도: 지휘관 체력 30/10/5/1, v3 저장은 최대 체력으로 난이도 추정", () => {
-    expect(C.run.difficulties.map((d) => newRun(C, 1, d.id).maxHp)).toEqual([30, 10, 5, 1]);
+  it("난이도: 지휘관 체력 30/8/5/1, v3 저장은 최대 체력으로 난이도 추정", () => {
+    expect(C.run.difficulties.map((d) => newRun(C, 1, d.id).maxHp)).toEqual([30, 8, 5, 1]);
     expect(newRun(C, 1).difficulty).toBe("easy");
     const old = newRun(C, 2, "hard") as any;
     delete old.difficulty;

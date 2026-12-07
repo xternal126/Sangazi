@@ -6,7 +6,7 @@ export const RUN: RunConfig = {
   commanderHp: 30,
   difficulties: [
     { id: "easy", name: "쉬움", hp: 30 },
-    { id: "normal", name: "보통", hp: 10 },
+    { id: "normal", name: "보통", hp: 8 },
     { id: "hard", name: "어려움", hp: 5 },
     { id: "hell", name: "지옥", hp: 1 },
   ],

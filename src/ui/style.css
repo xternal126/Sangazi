@@ -133,6 +133,8 @@ button.end{background:var(--seal)}
 .flash{position:fixed;z-index:79;pointer-events:none;border-radius:6px;animation:fl .7s ease-out forwards}
 .flash.hit{background:rgba(166,48,60,.45)}
 .flash.miss{background:rgba(120,120,120,.3)}
+.hurtflash{position:fixed;inset:0;z-index:78;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,30,40,.18) 30%,rgba(190,20,30,.65) 100%);animation:hurt .9s ease-out forwards}
+@keyframes hurt{0%{opacity:0}12%{opacity:1}35%{opacity:.55}50%{opacity:.9}100%{opacity:0}}
 .stamp{position:fixed;z-index:81;pointer-events:none;width:54px;height:54px;border:3px solid var(--seal);color:var(--seal);border-radius:6px;font:900 26px/48px "Noto Serif KR",serif;text-align:center;transform:translate(-50%,-50%) rotate(-12deg);animation:stamp .8s ease-out forwards;background:rgba(255,253,246,.6)}
 @keyframes popf{0%{opacity:0;transform:translate(-50%,-20%) scale(.6)}20%{opacity:1;transform:translate(-50%,-60%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-130%)}}
 @keyframes fl{0%{opacity:1}100%{opacity:0}}

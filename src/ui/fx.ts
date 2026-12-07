@@ -33,6 +33,16 @@ export function popAt(uid: string, text: string, kind: "hit" | "miss" | "good") 
   spawn(`pop ${kind}`, { left: r.left + r.width / 2 + "px", top: r.top + r.height / 2 + "px" }, text, 1050);
 }
 
+/** 지휘관 피격: 화면 전체가 붉게 번쩍이고 (지원 기기면) 짧게 진동 */
+export function hurtFlash(dmg: number) {
+  spawn("hurtflash", {}, "", 900);
+  try {
+    navigator.vibrate?.(dmg >= 2 ? [80, 60, 120] : 90);
+  } catch {
+    /* 진동 미지원 */
+  }
+}
+
 /** 명중 시 도장 */
 export function stampAt(uid: string) {
   const r = rectOf(uid);

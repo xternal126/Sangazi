@@ -10,7 +10,7 @@ import { divisors } from "../core/numtheory";
 import { hitProb, hittingSums } from "../core/judge";
 import type { BattleCard, BattleEvent, BattleState, Combatant, Enemy, GameContent, NumClass, Unit } from "../core/types";
 import { cardHTML as cardView, sortCards } from "./cardview";
-import { popAt, sleep, stampAt, toast } from "./fx";
+import { hurtFlash, popAt, sleep, stampAt, toast } from "./fx";
 import { setSound, sfx, soundOn } from "./sfx";
 import { bitsHTML, emblemSVG, INK, RED, rodSVG } from "./svg";
 import { effectChips, eventText, pct, richText } from "./text";
@@ -292,6 +292,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           sfx("roll");
           await sleep(200);
           sfx("hurt");
+          hurtFlash(ev.damage);
           cmdHp -= ev.damage;
           const el = app.querySelector('[data-uid="cmd"]');
           if (el) el.textContent = `지휘관 ❤ ${Math.max(0, cmdHp)}/${s.commander.maxHp}`;

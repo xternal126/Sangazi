@@ -359,6 +359,10 @@ export function applyPatterns(c: GameContent) {
   sk("f1_shield", { pay: { kind: "class", cls: "square", count: 1 }, acts: [{ act: "armor", n: 1 }], text: "제곱수 1개 → 보호막 +1" });
   rg("f1_sentry", { at: half, dmg: 1, text: "피해 +1" });
   rg("f1_boss", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+  sk("f1_even", { pay: { kind: "class", cls: "even", count: 2, min: 4 }, acts: [{ act: "dmgUp", n: 1 }], cd: 3, text: "4 이상 짝수 2개 → 이번 턴 피해 +1" });
+  rg("f1_odd", { at: half, dmg: 1, text: "피해 +1" });
+  rg("f1_noise", { at: half, dmg: 1, text: "피해 +1" });
+  sk("f1_boss", { pay: { kind: "class", cls: "mersenne", count: 1, min: 3 }, acts: [{ act: "dmgUp", n: 1 }], cd: 3, text: "메르센 수(3 이상) 1개 → 이번 턴 피해 +1" });
   // 2층
   rg("f2_knight", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
   sk("f2_witch", { pay: { kind: "class", cls: "odd", count: 2 }, acts: [{ act: "hitUnits", n: 1 }], cd: 3, text: "홀수 2개 → 진영 유닛 모두 피해 1" });

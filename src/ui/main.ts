@@ -274,6 +274,7 @@ function battleScreen() {
     initialEvents: [],
     onChange: save,
     onEnd: () => {
+      lastLoss = Math.max(0, run!.hp - Math.max(0, run!.battle!.commander.hp));
       finishBattle(C, run!);
       go();
     },
@@ -287,11 +288,14 @@ function battleScreen() {
 
 /* ---------- 보상 ---------- */
 
+/** 방금 전투에서 잃은 지휘관 생명 (보상 화면에 표시) */
+let lastLoss = 0;
+
 function rewardScreen() {
   const rw = run!.reward!;
   show(
     `<h2>${rw.elite ? "☠ 정예 격파!" : "승리!"}</h2>
-    <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}${rw.command ? ` · <b>⚑ 지휘력 +${rw.command}</b>` : ""}<br>⚑ 지휘력 ${commandLabel()}</div>
+    <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}${lastLoss ? ` <b class="hitc">(이번 전투 -${lastLoss})</b>` : ""}${rw.command ? ` · <b>⚑ 지휘력 +${rw.command}</b>` : ""}<br>⚑ 지휘력 ${commandLabel()}</div>
     <div class="hint" style="text-align:center">카드 1장을 골라 덱에 추가${rw.boss ? " · 고르면 다음 층으로" : ""}</div>
     <div class="grid">${rw.cards.map((id, i) => cardHTML(C, { id }, { attrs: ` data-a="pick" data-i="${i}"` })).join("")}</div>
     <button class="big ghost" data-a="skip">건너뛰기</button>
