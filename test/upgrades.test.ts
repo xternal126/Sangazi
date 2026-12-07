@@ -138,3 +138,41 @@ describe("수 계열 개편", () => {
     expect(s.field[0].bonus).toBe(1);
   });
 });
+
+describe("적 패턴", () => {
+  it("소수 기사: 서로 다른 소수 2개를 연소해 보호막·피해 +, 다음 턴은 쉼", () => {
+    const s = arena(C, ["even"], ["f3_knight"]);
+    s.field[0].hp = 50;
+    s.field[0].maxHp = 50;
+    setBoard(s, [3, 5, 8]);
+    const r = endTurn(C, s);
+    expect(r.ok && r.events.some((e) => e.type === "enemySkill")).toBe(true);
+    expect(s.board.map((b) => b.n)).not.toContain(3);
+    expect(s.enemies[0].dmg).toBe(C.enemies.f3_knight.dmg); // 피해 +는 그 턴만
+    setBoard(s, [3, 5]);
+    const r2 = endTurn(C, s);
+    expect(r2.ok && r2.events.some((e) => e.type === "enemySkill")).toBe(false);
+  });
+  it("수를 먼저 써 버리면 기술이 막힌다", () => {
+    const s = arena(C, ["even"], ["f3_knight"]);
+    setBoard(s, [4, 8]);
+    const r = endTurn(C, s);
+    expect(r.ok && r.events.some((e) => e.type === "enemySkill")).toBe(false);
+  });
+  it("분노: 생명 절반 이하면 적 턴에 돌입, 방어 수가 바뀜", () => {
+    const s = arena(C, ["even"], ["f3_ghost"]);
+    const e = s.enemies[0];
+    e.hp = Math.floor(e.maxHp / 2);
+    const r = endTurn(C, s);
+    expect(r.ok && r.events.some((x) => x.type === "rage")).toBe(true);
+    expect(e.def).toBe(223);
+    expect(e.raged).toBe(true);
+  });
+  it("분노 두 번 공격", () => {
+    const s = arena(C, ["even", "even"], ["f2_knight"]);
+    for (const u of s.field) (u.def = 1), (u.hp = u.maxHp = 50);
+    s.enemies[0].hp = 1;
+    const r = endTurn(C, s);
+    expect(r.ok && r.events.filter((x) => x.type === "attack" || x.type === "commanderHit").length).toBe(2);
+  });
+});

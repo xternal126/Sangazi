@@ -2,7 +2,7 @@
  * 전투 화면. core 상태를 그리고, 입력을 core 행동으로 넘기고, 돌려받은 이벤트로 연출한다.
  */
 import {
-  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, findEnemy, findUnit, playCard, retreat, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, enemySkillPay, rageDue, findEnemy, findUnit, playCard, retreat, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../core/battle";
 import { boardSize, canPay, CLASS_NAME, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
@@ -88,6 +88,17 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       const ci = chargeIn(s, e);
       if (ci === 0 && chargeBroken(e) && !e.status.stunned) below += `<div class="intent">✋ 돌격 저지됨</div>`;
       else if (ci !== null && ci > 0) below += `<div class="intent dim">⚡ 돌격까지 ${ci}턴 (${e.charge}턴마다)</div>`;
+      const ed = c.enemies[e.enemyId];
+      if (ed?.skill) {
+        const pay = enemySkillPay(c, s, e);
+        if (pay) below += `<div class="intent skill">🔥 <b>기술 준비</b>: ${ed.skill.text} · 막으려면 먼저 쓰기: ${pay.map((i) => s.board[i].n).join("·")}</div>`;
+        else below += `<div class="intent dim">🔥 ${ed.skill.text}${(e.skillCd ?? 0) > 1 ? " (다음 턴 쉼)" : ""}</div>`;
+      }
+      if (ed?.rage) {
+        if (e.raged) below += `<div class="intent rage">😡 분노: ${ed.rage.text}</div>`;
+        else if (rageDue(c, e)) below += `<div class="intent rage">😡 <b>다음 적 턴 분노</b>: ${ed.rage.text}</div>`;
+        else below += `<div class="intent dim">😡 생명 ${Math.floor(e.maxHp * ed.rage.at)} 이하면 분노: ${ed.rage.text}</div>`;
+      }
       if (atk) {
         const p = hitProb(atk.dice, e.def, atk.status.transforms);
         const rg = sumRange(atk.dice);
@@ -296,6 +307,16 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
           await sleep(500);
           break;
         }
+        case "enemySkill":
+          sfx("turn");
+          popAt(ev.enemy, "🔥", "miss");
+          await sleep(700);
+          break;
+        case "rage":
+          sfx("hurt");
+          popAt(ev.enemy, "😡", "hit");
+          await sleep(700);
+          break;
         case "stunSkip":
           popAt(ev.target, "😵", "miss");
           await sleep(600);

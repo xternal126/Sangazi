@@ -57,6 +57,8 @@ export const VARIANTS: Record<string, TensionOpts> = {
   F2_familyHp14: { ...P_OPTS, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.4 } },
   F3_familyHp15: { ...P_OPTS, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.5 } },
   F4_familyChAll: { ...P_OPTS, family: true, enemyBuff: { charge: "all", every: 5, hp: 1.35 } },
+  G1_patterns: { ...P_OPTS, patterns: true },
+  G2_patternsNoHp: { ...P_OPTS, patterns: true, enemyBuff: { charge: "strong", every: 5 } },
 };
 
 const name = process.argv[2] ?? "A_now";
@@ -72,7 +74,16 @@ const m = newMetrics();
 let smart = 0, random = 0, hell = 0, normal = 0, hard = 0;
 for (let i = 0; i < RUNS; i++) smart += +simRun(c, 7777 + i, "smart", 0, undefined, m).win;
 for (let i = 0; i < RUNS; i++) random += +simRun(c, 7777 + i, "random").win;
-for (let i = 0; i < RUNS; i++) normal += +simRun(c, 6666 + i, "smart", 0, "normal").win;
+let bt = 0, bn = 0, bossT = 0, bossN = 0;
+for (let i = 0; i < RUNS; i++) {
+  const r = simRun(c, 6666 + i, "smart", 0, "normal");
+  normal += +r.win;
+  for (const [k, t] of r.battles) {
+    bt += t;
+    bn++;
+    if (k === "boss") (bossT += t), bossN++;
+  }
+}
 for (let i = 0; i < RUNS; i++) hard += +simRun(c, 4444 + i, "smart", 0, "hard").win;
 for (let i = 0; i < RUNS; i++) hell += +simRun(c, 5555 + i, "smart", 0, "hell").win;
 
@@ -86,6 +97,8 @@ console.log(
     hell: hell / RUNS,
     normal: normal / RUNS,
     hard: hard / RUNS,
+    turnsPerBattle: bt / Math.max(1, bn),
+    turnsPerBoss: bossT / Math.max(1, bossN),
     occ: m.occ / m.turns,
     pushPerTurn: m.pushOut / m.turns,
     spells: m.spells,

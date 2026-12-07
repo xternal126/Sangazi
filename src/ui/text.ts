@@ -51,7 +51,12 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
       if (ev.extraAttack && !ev.killed) t += " ⟳추가 공격";
       return t;
     }
+    case "enemySkill":
+      return `🔥 <b>${name(ev.enemy)}</b> 기술: ${ev.paid.join("·")} 연소 → ${ev.text.replace(/^.*→\s*/, "")}`;
+    case "rage":
+      return `😡 <b>${name(ev.enemy)}</b> 분노! ${ev.text}`;
     case "commanderHit":
+      if (ev.skill) return `🔥 <b>${name(ev.attacker)}</b> → 지휘관 <b class="hitc">-${ev.damage}</b>`;
       return `<b>${name(ev.attacker)}</b> 🎲${ev.sum} → ${ev.charge ? "⚡돌격! " : ""}지휘관 직격 <b class="hitc">-${ev.damage}</b>`;
     case "spellHit":
       return `✦ ${name(ev.target)} <b class="hitc">-${ev.damage}</b>${ev.killed ? " 💀" : ""}`;

@@ -2,7 +2,7 @@
  * 산판의 긴장 (기획서 12장) 가안 로스터. 현행 CONTENT에 옵션별로 덧붙인 GameContent를 만든다.
  * 시뮬 실험(sim/tension.ts)과 체험판 빌드(dist/sangaji-tension.html)에서 쓴다. 본편 데이터는 바꾸지 않는다.
  */
-import type { CardDef, Cost, EffectDef, EnemyDef, GameContent, SkillDef, SpellCardDef, UnitCardDef } from "../core/types";
+import type { CardDef, Cost, EffectDef, EnemyDef, EnemyRage, EnemySkill, GameContent, SkillDef, SpellCardDef, UnitCardDef } from "../core/types";
 import { CONTENT } from "./index";
 import { FAMILY_UPGRADES, REWORK_UPGRADES, UpPatch, UPGRADES } from "./upgrades";
 
@@ -30,6 +30,8 @@ export interface TensionOpts {
   rework?: boolean;
   /** 카드 고유 강화 (src/data/upgrades.ts) */
   upgrades?: boolean;
+  /** 적 패턴: 수를 연소하는 적 기술 + 분노 (applyPatterns) */
+  patterns?: boolean;
   /** 수 계열 개편: 계열 유닛 기술·계열 주문이 산판의 같은 계열 수 개수만큼 강해짐 (docs/units.md) */
   family?: boolean;
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
@@ -38,7 +40,7 @@ export interface TensionOpts {
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.25 } };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, family: true, patterns: true, enemyBuff: { charge: "strong", every: 5 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -253,6 +255,7 @@ export function buildContent(o: TensionOpts): GameContent {
   }
   if (o.rework) applyRework(c);
   if (o.family) applyFamily(c);
+  if (o.patterns) applyPatterns(c);
   // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
   if (o.upgrades) addUpgrades(c, { ...UPGRADES, ...(o.rework ? REWORK_UPGRADES : {}), ...(o.family ? FAMILY_UPGRADES : {}) });
   return c;
@@ -343,4 +346,38 @@ export function applyFamily(c: GameContent) {
   spell("widen", { pay: { kind: "class", cls: "square", count: 1 }, ops: [{ op: "boardPlus" }, { op: "draw", n: 1 }], text: "이번 전투 동안 산판 +1칸. 1장 뽑기" });
   spell("spiral", { pay: { kind: "fibRun", len: 2 } });
   spell("factorize", { pay: { kind: "class", cls: "composite", count: 1, min: 8 }, ops: [{ op: "placeFactors" }, { op: "draw", n: 1 }], text: "연소한 수의 소인수들을 추가 (12→2·2·3). 1장 뽑기" });
+}
+
+/* ---------------- 적 패턴 (생명을 늘리지 않고 행동을 다양하게) ----------------
+ * 기술: 적 턴 시작에 산판에서 조건에 맞는 수를 연소해 발동 → 플레이어가 그 수를 먼저 써 버리면 막힘.
+ * 분노: 생명이 절반 이하가 되면 (적 턴 시작에) 한 번 돌입. 피해 +, 공격 횟수 +, 방어 수가 바뀜 등. */
+export function applyPatterns(c: GameContent) {
+  const sk = (id: string, x: EnemySkill) => c.enemies[id] && (c.enemies[id].skill = x);
+  const rg = (id: string, x: EnemyRage) => c.enemies[id] && (c.enemies[id].rage = x);
+  const half = 0.5;
+  // 1층: 하나씩 배우기
+  sk("f1_shield", { pay: { kind: "class", cls: "square", count: 1 }, acts: [{ act: "armor", n: 1 }], text: "제곱수 1개 → 보호막 +1" });
+  rg("f1_sentry", { at: half, dmg: 1, text: "피해 +1" });
+  rg("f1_boss", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+  // 2층
+  rg("f2_knight", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+  sk("f2_witch", { pay: { kind: "class", cls: "odd", count: 2 }, acts: [{ act: "hitUnits", n: 1 }], cd: 3, text: "홀수 2개 → 진영 유닛 모두 피해 1" });
+  sk("f2_press", { pay: { kind: "class", cls: "any", count: 2, min: 5 }, acts: [{ act: "hitUnits", n: 1 }], cd: 3, text: "5 이상인 수 2개 → 진영 유닛 모두 피해 1" });
+  sk("f2_auditor", { pay: { kind: "class", cls: "any", count: 1, min: 6 }, acts: [{ act: "hitCommander", n: 1 }], text: "6 이상인 수 1개 → 지휘관 피해 1" });
+  rg("f2_sealer", { at: half, dmg: 1, text: "피해 +1" });
+  rg("f2_shuffler", { at: half, def: 31, text: "방어 수 30 → 31 (소수)" });
+  sk("f2_boss_c", { pay: { kind: "class", cls: "prime", count: 2, distinct: true }, acts: [{ act: "allArmor", n: 1 }], text: "서로 다른 소수 2개 → 모든 적 보호막 +1" });
+  rg("f2_boss_c", { at: half, dmg: 1, text: "피해 +1" });
+  rg("f2_boss_p", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+  // 3층
+  sk("f3_knight", { pay: { kind: "class", cls: "prime", count: 2, distinct: true }, acts: [{ act: "armor", n: 1 }, { act: "dmgUp", n: 1 }], text: "서로 다른 소수 2개 → 보호막 +1, 이번 턴 피해 +1" });
+  rg("f3_peano", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+  sk("f3_forget", { pay: { kind: "class", cls: "any", count: 2 }, acts: [{ act: "dmgUp", n: 1 }], text: "수 2개 → 이번 턴 피해 +1" });
+  sk("f3_hcn", { pay: { kind: "divisorOf", n: 120, count: 3, min: 2 }, acts: [{ act: "heal", n: 2 }], cd: 3, text: "120의 약수(2 이상) 3개 → 생명 +2" });
+  rg("f3_ghost", { at: half, def: 223, dmg: 1, text: "방어 수 221 → 223 (소수), 피해 +1" });
+  sk("f3_cap99", { pay: { kind: "class", cls: "any", count: 1, min: 7 }, acts: [{ act: "dmgUp", n: 1 }], text: "7 이상인 수 1개 → 이번 턴 피해 +1" });
+  sk("f3_boss_g", { pay: { kind: "class", cls: "even", count: 2, min: 4 }, acts: [{ act: "allArmor", n: 1 }], text: "4 이상 짝수 2개 → 모든 적 보호막 +1" });
+  rg("f3_boss_g", { at: half, dmg: 1, text: "피해 +1" });
+  sk("f3_boss_m", { pay: { kind: "class", cls: "mersenne", count: 2, min: 3 }, acts: [{ act: "hitUnits", n: 1 }], cd: 3, text: "메르센 수(3 이상) 2개 → 진영 유닛 모두 피해 1" });
+  rg("f3_boss_m", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
 }

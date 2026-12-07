@@ -231,6 +231,41 @@ export interface EnemyDef {
   summon?: { every: number; enemy: string; max: number };
   /** 돌격: n번째 적 턴마다 도발을 무시하고 지휘관을 직격 */
   charge?: number;
+  /** 적 기술: 적 턴 시작에 산판의 수로 비용을 낼 수 있으면 연소하고 발동 */
+  skill?: EnemySkill;
+  /** 분노: 생명이 최대의 at 이하로 떨어지면 (적 턴 시작에) 한 번 돌입 */
+  rage?: EnemyRage;
+}
+
+export type EnemyAct =
+  | { act: "armor"; n: number } // 자기 보호막
+  | { act: "heal"; n: number } // 자기 회복
+  | { act: "allArmor"; n: number } // 모든 적 보호막
+  | { act: "hitUnits"; n: number } // 진영 유닛 모두 피해 (보호막이 먼저 막음)
+  | { act: "hitCommander"; n: number } // 지휘관 피해
+  | { act: "dmgUp"; n: number }; // 이번 적 턴 공격 피해 +n
+
+export interface EnemySkill {
+  pay: Cost;
+  acts: EnemyAct[];
+  /** 쓴 뒤 다시 쓰기까지 적 턴 수 (기본 2 = 한 턴 쉼) */
+  cd?: number;
+  /** 화면 설명 (비용 → 효과) */
+  text: string;
+}
+
+export interface EnemyRage {
+  /** 최대 생명 대비 비율 (0.5 = 절반 이하) */
+  at: number;
+  /** 피해 + */
+  dmg?: number;
+  /** 매 턴 공격 횟수 + */
+  attacks?: number;
+  /** 돌입할 때 보호막 */
+  armor?: number;
+  /** 돌입할 때 방어 수가 이 수로 바뀜 */
+  def?: number;
+  text: string;
 }
 
 export type EnemyGimmick =
@@ -373,6 +408,12 @@ export interface Enemy extends Combatant {
   charge?: number;
   /** 플레이어 턴 시작 때 생명 (이보다 줄면 돌격 저지) */
   chargeHp?: number;
+  /** 적 기술 재사용까지 남은 적 턴 */
+  skillCd?: number;
+  /** 분노 돌입함 */
+  raged?: boolean;
+  /** 이번 적 턴 피해 + (기술) */
+  dmgUp?: number;
 }
 
 /** 덱의 카드 한 장. die는 영구 개조된 주사위 (없으면 원본) */
@@ -459,7 +500,7 @@ export type BattleEvent =
       revived: boolean;
     }
   | { type: "spellHit"; target: string; damage: number; killed: boolean }
-  | { type: "commanderHit"; attacker: string; damage: number; sum: number ; charge?: boolean }
+  | { type: "commanderHit"; attacker: string; damage: number; sum: number; charge?: boolean; skill?: boolean }
   | { type: "place"; n: number; from: "ally" | "enemy" }
   | { type: "pushOut"; n: number }
   /** 산판 변화. who = 유닛·적 uid 또는 카드 id, what = 설명 키 */
@@ -468,6 +509,8 @@ export type BattleEvent =
   | { type: "stunSkip"; target: string }
   | { type: "destroyed"; target: string }
   | { type: "summon"; enemy: string }
+  | { type: "enemySkill"; enemy: string; paid: number[]; text: string }
+  | { type: "rage"; enemy: string; text: string }
   | { type: "won" }
   | { type: "lost" };
 

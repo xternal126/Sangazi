@@ -591,7 +591,7 @@ function dexOv() {
   const u = (r: number) => (id: string) => C.cards[id].type === "unit" && C.cards[id].rarity === r;
   const sp = (t: string) => (id: string) => { const d = C.cards[id]; return d.type === "spell" && d.target === t; };
   const enemies = Object.values(C.enemies)
-    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + richText(C.effects[x].text)).join("")}${e.note ? " · " + richText(e.note) : ""}</span></span></div>`)
+    .map((e) => `<div class="enc" style="cursor:default"><span class="ems"><span>${emblemSVG(e.def, RED)}</span></span><span><span class="d">${e.def}</span> ${e.name}${e.boss ? " 👑" : ""}<br><span class="hint">${e.dice.join("+")} · ❤${e.hp} ⚔${e.dmg}${e.effects.map((x) => " · " + richText(C.effects[x].text)).join("")}${e.note ? " · " + richText(e.note) : ""}${e.skill ? " · 🔥 " + e.skill.text : ""}${e.rage ? ` · 😡 생명 절반 이하: ${e.rage.text}` : ""}</span></span></div>`)
     .join("");
   openOv(
     `<h2>카드 도감</h2><div class="hint" style="text-align:center">${hasUpgrades(C) ? "‘강화’ 표시 카드를 누르면 단계별 강화를 봅니다 · " : ""}◆ 고급 · ◆◆ 희귀 · 시작 덱: ${[...new Set(C.run.starterDeck)].map((id) => C.cards[id].name).join(", ")}</div>

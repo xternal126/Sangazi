@@ -184,6 +184,70 @@ export function enemyIntent(s: BattleState, e: Enemy): Intent {
   return { kind: "unit", target: best.uid, prob: bp };
 }
 
+/** 적 기술: 지금 쓸 수 있으면 낼 수의 위치 (재사용 대기·마비면 null). 화면 의도와 적 턴이 같이 씀 */
+export function enemySkillPay(c: GameContent, s: BattleState, e: Enemy): number[] | null {
+  const sk = c.enemies[e.enemyId]?.skill;
+  if (!sk || e.status.stunned || (e.skillCd ?? 0) > 1) return null;
+  return payCandidates(s, sk.pay, e)[0] ?? null;
+}
+
+/** 분노 돌입 조건 (아직 돌입 전이고 생명이 기준 이하) */
+export function rageDue(c: GameContent, e: Enemy): boolean {
+  const r = c.enemies[e.enemyId]?.rage;
+  return !!r && !e.raged && e.hp <= e.maxHp * r.at;
+}
+
+function enterRage(c: GameContent, e: Enemy, events: BattleEvent[]) {
+  const r = c.enemies[e.enemyId].rage!;
+  e.raged = true;
+  if (r.dmg) e.dmg += r.dmg;
+  if (r.armor) e.status.armor += r.armor;
+  if (r.def) e.def = e.baseDef = r.def;
+  events.push({ type: "rage", enemy: e.uid, text: r.text });
+}
+
+function useEnemySkill(c: GameContent, s: BattleState, e: Enemy, events: BattleEvent[]) {
+  const sk = c.enemies[e.enemyId]?.skill;
+  if (!sk) return;
+  const idx = enemySkillPay(c, s, e);
+  if (e.skillCd) e.skillCd--;
+  if (!idx) return;
+  const paid = idx.map((i) => s.board[i].n);
+  events.push({ type: "board", who: e.uid, what: "pay", before: paid, after: [] });
+  removeAt(s, idx);
+  e.skillCd = sk.cd ?? 2;
+  events.push({ type: "enemySkill", enemy: e.uid, paid, text: sk.text });
+  for (const a of sk.acts) {
+    switch (a.act) {
+      case "armor":
+        e.status.armor += a.n;
+        break;
+      case "heal":
+        e.hp = Math.min(e.maxHp, e.hp + a.n);
+        break;
+      case "allArmor":
+        for (const o of s.enemies) o.status.armor += a.n;
+        break;
+      case "dmgUp":
+        e.dmg += a.n;
+        e.dmgUp = (e.dmgUp ?? 0) + a.n;
+        break;
+      case "hitCommander":
+        s.commander.hp -= a.n;
+        events.push({ type: "commanderHit", attacker: e.uid, damage: a.n, sum: 0, skill: true });
+        break;
+      case "hitUnits":
+        for (const u of [...s.field]) {
+          if (u.hp <= 0) continue;
+          const { killed, absorbed } = applyDamage(u, a.n);
+          events.push({ type: "spellHit", target: u.uid, damage: a.n - absorbed, killed });
+          if (killed) destroyUnit(s, u, events);
+        }
+        break;
+    }
+  }
+}
+
 /* ---------------- 내부 처리 ---------------- */
 
 function drawCards(c: GameContent, s: BattleState, n: number): number {
@@ -958,11 +1022,17 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
 
   for (const e of [...s.enemies]) {
     if (!s.enemies.includes(e)) continue;
+    if (rageDue(c, e)) enterRage(c, e, events);
     if (e.status.stunned) {
       e.status.stunned = false;
+      if (e.skillCd) e.skillCd--;
       events.push({ type: "stunSkip", target: e.uid });
       continue;
     }
+    useEnemySkill(c, s, e, events);
+    if (checkEnd(s, events)) return { ok: true, events };
+    const times = 1 + (e.raged ? c.enemies[e.enemyId].rage?.attacks ?? 0 : 0);
+    for (let k = 0; k < times && s.enemies.includes(e); k++)
     for (let n = 0; n <= c.rules.maxExtraAttacks; n++) {
       const intent = enemyIntent(s, e);
       if (intent.kind !== "unit") {
@@ -979,6 +1049,11 @@ export function endTurn(c: GameContent, s: BattleState): ActionResult {
       if (ev.killed) destroyUnit(s, t, events);
       if (!ev.extraAttack || !s.enemies.includes(e)) break;
     }
+    if (e.dmgUp) {
+      e.dmg -= e.dmgUp;
+      e.dmgUp = 0;
+    }
+    if (checkEnd(s, events)) return { ok: true, events };
     enemyGimmick(c, s, e, events);
     if (checkEnd(s, events)) return { ok: true, events };
   }

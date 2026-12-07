@@ -5,12 +5,12 @@
  */
 import { boardSize, canPay, countClass, longestRun } from "../src/core/board";
 import {
-  attack, canAttack, damageReduction, enemyIntent, payOptions, playCard, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../src/core/battle";
 import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
 import { hitProb, judge } from "../src/core/judge";
-import type { BattleEvent, BattleState, BoardNum, Combatant, GameContent, SpellCardDef, Unit, UnitCardDef } from "../src/core/types";
+import type { BattleEvent, BattleState, BoardNum, Combatant, Enemy, GameContent, SpellCardDef, Unit, UnitCardDef } from "../src/core/types";
 
 export type EventSink = (ev: BattleEvent[], s: BattleState) => void;
 
@@ -69,6 +69,21 @@ function payableSpells(c: GameContent, s: BattleState, except?: number): number 
   return n;
 }
 
+/** 적 기술이 다음 적 턴에 발동할 수 있으면 그 위협 (산판의 수를 먼저 써서 막을 가치) */
+function enemySkillThreat(c: GameContent, s: BattleState, e: Enemy): number {
+  const sk = c.enemies[e.enemyId]?.skill;
+  if (!sk || !enemySkillPay(c, s, e)) return 0;
+  let t = 0;
+  for (const a of sk.acts) {
+    if (a.act === "hitCommander") t += a.n * 1.5 + (s.commander.hp <= a.n ? 20 : 0);
+    else if (a.act === "hitUnits") t += a.n * s.field.length * 0.6;
+    else if (a.act === "dmgUp") t += a.n * 0.7;
+    else if (a.act === "allArmor") t += a.n * s.enemies.length * 0.5;
+    else t += a.n * 0.5;
+  }
+  return t;
+}
+
 /**
  * 상태 평가값 = 아군 공격 기대 피해 − 적 위협 + 산판 가치.
  * now=true: 이번 턴에 아직 할 수 있는 공격만. now=false: 다음 턴들의 잠재력.
@@ -86,6 +101,7 @@ export function evaluate(c: GameContent, s: BattleState, now = true): number {
     if (e.hp <= 0) continue;
     const it = enemyIntent(s, e);
     if (it.kind === "commander") threat += e.dmg * 1.5;
+    threat += enemySkillThreat(c, s, e);
     if (it.kind !== "unit") continue;
     const t = s.field.find((u) => u.uid === it.target)!;
     const dmg = Math.max(0, e.dmg - damageReduction(c, s, t) - t.status.armor);
