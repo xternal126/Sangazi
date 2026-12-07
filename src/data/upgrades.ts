@@ -25,6 +25,7 @@ export const UPGRADES: Record<string, UpPatch[]> = {
   pledge: [{ pay: any(2), text: "고른 수를 고정. 턴이 끝날 때 모두 남아 있으면 다음 턴 2장 더 뽑기" }],
   taunt: [{ ops: [{ op: "taunt" }, { op: "armor", n: 1 }], text: "다음 적 턴에 적이 이 아군만 노림. 보호막 +1" }],
   empty: [{ ops: [{ op: "draw", n: 2 }], text: "2장 뽑기" }],
+  eraser: [{ ops: [{ op: "erase" }, { op: "draw", n: 1 }], text: "산판의 수를 최대 3개 골라 지우고 1장 뽑기 (수를 먼저 탭해 고르기)" }],
   bless: [{ pay: { kind: "class", cls: "prime", count: 1 } }],
   master_key: [{ ops: [{ op: "keyOne" }, { op: "dmgUp", n: 1 }], text: "아군 하나의 다음 공격 주사윗값을 1로 (반드시 명중). 이번 턴 피해 +1" }],
   induction: [{ keep: true, text: "3장 뽑기 (수는 남음)" }],
