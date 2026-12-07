@@ -126,6 +126,7 @@ export type Cost =
   | { kind: "fibRun"; len: number } // 연속한 피보나치 항
   | { kind: "sum"; min: number } // 합이 min 이상
   | { kind: "all"; min: number } // 산판 전부 (min개 이상)
+  | { kind: "upTo"; count: number } // 아무 수 1~count개 (플레이어가 골라 지움)
   | { kind: "targetDivisor"; count: number; min?: number } // 대상 적 방어 수의 약수
   | { kind: "divisorOf"; n: number; count: number; min?: number }; // 정해진 수의 약수
 
@@ -147,6 +148,7 @@ export type SpellOp =
   | { op: "pin" } // 낸 수를 고정 (keep 비용과 함께)
   | { op: "boardPlus" } // 이번 전투 산판 +1칸
   | { op: "draw"; n: number }
+  | { op: "erase" } // 효과 없음: 낸 수를 지우는 것 자체가 목적
   | { op: "damageAll"; n: number; stunPrime?: boolean }
   | { op: "placeFibPair" } // 낸 이웃 피보나치 두 수의 다음 두 항
   | { op: "placeSumPinned" } // 낸 수들의 합을 고정해서

@@ -73,6 +73,7 @@ function burnCount(p: Cost): number {
     case "run": case "fibRun": return p.len;
     case "sum": return Math.ceil(p.min / 8);
     case "all": return p.min;
+    case "upTo": return p.count;
     default: return 1;
   }
 }

@@ -58,6 +58,10 @@ export const VARIANTS: Record<string, TensionOpts> = {
   F3_familyHp15: { ...P_OPTS, family: true, enemyBuff: { charge: "strong", every: 5, hp: 1.5 } },
   F4_familyChAll: { ...P_OPTS, family: true, enemyBuff: { charge: "all", every: 5, hp: 1.35 } },
   G1_patterns: { ...P_OPTS, patterns: true },
+  E0_noEraser: { ...P_OPTS, eraser: { mode: "off" } },
+  E1_pool3: { ...P_OPTS, eraser: { mode: "pool", n: 3 } },
+  E2_start3: { ...P_OPTS, eraser: { mode: "start", n: 3 } },
+  E3_start2: { ...P_OPTS, eraser: { mode: "start", n: 2 } },
   G2_patternsNoHp: { ...P_OPTS, patterns: true, enemyBuff: { charge: "strong", every: 5 } },
 };
 

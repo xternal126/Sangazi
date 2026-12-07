@@ -34,6 +34,8 @@ export interface TensionOpts {
   patterns?: boolean;
   /** 수 계열 개편: 계열 유닛 기술·계열 주문이 산판의 같은 계열 수 개수만큼 강해짐 (docs/units.md) */
   family?: boolean;
+  /** 지우개(무료, 수 최대 n개 지움): off=빼기, pool=보상에만, start=시작 덱에 1장 */
+  eraser?: { mode: "off" | "pool" | "start"; n?: number };
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
 }
 
@@ -153,6 +155,7 @@ const MORE_CARDS: CardDef[] = [
   { type: "spell", id: "retort", name: "응수", rarity: 0, target: "enemy", pay: { kind: "class", cls: "enemy", count: 2 }, ops: [{ op: "damage", n: 2 }], text: "적 하나에게 피해 2" },
   { type: "spell", id: "master_key", name: "만능 열쇠", rarity: 2, target: "ally", pay: { kind: "class", cls: "any", count: 1, max: 1 }, ops: [{ op: "keyOne" }], text: "아군 하나의 다음 공격 주사윗값을 1로 (반드시 명중)" },
   { type: "spell", id: "empty", name: "비움", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 3 }, ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" },
+  { type: "spell", id: "eraser", name: "지우개", rarity: 0, target: "none", pay: { kind: "upTo", count: 3 }, ops: [{ op: "erase" }], text: "산판의 수를 최대 3개 골라 지움 (수를 먼저 탭해 고르기). 적 기술 막기용" },
 ];
 
 const NEW_ENEMIES: EnemyDef[] = [
@@ -256,6 +259,17 @@ export function buildContent(o: TensionOpts): GameContent {
   if (o.rework) applyRework(c);
   if (o.family) applyFamily(c);
   if (o.patterns) applyPatterns(c);
+  if (c.cards.eraser) {
+    const er = o.eraser ?? { mode: "off" };
+    if (er.mode === "off") delete c.cards.eraser;
+    else {
+      const d = c.cards.eraser as SpellCardDef;
+      const n = er.n ?? 3;
+      d.pay = { kind: "upTo", count: n };
+      d.text = `산판의 수를 최대 ${n}개 골라 지움 (수를 먼저 탭해 고르기). 적 기술 막기용`;
+      if (er.mode === "start") c.run = { ...c.run, starterDeck: [...c.run.starterDeck, "eraser"] };
+    }
+  }
   // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
   if (o.upgrades) addUpgrades(c, { ...UPGRADES, ...(o.rework ? REWORK_UPGRADES : {}), ...(o.family ? FAMILY_UPGRADES : {}) });
   return c;

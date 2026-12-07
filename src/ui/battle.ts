@@ -138,6 +138,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
 
   /** 지불 미리보기: prefer를 포함하는 첫 후보 */
   function previewPay(d: Castable, target?: Combatant | null): number[] {
+    if (d.pay.kind === "upTo") return prefer;
     const cands = payCandidates(s, d.pay, target);
     if (d.pay.kind === "class" && d.pay.count === 1) cands.sort((a, b) => s.board[b[0]].n - s.board[a[0]].n);
     return cands.find((x) => prefer.every((i) => x.includes(i))) ?? [];
@@ -442,6 +443,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       }
       if (b.seal) return toast("봉인된 수는 낼 수 없습니다");
       if (prefer.includes(i)) prefer = prefer.filter((x) => x !== i);
+      else if (d.pay.kind === "upTo" && prefer.length >= d.pay.count) return toast(`최대 ${d.pay.count}개까지 고를 수 있습니다`);
       else {
         const next = [...prefer, i];
         const pc = d.pay.kind === "targetDivisor" ? s.enemies.flatMap((e) => payCandidates(s, d.pay, e)) : payCandidates(s, d.pay, tg);
@@ -508,6 +510,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (d.type !== "spell") return;
     if (d.target !== side) return toast(d.target === "none" ? "카드를 한 번 더 탭하면 사용" : d.target === "enemy" ? "적 유닛을 탭하세요" : "아군 유닛을 탭하세요");
     const tgt = uid ? (findUnit(s, uid) ?? findEnemy(s, uid) ?? null) : null;
+    if (d.pay.kind === "upTo" && !prefer.length) return toast(`지울 수를 먼저 탭하세요 (최대 ${d.pay.count}개)`);
     const pay = choosePayment(c, s, d, tgt, { prefer });
     const r = playCard(c, s, k.uid, uid, { prefer });
     if (!r.ok) return toast(r.reason);

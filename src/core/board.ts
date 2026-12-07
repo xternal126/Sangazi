@@ -214,6 +214,11 @@ export function payCandidates(s: BattleState, cost: Cost, target?: Combatant | n
     }
     case "all":
       return idx.length >= cost.min ? [idx] : [];
+    case "upTo": {
+      // 많이 지우는 조합부터 (UI는 탭한 수만 정확히 지정)
+      for (let k = Math.min(cost.count, idx.length); k >= 1; k--) combos(idx, k, out, 400);
+      return out;
+    }
   }
 }
 
@@ -265,6 +270,8 @@ export function costLabel(cost: Cost): string {
       return `합 ${cost.min} 이상`;
     case "all":
       return `산판 전부(${cost.min}개 이상)`;
+    case "upTo":
+      return `무료 · 고른 수 최대 ${cost.count}개`;
   }
 }
 

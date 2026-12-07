@@ -186,7 +186,7 @@ function bestSpell(c: GameContent, s: BattleState) {
       d.target === "ally" ? s.field.map((u) => u.uid) : d.target === "enemy" ? s.enemies.map((e) => e.uid) : [undefined];
     for (const t of targets) {
       const tc = t ? [...s.field, ...s.enemies].find((x) => x.uid === t)! : null;
-      for (const p of payOptions(c, s, d, tc, 6)) {
+      for (const p of d.pay.kind === "upTo" ? erasePicks(c, s, d.pay.count) : payOptions(c, s, d, tc, 6)) {
         const sc = clone(s);
         const r = playCard(c, sc, k.uid, t, { pay: p.idx });
         if (!r.ok) continue;
@@ -377,4 +377,13 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
 function canPayAny(c: GameContent, s: BattleState, pay: SpellCardDef["pay"], self?: Combatant): boolean {
   if (pay.kind === "targetDivisor") return s.enemies.some((e) => canPay(s, pay, e));
   return canPay(s, pay, self);
+}
+
+/** 지우개 후보: 적 기술이 연소할 수들 (각각, 그리고 합쳐서 count개 이하면 함께) */
+function erasePicks(c: GameContent, s: BattleState, count: number): { idx: number[] }[] {
+  const sets = s.enemies.map((e) => enemySkillPay(c, s, e)).filter((x): x is number[] => !!x && x.length <= count);
+  const out = sets.map((idx) => ({ idx }));
+  const all = [...new Set(sets.flat())];
+  if (sets.length > 1 && all.length <= count) out.push({ idx: all });
+  return out;
 }

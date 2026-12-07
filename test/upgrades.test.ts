@@ -153,6 +153,18 @@ describe("적 패턴", () => {
     const r2 = endTurn(C, s);
     expect(r2.ok && r2.events.some((e) => e.type === "enemySkill")).toBe(false);
   });
+  it("지우개: 고른 수만 지우고, 최대 개수를 넘지 않음", () => {
+    const CE = buildContent({ ...P_OPTS, eraser: { mode: "pool", n: 3 } });
+    const s = arena(CE, ["even"], ["f3_knight"]);
+    setBoard(s, [3, 5, 8, 9]);
+    s.hand.push({ uid: 999, id: "eraser" });
+    expect(playCard(CE, s, 999, undefined, { pay: [0, 1, 2, 3] }).ok).toBe(false);
+    const r = playCard(CE, s, 999, undefined, { prefer: [0, 1] });
+    expect(r.ok).toBe(true);
+    expect(s.board.map((b) => b.n)).toEqual([8, 9]);
+    const r2 = endTurn(CE, s);
+    expect(r2.ok && r2.events.some((e) => e.type === "enemySkill")).toBe(false);
+  });
   it("수를 먼저 써 버리면 기술이 막힌다", () => {
     const s = arena(C, ["even"], ["f3_knight"]);
     setBoard(s, [4, 8]);

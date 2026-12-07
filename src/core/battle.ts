@@ -680,6 +680,7 @@ export function choosePayment(
   target: Combatant | null,
   o: PlayOpts = {},
 ): PayChoice | string {
+  if (!o.pay && d.pay.kind === "upTo" && o.prefer?.length) o = { ...o, pay: o.prefer.slice(0, d.pay.count) };
   if (o.pay) {
     const ok = payCandidates(s, d.pay, target).some((x) => x.length === o.pay!.length && x.every((i) => o.pay!.includes(i)));
     if (!ok) return "그 수로는 낼 수 없습니다";

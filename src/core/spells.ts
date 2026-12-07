@@ -17,6 +17,7 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   pin: "none",
   boardPlus: "none",
   draw: "none",
+  erase: "none",
   damageAll: "none",
   placeFibPair: "none",
   placeSumPinned: "none",
@@ -80,6 +81,7 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
   };
   switch (op.op) {
     case "draw":
+    case "erase":
       return null;
     case "placeFactors": {
       if (x === undefined || x < 4 || isPrime(x)) return "합성수가 필요합니다";
