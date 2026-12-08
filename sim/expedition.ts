@@ -17,8 +17,8 @@ import CARD_VALUES from "./card-values.json";
 
 /** 측정한 카드 가치 (죽은 카드 대비, sim/cardvalue-table.ts로 갱신). OLDPICK=1이면 예전 희귀도 규칙 */
 const VALUES: Record<string, number> | null = process.env.OLDPICK ? null : CARD_VALUES;
-/** 주문 보상: 측정 가치가 이보다 커야 받는다 */
-const SPELL_TAKE_MIN = 0.15;
+/** 주문 보상: 측정 가치(죽은 카드 대비)가 이보다 커야 받는다. 지옥 표 기준 0.5 (12.8 측정: 0.15→53%, 0.4→64%, 0.5→66%, 0.7→66%, 1.0→55%) */
+const SPELL_TAKE_MIN = +(process.env.TAKE_MIN ?? 0.5);
 
 const MAX_TURNS = 60;
 
