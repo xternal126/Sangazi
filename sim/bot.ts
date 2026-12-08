@@ -25,7 +25,7 @@ const PAYABLE_VALUE = 0.3;
 /** 패 돌리기가 있을 때 기술을 쓰려면 넘어야 할 점수 (패 돌리기의 대략적 가치) */
 const REDRAW_SKILL_MIN = +(process.env.REDRAW_SKILL_MIN ?? 0.5);
 /** AP 1의 가치 (기술을 쓰려면 비용 × 이 값보다 점수가 높아야) */
-const AP_VALUE = +(process.env.AP_VALUE ?? 0.25);
+const AP_VALUE = +(process.env.AP_VALUE ?? 0.5);
 
 /** 주사윗값 +plus일 때 명중 확률 */
 function hitProbPlus(dice: string[], def: number, ts: Unit["status"]["transforms"], plus: number): number {
@@ -161,6 +161,7 @@ function bestSpell(c: GameContent, s: BattleState, skillMin = 0) {
       evaluate(c, sc) - base +
       (persistent ? FUTURE_WEIGHT * (evaluate(c, sc, false) - baseFuture) : 0) +
       drew * DRAW_VALUE +
+      events.reduce((n, e) => n + (e.type === "ap" ? e.n : 0), 0) * AP_VALUE +
       payDelta * PAYABLE_VALUE
     );
   };

@@ -17,6 +17,7 @@ export const OP_SIDE: Record<SpellOp["op"], "ally" | "enemy" | "none"> = {
   pin: "none",
   boardPlus: "none",
   draw: "none",
+  gainAp: "none",
   erase: "none",
   damageAll: "none",
   placeFibPair: "none",
@@ -83,6 +84,17 @@ export function applyOp(c: GameContent, s: BattleState, op: SpellOp, t: Combatan
     case "draw":
     case "erase":
       return null;
+    case "gainAp": {
+      if (!R.ap) return "AP 규칙이 없습니다";
+      const now = s.ap ?? 0;
+      if (now >= R.ap.max) return "AP가 가득 찼습니다";
+      if (!dry) {
+        const n = Math.min(op.n, R.ap.max - now);
+        s.ap = now + n;
+        ctx.events.push({ type: "ap", n });
+      }
+      return null;
+    }
     case "placeFactors": {
       if (x === undefined || x < 4 || isPrime(x)) return "합성수가 필요합니다";
       put(primeFactors(x));

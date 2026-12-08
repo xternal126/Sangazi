@@ -148,6 +148,7 @@ export type SpellOp =
   | { op: "pin" } // 낸 수를 고정 (keep 비용과 함께)
   | { op: "boardPlus" } // 이번 전투 산판 +1칸
   | { op: "draw"; n: number }
+  | { op: "gainAp"; n: number } // AP +n (rules.ap, 최대치까지)
   | { op: "erase" } // 효과 없음: 낸 수를 지우는 것 자체가 목적
   | { op: "damageAll"; n: number; stunPrime?: boolean }
   | { op: "placeFibPair" } // 낸 이웃 피보나치 두 수의 다음 두 항
@@ -501,6 +502,7 @@ export type BattleEvent =
   | { type: "turnStart"; turn: number }
   | { type: "draw"; count: number }
   | { type: "redraw"; returned: number; count: number }
+  | { type: "ap"; n: number }
   | { type: "deploy"; unit: string; cardId: string }
   | { type: "retreat"; unit: string }
   | { type: "spell"; cardId: string; target?: string }

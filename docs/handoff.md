@@ -25,7 +25,12 @@
 - `rules.redraw`(기본 꺼짐) + `redraw`/`redrawReady` (battle.ts), 봇은 턴 끝에 사용. 결과 `reports/card-value.md` "패 돌리기 실험".
 - 6장이면 어려움 83% → 93%, 지옥 34% → 60%. 기술 사용 감소. UI는 아직 없음.
 
-## AP 시스템 실험 (사용자 기획, 결정 대기)
+## AP 시스템 (체험판에 적용됨, `P_OPTS.ap` → `applyAp`)
+- 사용률 낮던 기술 6종에 AP +1 (`AP_SKILL_UNITS`), AP 주문 3종 숨 고르기·몰입·차근차근 (`AP_CARDS`, 강화 `AP_UPGRADES`). 주문 비용은 산판을 넉넉히 태우게.
+- 화면: 내 진영 옆 ⚡AP, 기술 버튼에 AP 비용, '패 돌리기' 버튼(두 번 눌러 실행). 튜토리얼·규칙 문구 갱신.
+- 결과: `reports/card-value.md` "AP 시스템 적용".
+
+## AP 시스템 실험 기록
 - `rules.ap` (types.ts `ApRules`, 기본 꺼짐): 첫 턴 0·턴마다 +1·최대 3, 기술 1/2AP(다른 유닛만), 패 돌리기 2~3AP. `skillApCost` (battle.ts). 봇 `AP_VALUE`.
 - 결과: 전투가 4턴이라 AP가 모자라 패 돌리기는 거의 안 일어남. 세기는 중립. `reports/card-value.md` "AP 시스템 실험".
 
