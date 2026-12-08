@@ -13,6 +13,12 @@ import {
 } from "../src/core/run";
 import type { GameContent, UnitCardDef } from "../src/core/types";
 import { botTurn, countEvents, Metrics } from "./bot";
+import CARD_VALUES from "./card-values.json";
+
+/** 측정한 카드 가치 (죽은 카드 대비, sim/cardvalue-table.ts로 갱신). OLDPICK=1이면 예전 희귀도 규칙 */
+const VALUES: Record<string, number> | null = process.env.OLDPICK ? null : CARD_VALUES;
+/** 주문 보상: 측정 가치가 이보다 커야 받는다 */
+const SPELL_TAKE_MIN = 0.15;
 
 const MAX_TURNS = 60;
 
@@ -61,7 +67,9 @@ function choose(c: GameContent, run: RunState, ids: string[], strat: Strategy, r
   ids.forEach((id, i) => {
     const d = c.cards[id];
     if (d.type === "spell") {
-      const gain = d.rarity >= 1 ? 0.5 + d.rarity * 0.2 : 0.2;
+      const v = VALUES?.[d.base ?? id];
+      // 측정값이 있으면 그 값(기준 이하면 건너뜀), 없으면 희귀도로 어림
+      const gain = v !== undefined ? (v > SPELL_TAKE_MIN ? v : 0) : d.rarity >= 1 ? 0.5 + d.rarity * 0.2 : 0.2;
       if (gain > bestGain) [bestGain, best] = [gain, { index: i }];
       return;
     }
@@ -100,6 +108,12 @@ function botUpgradeTarget(c: GameContent, run: RunState): number | null {
 }
 
 function botRemoveTarget(c: GameContent, run: RunState): number | null {
+  if (VALUES) {
+    // 측정 가치가 가장 낮은 주문 (기준 이하일 때만)
+    const val = (id: string) => VALUES[c.cards[id].base ?? id] ?? 0.3;
+    const spells = run.deck.filter((k) => c.cards[k.id].type === "spell" && val(k.id) <= SPELL_TAKE_MIN).sort((a, b) => val(a.id) - val(b.id));
+    return spells[0]?.uid ?? null;
+  }
   const spells = run.deck.filter((k) => c.cards[k.id].type === "spell" && c.cards[k.id].rarity === 0);
   if (spells.length) return spells[0].uid;
   return null;

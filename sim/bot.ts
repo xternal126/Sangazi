@@ -5,7 +5,7 @@
  */
 import { boardSize, canPay, countClass, longestRun } from "../src/core/board";
 import {
-  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, redraw, redrawReady, skillApCost, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, endTurn, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, redraw, redrawReady, skillApCost, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../src/core/battle";
 import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
@@ -150,11 +150,16 @@ function deploy(c: GameContent, s: BattleState, sink: EventSink) {
 type Choice = { kind: "spell"; uid: number; target?: string; pay: number[]; score: number } | { kind: "skill"; unit: string; target?: string; pay: number[]; score: number };
 
 /** 가장 좋은 주문 한 장 또는 기술 (없으면 null) */
-function bestSpell(c: GameContent, s: BattleState, skillMin = 0) {
+function bestSpell(c: GameContent, s: BattleState, skillMin = 0): Choice | null {
+  return spellChoices(c, s, skillMin)[0] ?? null;
+}
+
+/** 쓸 만한 주문·기술 후보 전부 (점수 높은 순) */
+function spellChoices(c: GameContent, s: BattleState, skillMin = 0, minScore = 0.05): Choice[] {
   const base = evaluate(c, s);
   const baseFuture = evaluate(c, s, false);
   const basePay = payableSpells(c, s);
-  let best: Choice | null = null;
+  const out: Choice[] = [];
   const scoreOf = (sc: BattleState, events: BattleEvent[], persistent: boolean, payDelta: number) => {
     const drew = events.reduce((n, e) => n + (e.type === "draw" ? e.count : 0), 0) + ((sc.bonusDraw ?? 0) - (s.bonusDraw ?? 0));
     return (
@@ -179,7 +184,7 @@ function bestSpell(c: GameContent, s: BattleState, skillMin = 0) {
         const r = useSkill(c, sc, u.uid, t, { pay: p.idx });
         if (!r.ok) continue;
         const score = scoreOf(sc, r.events, persistent, payableSpells(c, sc) - basePay);
-        if (score > 0.05 + skillMin && (!best || score > best.score)) best = { kind: "skill", unit: u.uid, target: t, pay: p.idx, score };
+        if (score > minScore + skillMin) out.push({ kind: "skill", unit: u.uid, target: t, pay: p.idx, score });
       }
     }
   }
@@ -199,11 +204,11 @@ function bestSpell(c: GameContent, s: BattleState, skillMin = 0) {
         // 산판 비용: 쓴 수만큼 다른 주문의 기회를 잃음
         const payDelta = payableSpells(c, sc) - (basePay - (d.pay.kind !== "free" ? 1 : 0));
         const score = scoreOf(sc, r.events, persistent, payDelta);
-        if (score > 0.05 && (!best || score > best.score)) best = { kind: "spell", uid: k.uid, target: t, pay: p.idx, score };
+        if (score > minScore) out.push({ kind: "spell", uid: k.uid, target: t, pay: p.idx, score });
       }
     }
   }
-  return best;
+  return out.sort((a, b) => b.score - a.score);
 }
 
 function bestAttack(c: GameContent, s: BattleState): [Unit, string] | null {
@@ -302,8 +307,88 @@ export function countEvents(m: Metrics | undefined, events: BattleEvent[], s?: B
   }
 }
 
+/* ---------------- 내다보기 ----------------
+ * 탐욕 봇은 행동 하나를 해 본 직후 점수로 고른다. 내다보기는 후보 행동마다 복사본에서
+ * (그 행동 → 남은 턴은 탐욕 봇 → 적 턴 실제 진행 → 다음 턴 시작)까지 시드를 바꿔 여러 번 굴려
+ * 평균 국면 가치가 가장 높은 것을 고른다. 손으로 짠 위협 추정 대신 실제 적 행동으로 판단. */
+export interface Lookahead {
+  /** 주문·기술 후보 수 (점수 상위) */
+  cands: number;
+  /** 후보마다 굴리는 횟수 */
+  seeds: number;
+}
+/** LOOK=3x3 처럼 켠다 (기본 꺼짐) */
+export const LOOKAHEAD: Lookahead | null = (() => {
+  const m = /^(\d+)x(\d+)$/.exec(process.env.LOOK ?? "");
+  return m ? { cands: +m[1], seeds: +m[2] } : null;
+})();
+
+/** 내다보기 후보에 넣을 탐욕 점수 하한 (LOOK_MIN, 기본 -1: 조금 손해로 보이는 것도 굴려 봄) */
+const LOOK_MIN = +(process.env.LOOK_MIN ?? -1);
+
+type Step = Choice | { kind: "attack"; unit: string; enemy: string } | { kind: "stop" };
+
+function greedyStep(c: GameContent, s: BattleState, skillMin: number): Step | null {
+  const sp = bestSpell(c, s, skillMin);
+  if (sp) return sp;
+  const at = bestAttack(c, s);
+  return at ? { kind: "attack", unit: at[0].uid, enemy: at[1] } : null;
+}
+
+function doStep(c: GameContent, s: BattleState, st: Step) {
+  if (st.kind === "spell") return playCard(c, s, st.uid, st.target, { pay: st.pay });
+  if (st.kind === "skill") return useSkill(c, s, st.unit, st.target, { pay: st.pay });
+  if (st.kind === "attack") return attack(c, s, st.unit, st.enemy);
+  return null;
+}
+
+/** 적 턴이 지난 뒤의 국면 가치 */
+function positionValue(c: GameContent, s: BattleState): number {
+  if (s.phase === "won") return 100 + s.commander.hp * 2;
+  if (s.phase === "lost" || s.commander.hp <= 0) return -100;
+  let v = s.commander.hp * 2 + (s.ap ?? 0) * AP_VALUE;
+  for (const u of s.field) v += 1 + u.hp * 0.3 + u.status.armor * 0.3;
+  for (const e of s.enemies) v -= (e.hp + e.status.armor) * 0.5;
+  return v + evaluate(c, s, false);
+}
+
+function rollout(c: GameContent, s: BattleState, st: Step, seed: number): number {
+  const sc = clone(s);
+  sc.rng.state = (sc.rng.state ^ Math.imul(seed + 1, 2654435761)) >>> 0;
+  if (st.kind !== "stop") {
+    const r = doStep(c, sc, st);
+    if (!r || !r.ok) return -1e9;
+    if (sc.phase === "player") botTurn(c, sc, undefined, undefined, null);
+  }
+  if (sc.phase === "player") endTurn(c, sc);
+  return positionValue(c, sc);
+}
+
+function lookaheadStep(c: GameContent, s: BattleState, skillMin: number, look: Lookahead): Step | null {
+  // 카드·유닛마다 가장 좋은 쓰임 하나씩: 탐욕 점수가 낮아 안 쓰던 카드(되새김·거울 등)도 굴려 본다
+  const seen = new Set<string>();
+  const cands: Step[] = spellChoices(c, s, skillMin, LOOK_MIN)
+    .filter((ch) => {
+      const key = ch.kind === "spell" ? "c" + ch.uid : "u" + ch.unit;
+      return seen.has(key) ? false : (seen.add(key), true);
+    })
+    .slice(0, look.cands);
+  const at = bestAttack(c, s);
+  if (at) cands.push({ kind: "attack", unit: at[0].uid, enemy: at[1] });
+  else if (cands.length) cands.push({ kind: "stop" }); // 주문을 아끼고 턴을 끝내는 선택
+  if (cands.length <= 1) return cands[0] ?? null;
+  let best: Step | null = null;
+  let bv = -Infinity;
+  for (const st of cands) {
+    let v = 0;
+    for (let k = 0; k < look.seeds; k++) v += rollout(c, s, st, k);
+    if (v > bv) [bv, best] = [v, st];
+  }
+  return best && best.kind === "stop" ? null : best;
+}
+
 /** 플레이어 한 턴 (턴 종료 전까지) */
-export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => {}, m?: Metrics) {
+export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => {}, m?: Metrics, la: Lookahead | null = LOOKAHEAD) {
   const handPay = new Map<number, boolean>(); // 카드 uid → 낼 수 있었나
   const fieldPay = new Map<string, boolean>(); // 유닛 uid → 기술 비용을 낼 수 있었나
   const fieldId = new Map<string, string>();
@@ -351,20 +436,12 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   };
   const loop = () => {
     for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
-      const sp = bestSpell(c, s, skillMin());
-      if (sp) {
-        const r = sp.kind === "spell" ? playCard(c, s, sp.uid, sp.target, { pay: sp.pay }) : useSkill(c, s, sp.unit, sp.target, { pay: sp.pay });
-        if (r.ok) {
-          act(r.events);
-          deploy(c, s, sinkDeploy);
-          continue;
-        }
-      }
-      const at = bestAttack(c, s);
-      if (!at) break;
-      const r = attack(c, s, at[0].uid, at[1]);
-      if (!r.ok) break;
+      const step = la ? lookaheadStep(c, s, skillMin(), la) : greedyStep(c, s, skillMin());
+      if (!step) break;
+      const r = doStep(c, s, step);
+      if (!r || !r.ok) break;
       act(r.events);
+      if (step.kind !== "attack") deploy(c, s, sinkDeploy);
     }
   };
   loop();
