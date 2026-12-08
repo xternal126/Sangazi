@@ -1,6 +1,6 @@
 # 산가지결투 — Claude Code 작업 안내
 
-주사위 합이 적 방어 수의 약수면 명중하는 정수론 덱빌딩 로그라이크. 기획은 `docs/design.md`(산판 개편안은 `docs/sanpan.md`), 작업 순서는 `docs/milestones.md`를 먼저 읽는다.
+주사위 합이 적 방어 수의 약수면 명중하는 정수론 덱빌딩 로그라이크. 기획은 `docs/design.md`(산판 개편안은 `docs/sanpan.md`), 작업 순서는 `docs/milestones.md`를 먼저 읽는다. 최근 진행 상황과 다음 할 일은 `docs/handoff.md`.
 
 ## 사용자와 작업 환경
 - 사용자는 **주로 스마트폰(갤럭시 S26)으로** Claude Code를 쓴다. 긴 코드 블록이나 로그를 대화에 붙이지 말고, 결과는 짧게 요약한다 (한 화면 안).
