@@ -34,6 +34,7 @@
 - 보상은 `sim/card-values.json`(측정 가치)으로 고름 → 어려움 83→96%, 지옥 38→60%. 카드를 바꾸면 `cardvalue.ts` → `cardvalue-table.ts`로 표 갱신.
 - 전투 내다보기 `LOOK=4x3` (기본 꺼짐, 9배 느림): 지옥 +2~4%p. 되새김·거울·산가지 묶음은 내다보기로 많이 써도 가치 0 → 카드 자체가 약함.
 - 어려움이 96%로 천장 → 밸런스 측정은 지옥 난이도 권장.
+- 지옥 기준 전체 카드 가치 재측정 완료 (`reports/card-value.md` 끝), `card-values.json`도 이것으로 갱신. 약한 쪽: 확장·덧붙이기·서약·되새김, 유닛은 모나드·페르마.
 
 ## AP 시스템 실험 기록
 - `rules.ap` (types.ts `ApRules`, 기본 꺼짐): 첫 턴 0·턴마다 +1·최대 3, 기술 1/2AP(다른 유닛만), 패 돌리기 2~3AP. `skillApCost` (battle.ts). 봇 `AP_VALUE`.
