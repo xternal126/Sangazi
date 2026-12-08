@@ -583,6 +583,7 @@ function turnStartEffects(c: GameContent, s: BattleState, u: Unit, events: Battl
 
 export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEvent[]) {
   s.turn++;
+  if (c.rules.ap) s.ap = s.turn === 1 ? (c.rules.ap.start ?? 0) : Math.min(c.rules.ap.max, (s.ap ?? 0) + c.rules.ap.gain);
   for (const u of [...s.field]) {
     if (u.status.poison > 0) {
       u.status.poison--;
@@ -773,8 +774,19 @@ export function skillReady(c: GameContent, s: BattleState, u: Unit): string | nu
   if (u.skillUsed) return "이번 턴 이미 기술을 썼습니다";
   if (u.dazed) return "마비 상태";
   if (c.rules.skillMode === "replace" && u.attacked) return "이번 턴 이미 공격했습니다";
+  if (c.rules.ap) {
+    const cost = skillApCost(c, s);
+    if (cost === null) return "이번 턴 기술을 더 쓸 수 없습니다";
+    if ((s.ap ?? 0) < cost) return `AP 부족 (${cost} 필요)`;
+    return null;
+  }
   if (c.rules.skillMode === "one" && (s.skillsUsed ?? 0) >= 1) return "기술은 턴당 한 번";
   return null;
+}
+
+/** 지금 기술을 쓰면 드는 AP (AP 규칙이 없거나 더 못 쓰면 null) */
+export function skillApCost(c: GameContent, s: BattleState): number | null {
+  return c.rules.ap?.skill[s.skillsUsed ?? 0] ?? null;
 }
 
 /** 기술 대상 해석: self는 유닛 자신 */
@@ -797,6 +809,7 @@ export function useSkill(c: GameContent, s: BattleState, unitUid: string, target
   const pay = choosePayment(c, s, d, t, o);
   if (typeof pay === "string") return { ok: false, reason: pay };
   const events: BattleEvent[] = [{ type: "skill", unit: u.uid, cardId: u.cardId, target: t?.uid }];
+  if (c.rules.ap) s.ap = (s.ap ?? 0) - skillApCost(c, s)!;
   u.skillUsed = true;
   s.skillsUsed = (s.skillsUsed ?? 0) + 1;
   if (c.rules.skillMode === "replace") u.attacked = true;
@@ -810,6 +823,7 @@ export function redrawReady(c: GameContent, s: BattleState): string | null {
   if (s.phase !== "player") return "전투가 끝났습니다";
   if (!c.rules.redraw) return "패 돌리기 없음";
   if (s.redrawn) return "이번 턴 이미 패를 돌렸습니다";
+  if (c.rules.ap) return (s.ap ?? 0) < c.rules.ap.redraw ? `AP 부족 (${c.rules.ap.redraw} 필요)` : null;
   if (c.rules.skillMode === "one" && (s.skillsUsed ?? 0) >= 1) return "이번 턴 기술을 썼습니다";
   return null;
 }
@@ -823,7 +837,8 @@ export function redraw(c: GameContent, s: BattleState): ActionResult {
   s.drawPile = shuffle(s.rng, [...s.drawPile, ...s.hand]);
   s.hand = [];
   s.redrawn = true;
-  s.skillsUsed = (s.skillsUsed ?? 0) + 1;
+  if (c.rules.ap) s.ap = (s.ap ?? 0) - c.rules.ap.redraw;
+  else s.skillsUsed = (s.skillsUsed ?? 0) + 1;
   const count = drawCards(c, s, c.rules.redraw!);
   return { ok: true, events: [{ type: "redraw", returned, count }] };
 }

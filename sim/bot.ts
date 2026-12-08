@@ -5,7 +5,7 @@
  */
 import { boardSize, canPay, countClass, longestRun } from "../src/core/board";
 import {
-  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, redraw, redrawReady, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, redraw, redrawReady, skillApCost, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../src/core/battle";
 import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
@@ -24,6 +24,8 @@ const DRAW_VALUE = 0.25;
 const PAYABLE_VALUE = 0.3;
 /** 패 돌리기가 있을 때 기술을 쓰려면 넘어야 할 점수 (패 돌리기의 대략적 가치) */
 const REDRAW_SKILL_MIN = +(process.env.REDRAW_SKILL_MIN ?? 0.5);
+/** AP 1의 가치 (기술을 쓰려면 비용 × 이 값보다 점수가 높아야) */
+const AP_VALUE = +(process.env.AP_VALUE ?? 0.25);
 
 /** 주사윗값 +plus일 때 명중 확률 */
 function hitProbPlus(dice: string[], def: number, ts: Unit["status"]["transforms"], plus: number): number {
@@ -338,10 +340,17 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   const startIds = s.field.map((u) => baseId(u.cardId));
 
   // 패 돌리기가 있으면 기술은 그 가치(REDRAW_SKILL_MIN)보다 나을 때만 쓴다
-  const skillMin = c.rules.redraw ? REDRAW_SKILL_MIN : 0;
+  // AP 규칙이면 기술 점수가 쓰는 AP의 가치를 넘어야 쓴다 (다음 턴에 넘칠 AP는 공짜로 본다)
+  const skillMin = () => {
+    const ap = c.rules.ap;
+    if (!ap) return c.rules.redraw ? REDRAW_SKILL_MIN : 0;
+    const cost = skillApCost(c, s) ?? 0;
+    const overflow = Math.max(0, (s.ap ?? 0) + ap.gain - ap.max);
+    return AP_VALUE * Math.max(0, cost - overflow);
+  };
   const loop = () => {
     for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
-      const sp = bestSpell(c, s, skillMin);
+      const sp = bestSpell(c, s, skillMin());
       if (sp) {
         const r = sp.kind === "spell" ? playCard(c, s, sp.uid, sp.target, { pay: sp.pay }) : useSkill(c, s, sp.unit, sp.target, { pay: sp.pay });
         if (r.ok) {
@@ -359,7 +368,7 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   };
   loop();
   // 할 일을 다 한 뒤 기술 기회가 남았으면 남은 손패를 돌려 새로 뽑고 이어서 진행
-  if (s.phase === "player" && s.enemies.length && !redrawReady(c, s)) {
+  if (s.phase === "player" && s.enemies.length && c.rules.redraw && !redrawReady(c, s)) {
     const r = redraw(c, s);
     if (r.ok) {
       if (m) m.redraws = (m.redraws ?? 0) + 1;

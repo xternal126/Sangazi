@@ -25,6 +25,10 @@
 - `rules.redraw`(기본 꺼짐) + `redraw`/`redrawReady` (battle.ts), 봇은 턴 끝에 사용. 결과 `reports/card-value.md` "패 돌리기 실험".
 - 6장이면 어려움 83% → 93%, 지옥 34% → 60%. 기술 사용 감소. UI는 아직 없음.
 
+## AP 시스템 실험 (사용자 기획, 결정 대기)
+- `rules.ap` (types.ts `ApRules`, 기본 꺼짐): 첫 턴 0·턴마다 +1·최대 3, 기술 1/2AP(다른 유닛만), 패 돌리기 2~3AP. `skillApCost` (battle.ts). 봇 `AP_VALUE`.
+- 결과: 전투가 4턴이라 AP가 모자라 패 돌리기는 거의 안 일어남. 세기는 중립. `reports/card-value.md` "AP 시스템 실험".
+
 ## 다음 할 일 (사용자에게 선택 받기)
 1. 카드 가치 표를 죽은 카드 대비로 다시 뽑기
 2. 봇 평가식에서 적 주사위 약화 주문 과대평가 고치기

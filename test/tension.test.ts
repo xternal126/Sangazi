@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attack, chargeBroken, chargeIn, endTurn, enemyIntent, playCard, useSkill } from "../src/core/battle";
+import { attack, chargeBroken, chargeIn, endTurn, enemyIntent, playCard, redraw, startPlayerTurn, useSkill } from "../src/core/battle";
 import { payCandidates, place } from "../src/core/board";
 import type { BattleState } from "../src/core/types";
 import { buildContent, FULL_OPTS } from "../sim/tension-content";
@@ -174,5 +174,43 @@ describe("돌격", () => {
     e.hp += 1;
     endTurn(X, s);
     expect(s.commander.hp).toBe(hp - e.dmg);
+  });
+});
+
+describe("AP", () => {
+  const c = buildContent(FULL_OPTS);
+  c.rules.ap = { max: 3, gain: 1, skill: [1, 2], redraw: 2 };
+  c.rules.redraw = 4;
+  it("첫 턴 0, 턴마다 1씩 최대 3", () => {
+    const s = arena(c, ["sangaji"], ["f1_even"]);
+    expect(s.ap).toBe(0);
+    for (const want of [1, 2, 3, 3]) {
+      startPlayerTurn(c, s, []);
+      expect(s.ap).toBe(want);
+    }
+  });
+  it("기술 1번째 1AP, 2번째 2AP, 같은 유닛은 한 번", () => {
+    const s = arena(c, ["sangaji", "sangaji"], ["f1_even"]);
+    s.ap = 3;
+    setBoard(s, [12, 15, 18]);
+    expect(useSkill(c, s, "u100").ok).toBe(true);
+    expect(s.ap).toBe(2);
+    expect(useSkill(c, s, "u100").ok).toBe(false);
+    expect(useSkill(c, s, "u101").ok).toBe(true);
+    expect(s.ap).toBe(0);
+  });
+  it("패 돌리기 2AP: 손패를 덱에 섞고 4장", () => {
+    const s = arena(c, [], ["f1_even"]);
+    s.drawPile = Array.from({ length: 8 }, (_, i) => ({ uid: 300 + i, id: "twice" }));
+    give(s, "twice");
+    s.ap = 1;
+    expect(redraw(c, s).ok).toBe(false);
+    s.ap = 2;
+    const r = redraw(c, s);
+    expect(r.ok).toBe(true);
+    expect(s.hand.length).toBe(4);
+    expect(s.drawPile.length).toBe(5);
+    expect(s.ap).toBe(0);
+    expect(redraw(c, s).ok).toBe(false);
   });
 });
