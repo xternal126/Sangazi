@@ -5,7 +5,7 @@
  */
 import { boardSize, canPay, countClass, longestRun } from "../src/core/board";
 import {
-  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, damageReduction, enemyIntent, enemySkillPay, payOptions, playCard, redraw, redrawReady, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../src/core/battle";
 import { distribution } from "../src/core/dice";
 import { triggerProb } from "../src/core/effects";
@@ -22,6 +22,8 @@ const FUTURE_WEIGHT = 2;
 const DRAW_VALUE = 0.25;
 /** 손패 주문 하나를 낼 수 있게 되는 가치 */
 const PAYABLE_VALUE = 0.3;
+/** 패 돌리기가 있을 때 기술을 쓰려면 넘어야 할 점수 (패 돌리기의 대략적 가치) */
+const REDRAW_SKILL_MIN = +(process.env.REDRAW_SKILL_MIN ?? 0.5);
 
 /** 주사윗값 +plus일 때 명중 확률 */
 function hitProbPlus(dice: string[], def: number, ts: Unit["status"]["transforms"], plus: number): number {
@@ -146,7 +148,7 @@ function deploy(c: GameContent, s: BattleState, sink: EventSink) {
 type Choice = { kind: "spell"; uid: number; target?: string; pay: number[]; score: number } | { kind: "skill"; unit: string; target?: string; pay: number[]; score: number };
 
 /** 가장 좋은 주문 한 장 또는 기술 (없으면 null) */
-function bestSpell(c: GameContent, s: BattleState) {
+function bestSpell(c: GameContent, s: BattleState, skillMin = 0) {
   const base = evaluate(c, s);
   const baseFuture = evaluate(c, s, false);
   const basePay = payableSpells(c, s);
@@ -174,7 +176,7 @@ function bestSpell(c: GameContent, s: BattleState) {
         const r = useSkill(c, sc, u.uid, t, { pay: p.idx });
         if (!r.ok) continue;
         const score = scoreOf(sc, r.events, persistent, payableSpells(c, sc) - basePay);
-        if (score > 0.05 && (!best || score > best.score)) best = { kind: "skill", unit: u.uid, target: t, pay: p.idx, score };
+        if (score > 0.05 + skillMin && (!best || score > best.score)) best = { kind: "skill", unit: u.uid, target: t, pay: p.idx, score };
       }
     }
   }
@@ -225,6 +227,8 @@ function bestAttack(c: GameContent, s: BattleState): [Unit, string] | null {
 
 export interface Metrics {
   turns: number;
+  /** 패 돌리기 횟수 */
+  redraws?: number;
   /** 플레이어 턴 끝 산판 점유율 합 */
   occ: number;
   pushOut: number;
@@ -333,21 +337,36 @@ export function botTurn(c: GameContent, s: BattleState, sink: EventSink = () => 
   const startBoard = s.board.map((b) => ({ ...b }));
   const startIds = s.field.map((u) => baseId(u.cardId));
 
-  for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
-    const sp = bestSpell(c, s);
-    if (sp) {
-      const r = sp.kind === "spell" ? playCard(c, s, sp.uid, sp.target, { pay: sp.pay }) : useSkill(c, s, sp.unit, sp.target, { pay: sp.pay });
-      if (r.ok) {
-        act(r.events);
-        deploy(c, s, sinkDeploy);
-        continue;
+  // 패 돌리기가 있으면 기술은 그 가치(REDRAW_SKILL_MIN)보다 나을 때만 쓴다
+  const skillMin = c.rules.redraw ? REDRAW_SKILL_MIN : 0;
+  const loop = () => {
+    for (let guard = 0; guard < 40 && s.phase === "player" && s.enemies.length; guard++) {
+      const sp = bestSpell(c, s, skillMin);
+      if (sp) {
+        const r = sp.kind === "spell" ? playCard(c, s, sp.uid, sp.target, { pay: sp.pay }) : useSkill(c, s, sp.unit, sp.target, { pay: sp.pay });
+        if (r.ok) {
+          act(r.events);
+          deploy(c, s, sinkDeploy);
+          continue;
+        }
       }
+      const at = bestAttack(c, s);
+      if (!at) break;
+      const r = attack(c, s, at[0].uid, at[1]);
+      if (!r.ok) break;
+      act(r.events);
     }
-    const at = bestAttack(c, s);
-    if (!at) break;
-    const r = attack(c, s, at[0].uid, at[1]);
-    if (!r.ok) break;
-    act(r.events);
+  };
+  loop();
+  // 할 일을 다 한 뒤 기술 기회가 남았으면 남은 손패를 돌려 새로 뽑고 이어서 진행
+  if (s.phase === "player" && s.enemies.length && !redrawReady(c, s)) {
+    const r = redraw(c, s);
+    if (r.ok) {
+      if (m) m.redraws = (m.redraws ?? 0) + 1;
+      act(r.events);
+      deploy(c, s, sinkDeploy);
+      loop();
+    }
   }
   if (!m) return;
   const sample = { start: startBoard, end: s.board.map((b) => ({ ...b })), defs: s.enemies.map((e) => e.def) };

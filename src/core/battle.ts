@@ -593,6 +593,7 @@ export function startPlayerTurn(c: GameContent, s: BattleState, events: BattleEv
   }
   s.pushed = [];
   s.skillsUsed = 0;
+  s.redrawn = false;
   for (const e of s.enemies) if (e.charge) e.chargeHp = e.hp;
   for (const u of s.field) {
     u.extra = 0;
@@ -802,6 +803,29 @@ export function useSkill(c: GameContent, s: BattleState, unitUid: string, target
   castPaid(c, s, d, t, pay, u.uid, events);
   checkEnd(s, events);
   return { ok: true, events };
+}
+
+/** 패 돌리기를 할 수 있는가 (null이면 가능) */
+export function redrawReady(c: GameContent, s: BattleState): string | null {
+  if (s.phase !== "player") return "전투가 끝났습니다";
+  if (!c.rules.redraw) return "패 돌리기 없음";
+  if (s.redrawn) return "이번 턴 이미 패를 돌렸습니다";
+  if (c.rules.skillMode === "one" && (s.skillsUsed ?? 0) >= 1) return "이번 턴 기술을 썼습니다";
+  return null;
+}
+
+/** 패 돌리기: 손패를 모두 뽑을 더미에 섞어 넣고 rules.redraw장 뽑는다. 그 턴의 기술 기회를 쓴다. */
+export function redraw(c: GameContent, s: BattleState): ActionResult {
+  const why = redrawReady(c, s);
+  if (why) return { ok: false, reason: why };
+  const returned = s.hand.length;
+  for (const k of s.hand) k.unit = undefined;
+  s.drawPile = shuffle(s.rng, [...s.drawPile, ...s.hand]);
+  s.hand = [];
+  s.redrawn = true;
+  s.skillsUsed = (s.skillsUsed ?? 0) + 1;
+  const count = drawCards(c, s, c.rules.redraw!);
+  return { ok: true, events: [{ type: "redraw", returned, count }] };
 }
 
 /** 주문을 쓸 수 있는지 미리 확인 (UI 표시·봇용) */

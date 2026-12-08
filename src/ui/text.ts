@@ -93,6 +93,8 @@ export function eventText(c: GameContent, ev: BattleEvent, name: (uid: string) =
       return "💀 지휘관이 쓰러졌습니다";
     case "draw":
       return null;
+    case "redraw":
+      return `🔄 패 돌리기: ${ev.returned}장 되돌리고 ${ev.count}장 뽑음`;
   }
 }
 
