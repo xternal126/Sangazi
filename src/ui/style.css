@@ -17,6 +17,7 @@ button.end{background:var(--seal)}
 .bar button{min-height:36px;padding:4px 10px;font-size:12px}
 .zl{font-size:11px;color:var(--seal);letter-spacing:.1em;margin:4px 2px}
 .field{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;min-height:160px}
+.field.one>*{grid-column:2}
 .slot0{border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--line);font-size:11px;min-height:120px}
 /* 진영 유닛 */
 .u{min-width:0;background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:4px;position:relative;overflow:hidden;transition:opacity .4s,transform .4s}

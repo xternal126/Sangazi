@@ -185,7 +185,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     app.innerHTML = `
     <div class="bar"><span data-uid="cmd">지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</span><span>${o.title} · ${s.turn}턴</span><span><button class="ghost snd" data-a="sound">${soundOn() ? "🔊" : "🔇"}</button> <button class="ghost" data-a="menu">메뉴</button></span></div>
     <div class="zl">적 진영</div>
-    <div class="field">${s.enemies.map((e) => unitHTML(e, atk, spellTarget)).join("")}</div>
+    <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => unitHTML(e, atk, spellTarget)).join("")}</div>
     <div class="mid">${boardHTML(payIdx)}<div class="hint">${hint}</div><div class="last">${last || "&nbsp;"}</div></div>
     <div class="zl">내 진영 (${s.field.length}/${c.rules.fieldSize})</div>
     <div class="field">${s.field.map((u) => unitHTML(u, atk, spellTarget)).join("")}${'<div class="slot0">빈 칸</div>'.repeat(empties)}</div>
