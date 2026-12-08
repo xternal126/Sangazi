@@ -25,6 +25,10 @@ export interface BattleScreenOpts {
   onMenu: () => void;
   /** 화면이 다시 그려질 때마다 (저장용) */
   onChange?: () => void;
+  /** 튜토리얼: 이 입력을 받을지 (false면 무시) */
+  allow?: (a: string, el: HTMLElement) => boolean;
+  /** 튜토리얼: 화면을 다 그린 뒤 */
+  afterRender?: () => void;
 }
 
 export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScreenOpts) {
@@ -198,6 +202,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (h2) h2.scrollLeft = sx;
     drawArrows();
     o.onChange?.();
+    o.afterRender?.();
   }
 
   /** 적 의도: 적 카드에서 노리는 대상까지 점선 화살표 */
@@ -564,6 +569,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (!el || (el as HTMLButtonElement).disabled) return;
     const a = el.dataset.a!;
     if (busy && a !== "closeOv") return;
+    if (o.allow && !["closeOv", "sound", "menu", "pile"].includes(a) && !o.allow(a, el)) return toast("안내를 따라 해 보세요");
     act[a]?.(el);
   };
   window.onresize = () => drawArrows();

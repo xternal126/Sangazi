@@ -96,7 +96,7 @@ export function roll(dice: readonly DieSpec[], rng: Rng): RollResult {
   for (const s of dice) {
     const d = parseDie(s);
     for (let i = 0; i < d.count; i++) {
-      const v = 1 + nextInt(rng, d.faces);
+      const v = rng.dice?.length ? Math.min(d.faces, Math.max(1, rng.dice.shift()!)) : 1 + nextInt(rng, d.faces);
       faces.push(v);
       sum += v;
     }

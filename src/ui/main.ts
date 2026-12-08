@@ -16,6 +16,7 @@ import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/ty
 import { CONTENT, TEST_DECK } from "../data";
 import { buildContent, P_OPTS, TENSION_TEST_DECK } from "../data/tension";
 import { runBattleScreen } from "./battle";
+import { runTutorial, tutorialDone } from "./tutorial";
 import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
 import { toast } from "./fx";
@@ -182,6 +183,7 @@ function title() {
     `<h1>算 산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>${TENSION ? '<div class="sub" style="color:var(--seal);font-weight:800">체험판: 산판의 긴장 (기술·턴 종료·밀려날 때)</div>' : ""}
     ${has ? '<button class="big" data-a="continue">이어하기</button>' : ""}
     <button class="big ${has ? "ghost" : ""}" data-a="new">새 원정</button>
+    <button class="big ${tutorialDone() ? "ghost" : ""}" data-a="tutorial">튜토리얼${tutorialDone() ? "" : " <small>· 처음이라면 여기부터</small>"}</button>
     <button class="big ghost" data-a="practice">연습 전투</button>
     <button class="big ghost" data-a="dex">카드 도감</button>
     <button class="big ghost" data-a="rules">규칙</button>
@@ -198,6 +200,7 @@ function title() {
         pickDifficulty();
       },
       practice: () => practice(),
+      tutorial: () => tutorial(),
       dex: () => dexOv(),
       rules: () => rules(),
       calc: () => renderCalc(app, title),
@@ -610,6 +613,14 @@ function dexOv() {
       },
     },
   );
+}
+
+/* ---------- 튜토리얼 ---------- */
+
+function tutorial() {
+  closeOv();
+  window.scrollTo(0, 0);
+  runTutorial(app, ov, C, () => title());
 }
 
 /* ---------- 연습 전투 ---------- */

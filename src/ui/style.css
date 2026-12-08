@@ -133,6 +133,13 @@ button.end{background:var(--seal)}
 .flash{position:fixed;z-index:79;pointer-events:none;border-radius:6px;animation:fl .7s ease-out forwards}
 .flash.hit{background:rgba(166,48,60,.45)}
 .flash.miss{background:rgba(120,120,120,.3)}
+#tut{position:fixed;left:8px;right:8px;bottom:8px;z-index:90;background:#fffdf6;border:2px solid var(--seal);border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:15px;line-height:1.5;max-width:420px;margin:0 auto}
+#tut.top{bottom:auto;top:8px}
+#tut .tb{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px}
+#tut .tb .hint{margin-right:auto}
+#tut .tb button{min-height:40px;padding:0 16px}
+.tut-hl{outline:3px solid var(--seal)!important;outline-offset:2px;border-radius:6px;animation:tutp 1.2s ease-in-out infinite;position:relative;z-index:5}
+@keyframes tutp{0%,100%{outline-color:var(--seal)}50%{outline-color:rgba(166,48,60,.25)}}
 .hurtflash{position:fixed;inset:0;z-index:78;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,30,40,.18) 30%,rgba(190,20,30,.65) 100%);animation:hurt .9s ease-out forwards}
 @keyframes hurt{0%{opacity:0}12%{opacity:1}35%{opacity:.55}50%{opacity:.9}100%{opacity:0}}
 .stamp{position:fixed;z-index:81;pointer-events:none;width:54px;height:54px;border:3px solid var(--seal);color:var(--seal);border-radius:6px;font:900 26px/48px "Noto Serif KR",serif;text-align:center;transform:translate(-50%,-50%) rotate(-12deg);animation:stamp .8s ease-out forwards;background:rgba(255,253,246,.6)}

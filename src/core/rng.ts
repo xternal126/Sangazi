@@ -1,6 +1,8 @@
 /** 시드 고정 난수 (mulberry32). 상태는 숫자 하나라 저장·복원이 쉽다. */
 export interface Rng {
   state: number;
+  /** 정해 둔 주사위 눈 (튜토리얼용). 있으면 주사위를 굴릴 때 앞에서부터 쓴다 */
+  dice?: number[];
 }
 
 export function createRng(seed: number): Rng {
