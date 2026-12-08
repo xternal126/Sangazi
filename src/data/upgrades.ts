@@ -132,7 +132,7 @@ export const UPGRADES: Record<string, UpPatch[]> = {
   odd: [{ hp: 6 }],
   factor: [{ skill: { ops: [{ op: "damage", n: 2 }], text: "그 적에게 피해 2" } }],
   gauss: [{ skill: { keep: true, text: "고른 수의 n−1 또는 n+1 추가 (원래 수는 남음)" } }],
-  square: [{ skill: { ops: [{ op: "taunt" }, { op: "armor", n: 2 }], text: "이 유닛 도발 + 보호막 2" } }],
+  square: [{ skill: { ops: [{ op: "taunt" }, { op: "armor", n: 3 }], text: "이 유닛 도발 + 보호막 3" } }],
   brahma: [{ skill: { pay: any(2) } }],
   jupan: [{ hp: 5, skill: { ops: [{ op: "draw", n: 2 }], text: "2장 뽑기" } }],
   monad: [{ hp: 8 }],

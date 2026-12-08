@@ -53,7 +53,7 @@ export const SKILLS: Record<string, SkillDef> = {
   jupan: { pay: { kind: "pair" }, target: "none", ops: [{ op: "draw", n: 1 }], text: "1장 뽑기" },
   even: { pay: { kind: "class", cls: "even", count: 2 }, target: "self", ops: [{ op: "armor", n: 1 }], text: "이 유닛 보호막 +1" },
   odd: { pay: { kind: "class", cls: "odd", count: 2 }, target: "self", ops: [{ op: "bonusAttack" }], text: "이번 턴 이 유닛 공격 +1회" },
-  square: { pay: { kind: "class", cls: "square", count: 1, min: 4 }, target: "self", ops: [{ op: "taunt" }, { op: "armor", n: 1 }], text: "이 유닛 도발 + 보호막 1" },
+  square: { pay: { kind: "class", cls: "square", count: 1, min: 4 }, target: "self", ops: [{ op: "taunt" }, { op: "armor", n: 2 }], text: "이 유닛 도발 + 보호막 2" },
   surveyor: { pay: { kind: "class", cls: "triangular", count: 1 }, target: "self", ops: [{ op: "rollPlus", n: 1 }], text: "다음 공격 주사윗값 +1" },
   factor: { pay: { kind: "targetDivisor", count: 1, min: 2 }, target: "enemy", ops: [{ op: "damage", n: 1 }], text: "그 적에게 피해 1" },
   sieve: { pay: { kind: "class", cls: "prime", count: 1 }, target: "self", ops: [{ op: "transform", t: "minPrimeMultiple" }], text: "이번 턴 판정 변환: 최소 소인수의 배수면 명중" },
