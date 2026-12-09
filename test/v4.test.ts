@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { facesOf, lucasSplit, nextTerm, zeckendorfOk } from "../src/core/v4/nums";
+import { attack, createBattle, endTurn, payOptions, playSpell, summon, useSkill } from "../src/core/v4/battle";
+import { BASE, adjusted } from "../src/data/v4";
+
+describe("v4 식 주사위", () => {
+  it("면 목록", () => {
+    expect(facesOf("2*k@4")).toEqual([2, 4, 6, 8]);
+    expect(facesOf("(k+1)^2@4")).toEqual([4, 9, 16, 25]);
+    expect(facesOf("6*k-1@4")).toEqual([5, 11, 17, 23]);
+    expect(facesOf("prime(k)@6")).toEqual([2, 3, 5, 7, 11, 13]);
+    expect(facesOf("fib(k)@6")).toEqual([1, 2, 3, 5, 8, 13]);
+    expect(facesOf("tri(k+3)@4")).toEqual([10, 15, 21, 28]);
+    expect(facesOf("lucas(k)@6")).toEqual([1, 3, 4, 7, 11, 18]);
+    expect(facesOf("2^k-1@4")).toEqual([1, 3, 7, 15]);
+  });
+  it("모든 로스터 주사위가 풀린다", () => {
+    for (const u of Object.values(BASE.units)) expect(facesOf(u.dice).length).toBeGreaterThan(0);
+    for (const e of Object.values(adjusted().enemies)) expect(facesOf(e.dice).length).toBeGreaterThan(0);
+  });
+  it("계열 연산", () => {
+    expect(lucasSplit(7)).toEqual([2, 5]);
+    expect(lucasSplit(18)).toEqual([5, 13]);
+    expect(nextTerm("tri", 3)).toBe(6);
+    expect(nextTerm("fib", 3)).toBe(5);
+    expect(nextTerm("prime", 3)).toBe(5);
+    expect(zeckendorfOk([89, 34, 3, 1])).toBe(true);
+    expect(zeckendorfOk([5, 8])).toBe(false);
+  });
+});
+
+describe("v4 전투", () => {
+  const c = BASE;
+  it("나누기 공격과 쓰러짐", () => {
+    const { s } = createBattle(c, { deck: ["sangaji"], enemies: ["drifter"], seed: 1, commanderHp: 3 });
+    expect(s.hand.length).toBe(1);
+    summon(c, s, s.hand[0].uid);
+    const u = s.field[0];
+    u.pending = [{ v: 6 }];
+    attack(c, s, u.uid, 0, "e0");
+    expect(s.enemies[0].def).toBe(4);
+    u.pending = [{ v: 4 }];
+    attack(c, s, u.uid, 0, "e0");
+    expect(s.phase).toBe("won");
+  });
+  it("굴린 수는 산판에 들어가고 지어서 공격한다", () => {
+    const { s } = createBattle(c, { deck: ["sumstrike"], enemies: ["knight17"], seed: 1, commanderHp: 3 });
+    s.board = [8, 6, 3].map((n, i) => ({ id: 100 + i, n, from: "ally" as const }));
+    s.enemies[0].def = 17;
+    const pay = payOptions(s, c.spells.sumstrike.cost).find((p) => p.length === 3)!;
+    const r = playSpell(c, s, s.hand[0].uid, { pay, target: "e0" });
+    expect(typeof r).not.toBe("string");
+    expect(s.phase).toBe("won");
+  });
+  it("기술은 AP를 쓰고 같은 유닛은 두 번 못 쓴다", () => {
+    const { s } = createBattle(c, { deck: ["sangaji", "splitter"], enemies: ["giant"], seed: 2, commanderHp: 3 });
+    for (const h of [...s.hand]) summon(c, s, h.uid);
+    s.ap = 3;
+    const u = s.field.find((x) => x.id === "splitter")!;
+    u.pending = [{ v: 6 }];
+    const r = useSkill(c, s, u.uid, { pay: [0], roll: [u.uid, 0], pick: 2 });
+    expect(typeof r).not.toBe("string");
+    expect(u.pending.map((p) => p.v)).toEqual([2, 3]);
+    expect(s.ap).toBe(2);
+    expect(useSkill(c, s, u.uid, { pay: [0], roll: [u.uid, 0], pick: 2 })).toBe("이 유닛은 이미 씀");
+  });
+  it("적은 맞힐 수 있는 유닛을 나누고, 없으면 지휘관을 친다", () => {
+    const { s } = createBattle(c, { deck: [], enemies: ["drifter"], seed: 3, commanderHp: 3 });
+    endTurn(c, s);
+    expect(s.commander.hp).toBe(2);
+  });
+});

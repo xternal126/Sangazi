@@ -1,0 +1,143 @@
+/**
+ * v4 원정: 3층, 층마다 [일반, 일반, 일반, 정예(1층은 일반), 일반, 층 끝]. 층 끝은 1·2층 강한 무리, 3층 보스.
+ * 상점·휴식·개조는 아직 없음. 보상은 매 전투 뒤 3장 중 1장(또는 건너뛰기).
+ */
+import { createBattle, faces } from "../../src/core/v4/battle";
+import { createRng, nextFloat, nextInt, type Rng } from "../../src/core/rng";
+import type { V4Content, V4Event, V4State } from "../../src/core/v4/types";
+import { botTurn, ctxOf, type BotMetrics } from "./bot";
+
+export const MAX_TURNS = 30;
+export const FLOOR_PLAN: ("normal" | "elite" | "boss")[] = ["normal", "normal", "normal", "elite", "normal", "boss"];
+
+export interface BattleLog {
+  floor: number; kind: string; enemies: string[]; won: boolean; turns: number;
+  /** 유닛별 [적 굴림이 향한 횟수, 쓰러졌나] */
+  units: { id: string; aimed: number; died: boolean }[];
+  /** 보스·정예: 큰 소인수가 드러난 턴 → 쓰러뜨린 턴 */
+  coreTurn?: number; killTurn?: number;
+  built: number; builtHits: number; rollHits: number; rolls: number;
+  /** 유닛 종류별 [굴림 수, 굴림으로 깎은 log₂ 합] */
+  dice: Record<string, [number, number]>;
+  lostBy?: "commander" | "timeout";
+  cmdHits: number;
+}
+export interface RunLog { won: boolean; battlesWon: number; floor: number; deck: string[]; battles: BattleLog[]; hp: number }
+
+export type Picker = (c: V4Content, deck: string[], opts: string[], floor: number, rng: Rng, command: number) => string | null;
+
+function pickEncounter(c: V4Content, rng: Rng, floor: number, kind: "normal" | "elite" | "boss") {
+  let pool = c.encounters.filter((e) => e.floor === floor && e.kind === kind);
+  if (!pool.length) pool = c.encounters.filter((e) => e.floor === floor && e.kind === "normal");
+  const tot = pool.reduce((a, e) => a + (e.weight ?? 1), 0);
+  let r = nextFloat(rng) * tot;
+  for (const e of pool) if ((r -= e.weight ?? 1) <= 0) return e;
+  return pool[pool.length - 1];
+}
+
+const SMOOTH = 13;
+const bigFactor = (n: number) => { let m = n; for (let p = 2; p <= SMOOTH; p++) while (m % p === 0) m /= p; return m; };
+
+export function simBattle(c: V4Content, deck: string[], enemies: string[], seed: number, hp: number, m?: BotMetrics): { s: V4State; log: Omit<BattleLog, "floor" | "kind"> } {
+  const { s, ev: startEv } = createBattle(c, { deck, enemies, seed, commanderHp: hp });
+  const dice: Record<string, [number, number]> = {};
+  const ctx = ctxOf(c, deck);
+  const aimed = new Map<string, { id: string; aimed: number; died: boolean }>();
+  let coreTurn: number | undefined, killTurn: number | undefined;
+  const hasCore = enemies.some((id) => bigFactor(c.enemies[id].def) > 1);
+  while (s.phase === "player" && s.turn <= MAX_TURNS) {
+    const turn = s.turn;
+    for (const u of s.field) if (!aimed.has(u.uid)) aimed.set(u.uid, { id: u.id, aimed: 0, died: false });
+    const fieldIds = new Map<string, string>();
+    const track = (ev: { t: string }[]) => {
+      for (const u of s.field) fieldIds.set(u.uid, u.id);
+      for (const e of ev as V4Event[]) {
+        if (e.t === "roll") { fieldIds.set(e.uid, s.field.find((u) => u.uid === e.uid)?.id ?? fieldIds.get(e.uid) ?? "?"); const id = fieldIds.get(e.uid)!; (dice[id] ??= [0, 0])[0]++; }
+        if (e.t === "hit" && !e.built && e.src.startsWith("u")) { const id = fieldIds.get(e.src) ?? s.field.find((u) => u.uid === e.src)?.id; if (id) (dice[id] ??= [0, 0])[1] += Math.log2(e.v); }
+      }
+    };
+    if (turn === 1) track(startEv);
+    const ev = botTurn(c, s, ctx, m, track);
+    track(ev);
+    for (const u of s.field) if (!aimed.has(u.uid)) aimed.set(u.uid, { id: u.id, aimed: 0, died: false });
+    for (const e of ev) {
+      if ((e.t === "hit" || e.t === "miss" || e.t === "blocked") && e.target.startsWith("u") && aimed.has(e.target)) aimed.get(e.target)!.aimed++;
+      if (e.t === "kill" && e.target.startsWith("u") && aimed.has(e.target)) aimed.get(e.target)!.died = true;
+    }
+    if (hasCore && coreTurn === undefined) {
+      if (s.enemies.some((e) => bigFactor(e.def) > 1 && e.def === bigFactor(e.def))) coreTurn = turn;
+    }
+    if (hasCore && killTurn === undefined && (s.phase as string) === "won") killTurn = turn;
+  }
+  const lostBy = s.phase === "won" ? undefined : s.phase === "lost" ? ("commander" as const) : ("timeout" as const);
+  if (s.phase === "player") s.phase = "lost";
+  return {
+    s,
+    log: {
+      enemies, won: s.phase === "won", turns: s.turn, units: [...aimed.values()], coreTurn, killTurn,
+      built: s.stats.built, builtHits: s.stats.builtHits, rollHits: s.stats.rollHits, rolls: s.stats.rolls, dice, lostBy, cmdHits: s.stats.commanderHits,
+    },
+  };
+}
+
+export function unitCostSum(c: V4Content, deck: string[]) {
+  return deck.reduce((a, id) => a + (c.units[id]?.cost ?? 0), 0);
+}
+
+export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number }
+
+export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
+  const rng = createRng(seed * 7919 + 13);
+  const deck = [...c.starter, ...(o.extra ?? [])];
+  let hp = o.hp;
+  let command = c.rules.commandStart;
+  const battles: BattleLog[] = [];
+  let won = 0;
+  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  for (let floor = 1; floor <= 3; floor++) {
+    for (const kind of FLOOR_PLAN) {
+      const enc = pickEncounter(c, rng, floor, kind);
+      const r = simBattle(c, deck, enc.enemies, nextInt(rng, 1e9), hp, o.metrics);
+      battles.push({ floor, kind, ...r.log });
+      if (!r.log.won) return { won: false, battlesWon: won, floor, deck, battles, hp: 0 };
+      won++;
+      hp = r.s.commander.hp;
+      if (kind === "elite") command += 1;
+      if (kind === "boss") command += 3;
+      if (floor === 3 && kind === "boss") return { won: true, battlesWon: won, floor, deck, battles, hp };
+      const opts: string[] = [];
+      while (opts.length < 3) { const id = pool[nextInt(rng, pool.length)]; if (!opts.includes(id)) opts.push(id); }
+      const pick = o.picker(c, deck, opts, floor, rng, command);
+      if (pick) deck.push(pick);
+    }
+    hp = Math.min(o.hp, hp + Math.ceil((o.hp - hp) * (o.floorHeal ?? 0.5)));
+  }
+  return { won: false, battlesWon: won, floor: 3, deck, battles, hp };
+}
+
+/** 기본 보상 선택: 유닛은 지휘력 안에서 주사위 강도+짓기 기술, 주문은 같은 계열 재료가 덱에 있으면 */
+export const heuristicPicker: Picker = (c, deck, opts, floor, _rng, command) => {
+  const foes = c.encounters.filter((e) => e.floor >= floor).flatMap((e) => e.enemies.map((id) => c.enemies[id].def));
+  const famCount = (fam: string) => deck.filter((id) => c.units[id]?.fam.includes(fam)).length;
+  let best: string | null = null;
+  let bs = 0.4;
+  for (const id of opts) {
+    let sc = 0;
+    const u = c.units[id];
+    if (u) {
+      if (unitCostSum(c, deck) + u.cost > command) continue;
+      const fs = faces(u.dice);
+      let e = 0;
+      for (const d of foes) for (const f of fs) if (f > 1 && d % f === 0) e += Math.log2(f);
+      sc = e / fs.length / foes.length + (u.skill.ops.some((o) => o.op === "atk") ? 0.4 : 0) + 0.15 * famCount(u.fam.slice(0, 2)) - 0.1 * u.cost;
+      const nu = deck.filter((x) => c.units[x]).length;
+      if (nu >= 7) sc -= 0.5;
+    } else {
+      const sp = c.spells[id];
+      if (!sp) continue;
+      sc = 0.6 + (sp.ops.some((o) => o.op === "atk") ? 0.4 : 0) - 0.015 * deck.length;
+    }
+    if (sc > bs) { bs = sc; best = id; }
+  }
+  return best;
+};

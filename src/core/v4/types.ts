@@ -1,0 +1,153 @@
+/** v4 (나누기 공격 + 식 주사위) 타입. 상태는 JSON 직렬화 가능. */
+import type { BuildFam, Fam } from "./nums";
+import type { Rng } from "../rng";
+
+/** 연소 비용. count가 [최소, 최대]면 그 범위 안에서 고른 만큼 태운다. */
+export interface Cost {
+  fam: Fam;
+  count: number | [number, number];
+  /** 태우는 수의 값 범위 */
+  min?: number;
+  max?: number;
+  /** 특수 조건 */
+  rule?: "twin" | "run3" | "zeck" | "allNonPrime" | "sameTwo";
+}
+
+/**
+ * 효과 연산. "태운 수"는 비용으로 낸 수.
+ * x: 비용과 별도로 고르는 산판의 수 하나 (태우지 않음). roll: 아군이 굴린 값 하나.
+ */
+export type Op =
+  // 산판에 수 만들기
+  | { op: "addSum" }                 // 태운 수의 합
+  | { op: "addCountSquare" }         // 태운 개수 k → k²
+  | { op: "add8T1" }                 // 태운 삼각수 T → 8T+1
+  | { op: "addOnes"; n: number }     // 1을 n개
+  | { op: "addPow"; e: 2 | 3 }       // 태운 n → n^e
+  | { op: "addTri" }                 // 태운 n → T(n)
+  | { op: "addFactors" }             // 태운 합성수 → 소인수들
+  | { op: "lucasSplit" }             // 태운 루카스 수 → 피보나치 두 개
+  | { op: "duplicate" }              // 태운 수 → 같은 수 두 개
+  | { op: "nextPrimeOf" }            // 태운 합성수 → 그보다 큰 가장 작은 소수
+  // 산판의 수 x 바꾸기
+  | { op: "step" }                   // x ± 1
+  | { op: "nextTerm" }               // x → 고른 계열의 다음 항
+  | { op: "mirror" }                 // 두 자리 x 뒤집기
+  | { op: "doubleX"; fam?: Fam }     // x × 2 (fam이면 그 계열만)
+  // 굴린 값 바꾸기
+  | { op: "rollStep" }
+  | { op: "rollSplit" }              // 합성수 → 두 인수 (두 번 공격)
+  | { op: "rollDouble" }
+  | { op: "rollDivisor" }
+  | { op: "rollSquare" }
+  // 지어서 공격 (대상 적)
+  | { op: "atk"; f: "sum" | "product" | "productPlus1" | "lcm" | "minus1"; once?: boolean }
+  // 방어·회복
+  | { op: "gcdShield" }
+  | { op: "taunt" }
+  | { op: "eraser" }
+  | { op: "healMul" }                // 아군 하나 × 태운 수 (원래 값까지)
+  | { op: "selfMul"; by: "two" | "sqrt" }
+  // 운영
+  | { op: "draw"; n: number }
+  | { op: "drawPerBurn"; max: number }
+  | { op: "gather" }
+  | { op: "ap"; n: number };
+
+export interface Castable {
+  cost: Cost | null;
+  ops: Op[];
+  /** 턴당 1회 */
+  oncePerTurn?: boolean;
+}
+
+export type Passive =
+  | "abacus" | "evenKnight" | "doubler" | "sieve" | "twin" | "squareShield"
+  | "surveyor" | "pascal" | "rabbit" | "cube" | "zeckStart" | "taunt";
+
+export interface UnitDef {
+  id: string; name: string; fam: string; cost: number;
+  dice: string; diceLabel: string; def: number;
+  passive?: Passive; passiveText?: string;
+  skill: Castable; skillText: string;
+}
+export interface SpellDef extends Castable {
+  id: string; name: string; role: string; text: string;
+}
+export type EnemyGimmick =
+  | { kind: "growEvery"; every: number; mul: number }
+  | { kind: "burnPrimesHeal" }
+  | { kind: "burn"; what: "one" | "max" | "square" }
+  | { kind: "boss"; shell: number; every: number; order: BuildFam[] };
+export interface EnemyDef {
+  id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
+  tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string;
+}
+
+export interface V4Rules {
+  drawPerTurn: number; handMax: number; fieldSize: number; boardSize: number;
+  ap: { max: number; gain: number; skill: number[]; redraw: number };
+  redrawCards: number;
+  commandStart: number;
+}
+
+export interface V4Content {
+  units: Record<string, UnitDef>;
+  spells: Record<string, SpellDef>;
+  enemies: Record<string, EnemyDef>;
+  rules: V4Rules;
+  starter: string[];
+  /** 층별 적 조합 (임시값) */
+  encounters: { floor: number; kind: "normal" | "elite" | "boss"; enemies: string[]; weight?: number }[];
+}
+
+export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }
+export interface Pending { v: number; ref?: number }
+export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
+export interface V4Enemy { uid: string; id: string; def: number; maxDef: number }
+export interface Num { id: number; n: number; from: "ally" | "enemy" }
+
+export interface V4State {
+  rng: Rng;
+  turn: number;
+  phase: "player" | "won" | "lost";
+  commander: { hp: number; maxHp: number };
+  draw: Card[]; hand: Card[]; discard: Card[];
+  field: V4Unit[];
+  enemies: V4Enemy[];
+  board: Num[];
+  nextId: number;
+  ap: number;
+  skillsUsed: number;
+  skillUnits: string[];
+  once: string[];        // 턴당 1회 카드 사용 기록
+  battleOnce: string[];  // 전투당 1회
+  shield: number[];      // 이번 턴 공약수 방패
+  tauntUid: string | null;
+  eraser: number;
+  stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number };
+}
+
+export interface Choice {
+  pay?: number[];      // 태울 산판 위치
+  x?: number;          // 바꿀 산판 위치
+  roll?: [string, number]; // [유닛 uid, pending 위치]
+  target?: string;     // 적 또는 아군 uid
+  sign?: 1 | -1;
+  fam?: BuildFam;
+  pick?: number;       // 약수·쪼개기 선택값
+}
+
+export type V4Event =
+  | { t: "roll"; uid: string; v: number }
+  | { t: "hit"; src: string; target: string; v: number; def: number; built?: boolean }
+  | { t: "miss"; src: string; target: string; v: number }
+  | { t: "kill"; target: string }
+  | { t: "add"; n: number }
+  | { t: "burn"; n: number; by?: string }
+  | { t: "draw"; n: number }
+  | { t: "ap"; n: number }
+  | { t: "heal"; target: string; def: number }
+  | { t: "commander"; dmg: number }
+  | { t: "blocked"; target: string; v: number }
+  | { t: "info"; text: string };

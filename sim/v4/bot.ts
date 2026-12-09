@@ -1,0 +1,274 @@
+/**
+ * v4 봇. 상태 평가값 V를 가장 크게 올리는 행동(주문·기술)을 하나씩 고르고,
+ * 더 없으면 굴린 값의 대상·순서를 전수 탐색해 공격한다.
+ * V = −(적 방어 수 log₂ + 생존 벌점) + 지어서 공격할 잠재력 − 적 위협 + 아군 + 패·AP + 산판 재료
+ */
+import {
+  attack, retreat, enemyTarget, endTurn, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
+} from "../../src/core/v4/battle";
+import { inFam, BUILD_FAMS } from "../../src/core/v4/nums";
+import { divisors } from "../../src/core/numtheory";
+import type { Castable, Choice, Op, V4Content, V4Event, V4State, V4Unit } from "../../src/core/v4/types";
+
+export const W = {
+  kill: +(process.env.W_KILL ?? 3),
+  now: 0.9,
+  later: +(process.env.W_LATER ?? 0.3),
+  threat: 0.6,
+  ally: 0.3,
+  allyAlive: 2,
+  hand: 0.25,
+  ap: 0.4,
+  mat: 0.03,
+  matFin: +(process.env.W_MAT ?? 0.12),
+  commander: 6,
+  gain: 0.05,
+};
+
+const lg = Math.log2;
+
+/** 굴린 값 배정: 탐욕 (평가용). 남은 적 방어 수 배열을 돌려준다 */
+function greedyAssign(vals: number[], defs: number[]): number[] {
+  const d = defs.slice();
+  const v = vals.filter((x) => x > 1);
+  for (;;) {
+    let bi = -1, bj = -1, bs = 0;
+    for (let i = 0; i < v.length; i++)
+      for (let j = 0; j < d.length; j++)
+        if (d[j] > 1 && d[j] % v[i] === 0) {
+          const sc = lg(v[i]) + (d[j] === v[i] ? W.kill : 0);
+          if (sc > bs) { bs = sc; bi = i; bj = j; }
+        }
+    if (bi < 0) return d;
+    d[bj] /= v[bi];
+    v.splice(bi, 1);
+  }
+}
+
+const enemyScore = (defs: number[]) => defs.reduce((a, d) => a + (d > 1 ? lg(d) + W.kill : 0), 0);
+
+function atkOp(k: Castable) {
+  return k.ops.find((o): o is Extract<Op, { op: "atk" }> => o.op === "atk");
+}
+
+/** 지어서 공격 한 번으로 얻을 수 있는 최대 이득 */
+function bestBuilt(s: V4State, k: Castable, defs: number[]): number {
+  const op = atkOp(k)!;
+  if (op.once && s.battleOnce.includes("sumstrike")) return 0;
+  let best = 0;
+  for (const pay of payOptions(s, k.cost, 300)) {
+    const v = builtValue(op.f, pay.map((i) => s.board[i].n));
+    if (v < 2) continue;
+    for (const d of defs) if (d > 1 && d % v === 0) best = Math.max(best, lg(v) + (d === v ? W.kill : 0));
+  }
+  return best;
+}
+
+export interface BotCtx { finFams: Set<string> }
+
+export function ctxOf(c: V4Content, deck: string[]): BotCtx {
+  const fin = new Set<string>();
+  for (const id of deck) {
+    const k = c.units[id]?.skill ?? c.spells[id];
+    if (k?.cost && k.cost.fam !== "any" && k.cost.fam !== "enemy") fin.add(k.cost.fam);
+  }
+  return { finFams: fin };
+}
+
+export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
+  if (s.phase === "won") return 1000 + s.commander.hp;
+  if (s.phase === "lost") return -1000;
+  const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
+  const defs = greedyAssign(vals, s.enemies.map((e) => e.def));
+  let v = -enemyScore(defs);
+  // 지어서 공격 잠재력
+  let pot = 0;
+  const seen = new Set<string>();
+  for (const h of s.hand) {
+    const k = c.spells[h.id];
+    if (!k || !atkOp(k) || seen.has(h.id)) continue;
+    seen.add(h.id);
+    pot = Math.max(pot, W.now * bestBuilt(s, k, defs));
+  }
+  for (const u of s.field) {
+    const k = c.units[u.id].skill;
+    if (!atkOp(k)) continue;
+    const w = skillReady(c, s, u) ? W.later : W.now;
+    pot = Math.max(pot, w * bestBuilt(s, k, defs));
+  }
+  v += pot;
+  // 위협: 살아남는 적의 다음 공격
+  let threat = 0;
+  s.enemies.forEach((e, i) => {
+    if (defs[i] <= 1) return;
+    const t = enemyTarget(c, s, e);
+    if (!t) { threat += W.commander / Math.max(1, s.commander.hp); return; }
+    const fs = faces(c.enemies[e.id].dice);
+    let el = 0;
+    for (const f of fs) if (f > 1 && t.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (t.def === f ? W.allyAlive : 0);
+    threat += el / fs.length;
+  });
+  v -= W.threat * threat;
+  for (const u of s.field) v += W.ally * lg(u.def) + W.allyAlive;
+  v += W.hand * s.hand.length + W.ap * s.ap + (s.eraser ? 0.5 : 0);
+  for (const b of s.board) v += W.mat + ([...ctx.finFams].some((f) => inFam(f as never, b.n, b.from)) ? W.matFin : 0);
+  return v;
+}
+
+/** 순수 비용(태운 수가 효과에 안 쓰이는) 효과인가 */
+const FEEDS = new Set(["addSum", "addCountSquare", "add8T1", "addPow", "addTri", "addFactors", "lucasSplit", "duplicate", "nextPrimeOf", "atk", "gcdShield", "healMul", "selfMul", "drawPerBurn"]);
+
+/** 선택지 전개 */
+function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Choice[] {
+  const n = needs(k);
+  let pays = payOptions(s, k.cost, 300);
+  const feeds = k.ops.some((o) => FEEDS.has(o.op) && !(o.op === "selfMul" && o.by === "two"));
+  if (!feeds && pays.length > 3) {
+    const cheap = (i: number) => s.board[i].n * 0.001 + ([...ctx.finFams].some((f) => inFam(f as never, s.board[i].n)) ? 1 : 0) - (s.board[i].from === "enemy" ? 0.5 : 0);
+    pays = pays.map((p) => ({ p, w: p.reduce((a, i) => a + cheap(i), 0) })).sort((a, b) => a.w - b.w).slice(0, 3).map((x) => x.p);
+  }
+  let out: Choice[] = pays.map((pay) => ({ pay }));
+  const expand = (f: (ch: Choice) => Choice[]) => { out = out.flatMap(f); };
+  if (n.x) expand((ch) => s.board.filter((_, i) => !ch.pay!.includes(i)).map((b) => ({ ...ch, x: b.id })));
+  if (n.fam) expand((ch) => { const b = s.board.find((x) => x.id === ch.x)!; return BUILD_FAMS.filter((f) => inFam(f, b.n)).map((fam) => ({ ...ch, fam })); });
+  if (n.roll) expand((ch) => s.field.flatMap((u) => u.pending.map((_, i) => ({ ...ch, roll: [u.uid, i] as [string, number] }))));
+  if (n.sign) expand((ch) => [{ ...ch, sign: 1 as const }, { ...ch, sign: -1 as const }]);
+  if (n.pick) expand((ch) => {
+    const u = s.field.find((x) => x.uid === ch.roll![0])!;
+    const v = u.pending[ch.roll![1]].v;
+    return divisors(v).filter((d) => d > 1 && d < v).map((pick) => ({ ...ch, pick }));
+  });
+  if (n.enemy) expand((ch) => s.enemies.map((e) => ({ ...ch, target: e.uid })));
+  if (n.ally) expand((ch) => s.field.map((u) => ({ ...ch, target: u.uid })));
+  return out.slice(0, 600);
+}
+
+export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill"; uid: string; ch: Choice };
+
+export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gain: number } | null {
+  const base = evaluate(c, s, ctx);
+  let best: { a: Act; gain: number } | null = null;
+  const tryA = (a: Act) => {
+    const t = lightClone(s);
+    const r = a.kind === "spell" ? playSpell(c, t, a.uid, a.ch, false) : useSkill(c, t, a.uid, a.ch, false);
+    if (typeof r === "string") return;
+    const g = evaluate(c, t, ctx) - base;
+    if (!best || g > best.gain) best = { a, gain: g };
+  };
+  const seen = new Set<string>();
+  for (const h of s.hand) {
+    const k = c.spells[h.id];
+    if (!k || seen.has(h.id)) continue;
+    seen.add(h.id);
+    if (k.oncePerTurn && s.once.includes(k.id)) continue;
+    for (const ch of choices(c, s, k, ctx)) tryA({ kind: "spell", uid: h.uid, ch });
+  }
+  for (const u of s.field) {
+    if (skillReady(c, s, u)) continue;
+    for (const ch of choices(c, s, c.units[u.id].skill, ctx)) tryA({ kind: "skill", uid: u.uid, ch });
+  }
+  return best;
+}
+
+/** 굴린 값 대상·순서 전수 탐색 → 공격 목록 */
+export function planAttacks(s: V4State): [string, number, string][] {
+  const vals: { u: string; v: number }[] = [];
+  for (const u of s.field) for (const p of u.pending) if (p.v > 1) vals.push({ u: u.uid, v: p.v });
+  const defs = s.enemies.map((e) => e.def);
+  let best = { sc: -Infinity, seq: [] as [number, number][] };
+  const used = vals.map(() => false);
+  const seq: [number, number][] = [];
+  let nodes = 0;
+  const rec = () => {
+    if (++nodes > 50000) return;
+    const sc = -enemyScore(defs);
+    if (sc > best.sc + 1e-9) best = { sc, seq: [...seq] };
+    for (let i = 0; i < vals.length; i++) {
+      if (used[i]) continue;
+      for (let j = 0; j < defs.length; j++) {
+        if (defs[j] <= 1 || defs[j] % vals[i].v) continue;
+        used[i] = true; defs[j] /= vals[i].v; seq.push([i, j]);
+        rec();
+        seq.pop(); defs[j] *= vals[i].v; used[i] = false;
+      }
+    }
+  };
+  rec();
+  return best.seq.map(([i, j]) => [vals[i].u, vals[i].v, s.enemies[j].uid]);
+}
+
+const SMOOTH_MAX = 13;
+export function hasCore(n: number) { for (let p = 2; p <= SMOOTH_MAX; p++) while (n % p === 0) n /= p; return n > 1; }
+
+/** 출격 우선순위: 지금 적에 대한 주사위 강도, 큰 소인수가 있으면 짓기 공격 기술 */
+export function unitScore(c: V4Content, s: V4State, id: string): number {
+  const d = c.units[id];
+  const fs = faces(d.dice);
+  let e = 0;
+  for (const en of s.enemies) for (const f of fs) if (f > 1 && en.def % f === 0) e += lg(f);
+  const core = s.enemies.some((en) => hasCore(en.def) || fs.every((f) => f === 1 || en.def % f));
+  return e / fs.length / Math.max(1, s.enemies.length) + (atkOp(d.skill) ? (core ? 1.5 : 0.3) : 0) + 0.002 * d.def;
+}
+
+export interface BotMetrics { actions: Record<string, number>; redraws: number }
+
+export function botTurn(c: V4Content, s: V4State, ctx: BotCtx, m?: BotMetrics, track?: (ev: V4Event[]) => void): V4Event[] {
+  const T = (r: V4Event[] | string | null) => { if (track && Array.isArray(r)) track(r); };
+  // 퇴각: 패의 유닛이 진영의 가장 약한 유닛보다 확실히 나으면 바꾼다
+  for (let k = 0; k < 2; k++) {
+    const us = s.hand.filter((h) => c.units[h.id]);
+    if (!us.length || s.field.length < c.rules.fieldSize) break;
+    const bestH = Math.max(...us.map((h) => unitScore(c, s, h.id)));
+    const worst = s.field.filter((u) => !u.attacked).sort((a, b) => unitScore(c, s, a.id) - unitScore(c, s, b.id))[0];
+    if (!worst || bestH < unitScore(c, s, worst.id) + 0.5) break;
+    if (retreat(c, s, worst.uid)) break;
+    if (m) m.actions.retreat = (m.actions.retreat ?? 0) + 1;
+    const h = us.sort((a, b) => unitScore(c, s, b.id) - unitScore(c, s, a.id))[0];
+    T(summon(c, s, h.uid));
+  }
+  // 출격
+  for (;;) {
+    if (s.field.length >= c.rules.fieldSize) break;
+    const us = s.hand.filter((h) => c.units[h.id]);
+    if (!us.length) break;
+    us.sort((a, b) => unitScore(c, s, b.id) - unitScore(c, s, a.id));
+    T(summon(c, s, us[0].uid));
+  }
+  for (let phase = 0; phase < 2 && s.phase === "player"; phase++) {
+    for (let k = 0; k < 15 && s.phase === "player"; k++) {
+      const b = bestAction(c, s, ctx);
+      if (!b || b.gain < W.gain) break;
+      const r = b.a.kind === "spell" ? playSpell(c, s, b.a.uid, b.a.ch) : useSkill(c, s, b.a.uid, b.a.ch);
+      T(r);
+      if (typeof r === "string") throw new Error("봇 행동 실패: " + r + " " + JSON.stringify(b.a));
+      if (m) {
+        const id = b.a.kind === "spell" ? c.spells[s.discard[s.discard.length - 1].id].id : "skill:" + s.field.find((u) => u.uid === (b.a as { uid: string }).uid)?.id;
+        m.actions[id] = (m.actions[id] ?? 0) + 1;
+      }
+    }
+    if (phase === 0) {
+      for (const [uid, v, eid] of planAttacks(s)) {
+        const u = s.field.find((x) => x.uid === uid);
+        if (!u || !s.enemies.some((e) => e.uid === eid)) continue;
+        const pi = u.pending.findIndex((p) => p.v === v);
+        if (pi >= 0) T(attack(c, s, uid, pi, eid));
+      }
+    }
+  }
+  // 할 일이 없고 AP가 가득이면 패 돌리기 후 한 번 더
+  if (s.phase === "player" && s.ap >= c.rules.ap.max && s.hand.length) {
+    const r = redraw(c, s);
+    if (typeof r !== "string") {
+      if (m) m.redraws++;
+      for (let k = 0; k < 10 && s.phase === "player"; k++) {
+        const b = bestAction(c, s, ctx);
+        if (!b || b.gain < W.gain) break;
+        T(b.a.kind === "spell" ? playSpell(c, s, b.a.uid, b.a.ch) : useSkill(c, s, b.a.uid, b.a.ch));
+      }
+    }
+  }
+  return s.phase === "player" ? endTurn(c, s) : [];
+}
+
+export { hitChance };
+export type { V4Unit };
