@@ -405,7 +405,7 @@ export function hitChance(c: V4Content, s: V4State, e: V4Enemy, u: V4Unit): numb
   const fs = faces(c.enemies[e.id].dice);
   return fs.filter((f) => f > 1 && u.def % f === 0 && !s.shield.some((g) => g % f === 0)).length / fs.length;
 }
-/** 적의 공격 대상 (도발 우선, 그다음 맞히기 쉬운 유닛, 같으면 방어 수 작은 쪽). 없으면 지휘관 */
+/** 적의 공격 대상 (도발 우선, 그다음 맞히기 쉬운 유닛, 같으면 방어 수 작은 쪽). 진영이 비면 null = 지휘관 */
 export function enemyTarget(c: V4Content, s: V4State, e: V4Enemy): V4Unit | null {
   const taunters = s.field.filter((u) => u.uid === s.tauntUid || (c.units[u.id].passive === "taunt"));
   const pool = taunters.length ? taunters : s.field;
@@ -415,8 +415,8 @@ export function enemyTarget(c: V4Content, s: V4State, e: V4Enemy): V4Unit | null
     const p = hitChance(c, s, e, u);
     if (p > bp + 1e-9 || (best && Math.abs(p - bp) < 1e-9 && u.def < best.def)) { best = u; bp = p; }
   }
-  if (!best && taunters.length) return pool[0];
-  return best;
+  // 맞힐 유닛이 없어도 진영에 유닛이 있으면 그 유닛을 노린다 (빗나감). 진영이 비었을 때만 지휘관
+  return best ?? pool[0] ?? null;
 }
 
 function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
