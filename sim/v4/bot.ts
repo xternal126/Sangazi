@@ -4,7 +4,7 @@
  * V = −(적 방어 수 log₂ + 생존 벌점) + 지어서 공격할 잠재력 − 적 위협 + 아군 + 패·AP + 산판 재료
  */
 import {
-  attack, retreat, enemyTarget, endTurn, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
+  attack, retreat, useFree, enemyTarget, endTurn, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
 } from "../../src/core/v4/battle";
 import { inFam, BUILD_FAMS } from "../../src/core/v4/nums";
 import { divisors } from "../../src/core/numtheory";
@@ -91,6 +91,8 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
     seen.add(h.id);
     pot = Math.max(pot, W.now * bestBuilt(s, k, defs));
   }
+  const fk = c.rules.freeCast;
+  if (fk && atkOp(fk) && !s.once.includes("free")) pot = Math.max(pot, W.now * bestBuilt(s, fk, defs));
   for (const u of s.field) {
     const k = c.units[u.id].skill;
     if (!atkOp(k)) continue;
@@ -144,14 +146,17 @@ function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Choice[] {
   return out.slice(0, 600);
 }
 
-export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill"; uid: string; ch: Choice };
+export function doAct(c: V4Content, s: V4State, a: Act, check = true) {
+  return a.kind === "spell" ? playSpell(c, s, a.uid, a.ch, check) : a.kind === "skill" ? useSkill(c, s, a.uid, a.ch, check) : useFree(c, s, a.ch, check);
+}
+export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill"; uid: string; ch: Choice } | { kind: "free"; ch: Choice };
 
 export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gain: number } | null {
   const base = evaluate(c, s, ctx);
   let best: { a: Act; gain: number } | null = null;
   const tryA = (a: Act) => {
     const t = lightClone(s);
-    const r = a.kind === "spell" ? playSpell(c, t, a.uid, a.ch, false) : useSkill(c, t, a.uid, a.ch, false);
+    const r = doAct(c, t, a, false);
     if (typeof r === "string") return;
     const g = evaluate(c, t, ctx) - base;
     if (!best || g > best.gain) best = { a, gain: g };
@@ -164,6 +169,8 @@ export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gai
     if (k.oncePerTurn && s.once.includes(k.id)) continue;
     for (const ch of choices(c, s, k, ctx)) tryA({ kind: "spell", uid: h.uid, ch });
   }
+  const fk = c.rules.freeCast;
+  if (fk && !s.once.includes("free")) for (const ch of choices(c, s, fk, ctx)) tryA({ kind: "free", ch });
   for (const u of s.field) {
     if (skillReady(c, s, u)) continue;
     for (const ch of choices(c, s, c.units[u.id].skill, ctx)) tryA({ kind: "skill", uid: u.uid, ch });
@@ -214,11 +221,11 @@ export function botTurn(c: V4Content, s: V4State, ctx: BotCtx, m?: BotMetrics, t
     for (let k = 0; k < 15 && s.phase === "player"; k++) {
       const b = bestAction(c, s, ctx);
       if (!b || b.gain < W.gain) break;
-      const r = b.a.kind === "spell" ? playSpell(c, s, b.a.uid, b.a.ch) : useSkill(c, s, b.a.uid, b.a.ch);
+      const r = doAct(c, s, b.a);
       T(r);
       if (typeof r === "string") throw new Error("봇 행동 실패: " + r + " " + JSON.stringify(b.a));
       if (m) {
-        const id = b.a.kind === "spell" ? c.spells[s.discard[s.discard.length - 1].id].id : "skill:" + s.field.find((u) => u.uid === (b.a as { uid: string }).uid)?.id;
+        const id = b.a.kind === "spell" ? c.spells[s.discard[s.discard.length - 1].id].id : b.a.kind === "free" ? "free" : "skill:" + s.field.find((u) => u.uid === (b.a as { uid: string }).uid)?.id;
         m.actions[id] = (m.actions[id] ?? 0) + 1;
       }
     }
@@ -239,7 +246,7 @@ export function botTurn(c: V4Content, s: V4State, ctx: BotCtx, m?: BotMetrics, t
       for (let k = 0; k < 10 && s.phase === "player"; k++) {
         const b = bestAction(c, s, ctx);
         if (!b || b.gain < W.gain) break;
-        T(b.a.kind === "spell" ? playSpell(c, s, b.a.uid, b.a.ch) : useSkill(c, s, b.a.uid, b.a.ch));
+        T(doAct(c, s, b.a));
       }
     }
   }

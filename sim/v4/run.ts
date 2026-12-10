@@ -22,6 +22,8 @@ export interface BattleLog {
   dice: Record<string, [number, number]>;
   lostBy?: "commander" | "timeout";
   cmdHits: number;
+  /** 내 턴 수, 그중 적을 하나도 못 깎은 턴 */
+  pTurns: number; dry: number;
 }
 export interface RunLog { won: boolean; battlesWon: number; floor: number; deck: string[]; battles: BattleLog[]; hp: number }
 
@@ -36,6 +38,7 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
   const ctx = ctxOf(c, deck);
   const aimed = new Map<string, { id: string; aimed: number; died: boolean }>();
   let coreTurn: number | undefined, killTurn: number | undefined;
+  let pTurns = 0, dry = 0;
   const hasCore = enemies.some((id) => bigFactor(c.enemies[id].def) > 1);
   while (s.phase === "player" && s.turn <= MAX_TURNS) {
     const turn = s.turn;
@@ -49,8 +52,12 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
       }
     };
     if (turn === 1) track(startEv);
-    const ev = botTurn(c, s, ctx, m, track);
+    let hits = 0;
+    const ev = botTurn(c, s, ctx, m, (e) => { track(e); for (const x of e) if (x.t === "hit" && !x.src.startsWith("e")) hits++; });
     track(ev);
+    for (const x of ev) if (x.t === "hit" && !x.src.startsWith("e")) hits++;
+    pTurns++;
+    if (!hits) dry++;
     for (const u of s.field) if (!aimed.has(u.uid)) aimed.set(u.uid, { id: u.id, aimed: 0, died: false });
     for (const e of ev) {
       if ((e.t === "hit" || e.t === "miss" || e.t === "blocked") && e.target.startsWith("u") && aimed.has(e.target)) aimed.get(e.target)!.aimed++;
@@ -67,7 +74,7 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
     s,
     log: {
       enemies, won: s.phase === "won", turns: s.turn, units: [...aimed.values()], coreTurn, killTurn,
-      built: s.stats.built, builtHits: s.stats.builtHits, rollHits: s.stats.rollHits, rolls: s.stats.rolls, dice, lostBy, cmdHits: s.stats.commanderHits,
+      built: s.stats.built, builtHits: s.stats.builtHits, rollHits: s.stats.rollHits, rolls: s.stats.rolls, dice, lostBy, cmdHits: s.stats.commanderHits, pTurns, dry,
     },
   };
 }

@@ -110,7 +110,14 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
       }
     }
   }
-  for (const u of s.field) rollUnit(c, s, u, ev);
+  for (const u of s.field) {
+    rollUnit(c, s, u, ev);
+    for (let k = 1; k < (c.rules.rollsPerUnit ?? 1); k++) {
+      const keep = u.pending;
+      rollUnit(c, s, u, ev);
+      u.pending = [...keep, ...u.pending];
+    }
+  }
 }
 
 // ── 출격 ──
@@ -363,6 +370,13 @@ export function playSpell(c: V4Content, s: V4State, cardUid: number, ch: Choice,
   const j = s.hand.findIndex((h) => h.uid === cardUid);
   s.discard.push(...s.hand.splice(j, 1));
   return r;
+}
+
+/** 기본 행동 (rules.freeCast, 턴당 1회) */
+export function useFree(c: V4Content, s: V4State, ch: Choice, check = true): V4Event[] | string {
+  const k = c.rules.freeCast;
+  if (!k) return "기본 행동 없음";
+  return cast(c, s, { ...k, oncePerTurn: true }, ch, "free", undefined, check);
 }
 
 export function skillApCost(c: V4Content, s: V4State): number | null {

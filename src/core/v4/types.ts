@@ -91,6 +91,10 @@ export interface V4Rules {
   commandStart: number;
   /** 지휘관이 맞는 때: empty = 진영이 비었을 때만, noTarget = 맞힐 유닛이 없을 때도 */
   commanderHit?: "empty" | "noTarget";
+  /** 턴 시작에 유닛마다 굴리는 횟수 (기본 1) */
+  rollsPerUnit?: number;
+  /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */
+  freeCast?: Castable & { name: string; text: string };
 }
 
 export interface V4Content {

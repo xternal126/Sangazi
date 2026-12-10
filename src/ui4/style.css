@@ -54,6 +54,8 @@ button.red{background:var(--seal)}
 .prompt button{background:var(--paper);color:var(--ink)}
 .prompt button.red{background:var(--seal);color:#fff}
 .acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:8px}
+.acts.four{grid-template-columns:1fr 1fr 1fr 1fr}
+.acts button{padding:4px;font-size:13px}
 .log{font-size:11px;color:var(--soft);background:var(--paper2);border-radius:5px;padding:4px 6px;margin-top:6px;min-height:40px;line-height:1.45;max-height:96px;overflow:auto}
 #toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 14px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90%}
 #toast.on{opacity:.92}

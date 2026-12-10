@@ -4,7 +4,7 @@
  */
 import "./style.css";
 import {
-  attack, bossFam, costRange, createBattle, endTurn, enemyTarget, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, skillReady, summon, useSkill,
+  attack, bossFam, costRange, createBattle, endTurn, enemyTarget, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { FLOOR_PLAN, pickEncounter, rewardOptions, unitCostSum } from "../core/v4/run";
@@ -24,7 +24,7 @@ let run: Run;
 let s: V4State;
 let log: string[] = [];
 let selRoll: [string, number] | null = null;
-type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; ch: Choice; pay: number[]; payDone: boolean };
+type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; free?: boolean; ch: Choice; pay: number[]; payDone: boolean };
 let cast: Cast | null = null;
 let rewards: string[] = [];
 let encName = "";
@@ -102,6 +102,7 @@ const uname = (uid: string) => {
   if (u) return c.units[u.id].name;
   const e = s.enemies.find((x) => x.uid === uid);
   if (e) return c.enemies[e.id].name;
+  if (uid === "free") return c.rules.freeCast?.name ?? "기본 행동";
   return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : c.spells[uid]?.name ?? "아군";
 };
 function addLog(ev: V4Event[]) {
@@ -158,7 +159,7 @@ function payPossible(i: number): boolean {
   const want = [...cast.pay, i];
   return payOptions(s, cast.k.cost, 3000).some((o) => want.every((j) => o.includes(j)));
 }
-function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string }) {
+function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; free?: boolean }) {
   if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 낼 수가 없어요: " + costText(k.cost));
   selRoll = null;
   cast = { k, name, ...from, ch: {}, pay: [], payDone: !k.cost };
@@ -178,7 +179,7 @@ function advance() {
 function finishCast() {
   if (!cast) return;
   const ch: Choice = { ...cast.ch, pay: cast.pay };
-  const r = cast.spellUid !== undefined ? playSpell(c, s, cast.spellUid, ch) : useSkill(c, s, cast.unitUid!, ch);
+  const r = cast.free ? useFree(c, s, ch) : cast.spellUid !== undefined ? playSpell(c, s, cast.spellUid, ch) : useSkill(c, s, cast.unitUid!, ch);
   cast = null;
   if (typeof r === "string") toast(r);
   else addLog(r);
@@ -264,7 +265,9 @@ function render() {
     }
   }
   h += `</div>`;
-  h += `<div class="acts"><button data-act="auto" ${cast ? "disabled" : ""}>자동 공격</button>
+  const fk = c.rules.freeCast;
+  h += `<div class="acts${fk ? " four" : ""}"><button data-act="auto" ${cast ? "disabled" : ""}>자동 공격</button>
+    ${fk ? `<button data-act="free" ${cast || s.once.includes("free") ? "disabled" : ""}>${fk.name}</button>` : ""}
     <button data-act="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>패 돌리기 ${c.rules.ap.redraw}AP</button>
     <button class="red" data-act="end" ${cast ? "disabled" : ""}>턴 종료</button></div>`;
   h += `<div class="log">${log.slice(-8).map(esc).join("<br>") || "굴린 값(진영의 큰 숫자)을 누르고 적을 누르면 공격합니다."}</div>`;
@@ -395,6 +398,7 @@ app.addEventListener("click", (ev) => {
     s.phase = "lost";
     return renderEnd(false);
   }
+  if (d.act === "free" && c.rules.freeCast) return startCast(c.rules.freeCast, c.rules.freeCast.name, { free: true });
   if (d.act === "redraw") {
     const r = redraw(c, s);
     if (typeof r === "string") toast(r); else addLog(r);
@@ -438,7 +442,7 @@ function renderTitle() {
   <p>· 턴 시작에 진영의 주사위를 모두 굴립니다. 굴린 수는 산판(8칸)에도 들어갑니다.</p>
   <p>· 굴린 값을 누르고 적을 누르면 공격. <b>자동 공격</b>은 가장 좋은 순서를 찾아 줍니다. 나누는 순서가 결과를 바꿉니다.</p>
   <p>· 주문과 기술은 산판의 수를 태워 냅니다. 기술은 AP도 씁니다 (턴마다 +1, 최대 3, 첫 기술 1AP·두 번째 2AP).</p>
-  <p>· 13·17·127 같은 큰 소수는 주사위로 안 나와요. 산판의 수로 <b>지어서 공격</b>하세요 (합산 일격, 유클리드 등).</p>
+  <p>· 13·17·127 같은 큰 소수는 주사위로 안 나와요. 산판의 수로 <b>지어서 공격</b>하세요. 카드 없이 턴마다 1번 <b>산판 일격</b>(산판의 수 1~2개 합으로 공격)을 쓸 수 있어요. 합치기로 큰 수를 만든 뒤 쓰면 좋아요.</p>
   <p>· 적이 맞힐 유닛이 없으면 아무 일도 없고, 진영이 비어 있으면 지휘관이 맞습니다 (♥${HP}).</p>
   <p>· 3층 18전투, 마지막은 메르센 군주(3048 = 127·24). 저장은 되지 않아요.</p></div>
   <button class="big" data-start>시작</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
