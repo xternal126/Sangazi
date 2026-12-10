@@ -3,16 +3,17 @@
 import { runPar } from "./par";
 
 const RUNS = +(process.argv[2] ?? 300);
-const FREE = `c.rules.freeCast = { name: "산판 일격", text: "산판의 수 하나를 태워 그 수로 공격 (턴당 1회)", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }] };`;
+const FREE = `c.starter = c.starter.filter((x) => x !== "boardstrike"); c.rules.freeCast = { name: "산판 일격", text: "산판의 수 하나를 태워 그 수로 공격 (턴당 1회)", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }] };`;
+const NOB = `c.starter = c.starter.filter((x) => x !== "boardstrike"); delete c.spells.boardstrike;`;
 const ROLL2 = "c.rules.rollsPerUnit = 2;";
 export const LEVERS: Record<string, string> = {
-  "산판 일격 없음 (12.10 이전)": "delete c.rules.freeCast;",
+  "산판 일격 없음 (12.10 이전)": `c.starter = c.starter.filter((x) => x !== "boardstrike"); delete c.spells.boardstrike;`,
   "산판 일격 (턴당 1회, 수 1개로 공격)": FREE,
-  "산판 일격 (1~2개 합) — 지금 기본": "",
-  "진영 4칸": "delete c.rules.freeCast; c.rules.fieldSize = 4;",
-  "시작 덱 +공배수 일격": `delete c.rules.freeCast; c.starter.push("lcmstrike");`,
+  "산판 일격 카드 3장 (지금 기본)": "",
+  "진영 4칸": NOB + "c.rules.fieldSize = 4;",
+  "시작 덱 +공배수 일격": NOB + `c.starter.push("lcmstrike");`,
   "산판 일격 + 진영 4칸": FREE + "c.rules.fieldSize = 4;",
-  "유닛이 두 번 굴림": "delete c.rules.freeCast;" + ROLL2,
+  "유닛이 두 번 굴림": NOB + ROLL2,
 };
 
 async function main() {
