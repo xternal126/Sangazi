@@ -102,7 +102,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
   s.enemies.forEach((e, i) => {
     if (defs[i] <= 1) return;
     const t = enemyTarget(c, s, e);
-    if (!t) { threat += W.commander / Math.max(1, s.commander.hp); return; }
+    if (!t) { if (!s.field.length || c.rules.commanderHit === "noTarget") threat += W.commander / Math.max(1, s.commander.hp); return; }
     const fs = faces(c.enemies[e.id].dice);
     let el = 0;
     for (const f of fs) if (f > 1 && t.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (t.def === f ? W.allyAlive : 0);

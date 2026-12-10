@@ -496,6 +496,10 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
     const t = enemyTarget(c, s, e);
     const v = fs[nextInt(s.rng, fs.length)];
     place(c, s, v, "enemy", ev);
+    if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
+      ev.push({ t: "info", text: "맞힐 유닛 없음" });
+      continue;
+    }
     if (!t) {
       s.commander.hp -= 1;
       s.stats.commanderHits++;

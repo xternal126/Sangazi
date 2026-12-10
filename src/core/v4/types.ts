@@ -89,6 +89,8 @@ export interface V4Rules {
   ap: { max: number; gain: number; skill: number[]; redraw: number };
   redrawCards: number;
   commandStart: number;
+  /** 지휘관이 맞는 때: empty = 진영이 비었을 때만, noTarget = 맞힐 유닛이 없을 때도 */
+  commanderHit?: "empty" | "noTarget";
 }
 
 export interface V4Content {

@@ -64,9 +64,16 @@ describe("v4 전투", () => {
     expect(s.ap).toBe(2);
     expect(useSkill(c, s, u.uid, { pay: [0], roll: [u.uid, 0], pick: 2 })).toBe("이 유닛은 이미 씀");
   });
-  it("적은 맞힐 수 있는 유닛을 나누고, 없으면 지휘관을 친다", () => {
+  it("진영이 비면 지휘관을 친다", () => {
     const { s } = createBattle(c, { deck: [], enemies: ["drifter"], seed: 3, commanderHp: 3 });
     endTurn(c, s);
     expect(s.commander.hp).toBe(2);
+  });
+  it("맞힐 유닛이 없어도 진영에 유닛이 있으면 지휘관은 안전", () => {
+    const { s } = createBattle(c, { deck: ["sangaji"], enemies: ["evensoldier"], seed: 3, commanderHp: 3 });
+    summon(c, s, s.hand[0].uid);
+    s.field[0].def = 9;
+    endTurn(c, s);
+    expect(s.commander.hp).toBe(3);
   });
 });

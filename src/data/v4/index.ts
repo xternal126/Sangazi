@@ -98,7 +98,7 @@ export const BASE: V4Content = {
   enemies: byId(ENEMIES),
   rules: {
     drawPerTurn: 5, handMax: 10, fieldSize: 3, boardSize: 8,
-    ap: { max: 3, gain: 1, skill: [1, 2], redraw: 2 }, redrawCards: 6, commandStart: 10,
+    ap: { max: 3, gain: 1, skill: [1, 2], redraw: 2 }, redrawCards: 6, commandStart: 10, commanderHit: "empty",
   },
   starter: ["sangaji", "sangaji", "splitter", "merge", "step", "gcdshield"],
   // 층별 적 조합: 임시값 (열린 질문 6)
