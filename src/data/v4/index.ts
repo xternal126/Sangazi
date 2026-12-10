@@ -51,7 +51,8 @@ export const UNITS: UnitDef[] = [
 const S = (s: SpellDef) => s;
 export const SPELLS: SpellDef[] = [
   // 12.10 속도 개선: 기본 공격 카드 (시작 덱에 여러 장)
-  S({ id: "boardstrike", name: "산판 일격", role: "공격", cost: { fam: "any", count: [1, 2] }, ops: [{ op: "atk", f: "sum" }], text: "산판의 수 1~2개를 태워 그 합으로 공격" }),
+  S({ id: "boardstrike1", name: "산판 일격 1", role: "공격", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }], text: "산판의 수 1개를 태워 그 수로 공격" }),
+  S({ id: "boardstrike2", name: "산판 일격 2", role: "공격", cost: { fam: "any", count: 2 }, ops: [{ op: "atk", f: "sum" }], text: "산판의 수 2개를 태워 그 합으로 공격" }),
   S({ id: "merge", name: "합치기", role: "짓기", cost: { fam: "any", count: 2 }, ops: [{ op: "addSum" }], text: "두 수의 합을 산판에" }),
   S({ id: "step", name: "한 걸음", role: "짓기", cost: { fam: "any", count: 1 }, ops: [{ op: "step" }], text: "산판의 수 하나 ±1" }),
   S({ id: "nextterm", name: "다음 항", role: "짓기", cost: { fam: "any", count: 1 }, ops: [{ op: "nextTerm" }], text: "산판의 수 하나를 고른 계열의 다음 항으로" }),
@@ -102,7 +103,7 @@ export const BASE: V4Content = {
     drawPerTurn: 5, handMax: 10, fieldSize: 3, boardSize: 8,
     ap: { max: 3, gain: 1, skill: [1, 2], redraw: 2 }, redrawCards: 6, commandStart: 10, commanderHit: "empty",
   },
-  starter: ["sangaji", "sangaji", "splitter", "boardstrike", "boardstrike", "boardstrike", "merge", "step", "gcdshield"],
+  starter: ["sangaji", "sangaji", "splitter", "boardstrike1", "boardstrike2", "boardstrike2", "merge", "step", "gcdshield"],
   // 층별 적 조합: 임시값 (열린 질문 6)
   encounters: [
     { floor: 1, kind: "normal", enemies: ["drifter"] },

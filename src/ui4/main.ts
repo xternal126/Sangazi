@@ -111,7 +111,7 @@ function addLog(ev: V4Event[]) {
     switch (e.t) {
       case "roll": t = `🎲 ${uname(e.uid)} ${e.v}`; break;
       case "hit": t = `${uname(e.src)} ${e.v}로 ${uname(e.target)} 나눔 → ${e.def}`; break;
-      case "miss": if (e.src.startsWith("e")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
+      case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
       case "kill": t = `✖ 쓰러짐`; break;
       case "commander": t = `지휘관 −${e.dmg}`; break;
       case "blocked": t = `방패가 ${e.v}를 막음`; break;
@@ -442,7 +442,7 @@ function renderTitle() {
   <p>· 턴 시작에 진영의 주사위를 모두 굴립니다. 굴린 수는 산판(8칸)에도 들어갑니다.</p>
   <p>· 굴린 값을 누르고 적을 누르면 공격. <b>자동 공격</b>은 가장 좋은 순서를 찾아 줍니다. 나누는 순서가 결과를 바꿉니다.</p>
   <p>· 주문과 기술은 산판의 수를 태워 냅니다. 기술은 AP도 씁니다 (턴마다 +1, 최대 3, 첫 기술 1AP·두 번째 2AP).</p>
-  <p>· 13·17·127 같은 큰 소수는 주사위로 안 나와요. 산판의 수로 <b>지어서 공격</b>하세요. 시작 덱의 <b>산판 일격</b>(산판의 수 1~2개 합으로 공격, 3장)이 기본 공격 카드예요. 합치기로 큰 수를 만든 뒤 쓰면 좋아요.</p>
+  <p>· 13·17·127 같은 큰 소수는 주사위로 안 나와요. 산판의 수로 <b>지어서 공격</b>하세요. 시작 덱의 <b>산판 일격 1·2</b>(산판의 수 1개 / 2개의 합으로 공격)가 기본 공격 카드예요. 합치기로 큰 수를 만든 뒤 쓰면 좋아요.</p>
   <p>· 적이 맞힐 유닛이 없으면 아무 일도 없고, 진영이 비어 있으면 지휘관이 맞습니다 (♥${HP}).</p>
   <p>· 3층 18전투, 마지막은 메르센 군주(3048 = 127·24). 저장은 되지 않아요.</p></div>
   <button class="big" data-start>시작</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;

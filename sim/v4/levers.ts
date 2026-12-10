@@ -3,11 +3,11 @@
 import { runPar } from "./par";
 
 const RUNS = +(process.argv[2] ?? 300);
-const FREE = `c.starter = c.starter.filter((x) => x !== "boardstrike"); c.rules.freeCast = { name: "산판 일격", text: "산판의 수 하나를 태워 그 수로 공격 (턴당 1회)", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }] };`;
-const NOB = `c.starter = c.starter.filter((x) => x !== "boardstrike"); delete c.spells.boardstrike;`;
+const FREE = `c.starter = c.starter.filter((x) => !x.startsWith("boardstrike")); c.rules.freeCast = { name: "산판 일격", text: "산판의 수 하나를 태워 그 수로 공격 (턴당 1회)", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }] };`;
+const NOB = `c.starter = c.starter.filter((x) => !x.startsWith("boardstrike")); delete c.spells.boardstrike1; delete c.spells.boardstrike2;`;
 const ROLL2 = "c.rules.rollsPerUnit = 2;";
 export const LEVERS: Record<string, string> = {
-  "산판 일격 없음 (12.10 이전)": `c.starter = c.starter.filter((x) => x !== "boardstrike"); delete c.spells.boardstrike;`,
+  "산판 일격 없음 (12.10 이전)": `c.starter = c.starter.filter((x) => !x.startsWith("boardstrike")); delete c.spells.boardstrike1; delete c.spells.boardstrike2;`,
   "산판 일격 (턴당 1회, 수 1개로 공격)": FREE,
   "산판 일격 카드 3장 (지금 기본)": "",
   "진영 4칸": NOB + "c.rules.fieldSize = 4;",
