@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --mode tension",
+    "build": "tsc --noEmit && vite build && vite build --mode tension && vite build --mode v4",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sim": "tsx sim/run.ts"

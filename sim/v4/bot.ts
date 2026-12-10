@@ -46,6 +46,7 @@ function greedyAssign(vals: number[], defs: number[]): number[] {
 }
 
 const enemyScore = (defs: number[]) => defs.reduce((a, d) => a + (d > 1 ? lg(d) + W.kill : 0), 0);
+import { planAttacks } from "../../src/core/v4/plan";
 
 function atkOp(k: Castable) {
   return k.ops.find((o): o is Extract<Op, { op: "atk" }> => o.op === "atk");
@@ -170,32 +171,7 @@ export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gai
   return best;
 }
 
-/** 굴린 값 대상·순서 전수 탐색 → 공격 목록 */
-export function planAttacks(s: V4State): [string, number, string][] {
-  const vals: { u: string; v: number }[] = [];
-  for (const u of s.field) for (const p of u.pending) if (p.v > 1) vals.push({ u: u.uid, v: p.v });
-  const defs = s.enemies.map((e) => e.def);
-  let best = { sc: -Infinity, seq: [] as [number, number][] };
-  const used = vals.map(() => false);
-  const seq: [number, number][] = [];
-  let nodes = 0;
-  const rec = () => {
-    if (++nodes > 50000) return;
-    const sc = -enemyScore(defs);
-    if (sc > best.sc + 1e-9) best = { sc, seq: [...seq] };
-    for (let i = 0; i < vals.length; i++) {
-      if (used[i]) continue;
-      for (let j = 0; j < defs.length; j++) {
-        if (defs[j] <= 1 || defs[j] % vals[i].v) continue;
-        used[i] = true; defs[j] /= vals[i].v; seq.push([i, j]);
-        rec();
-        seq.pop(); defs[j] *= vals[i].v; used[i] = false;
-      }
-    }
-  };
-  rec();
-  return best.seq.map(([i, j]) => [vals[i].u, vals[i].v, s.enemies[j].uid]);
-}
+export { planAttacks };
 
 const SMOOTH_MAX = 13;
 export function hasCore(n: number) { for (let p = 2; p <= SMOOTH_MAX; p++) while (n % p === 0) n /= p; return n > 1; }

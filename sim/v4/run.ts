@@ -3,12 +3,13 @@
  * 상점·휴식·개조는 아직 없음. 보상은 매 전투 뒤 3장 중 1장(또는 건너뛰기).
  */
 import { createBattle, faces } from "../../src/core/v4/battle";
-import { createRng, nextFloat, nextInt, type Rng } from "../../src/core/rng";
+import { createRng, nextInt, type Rng } from "../../src/core/rng";
 import type { V4Content, V4Event, V4State } from "../../src/core/v4/types";
+import { FLOOR_PLAN, pickEncounter, unitCostSum } from "../../src/core/v4/run";
+export { FLOOR_PLAN, unitCostSum };
 import { botTurn, ctxOf, type BotMetrics } from "./bot";
 
 export const MAX_TURNS = 30;
-export const FLOOR_PLAN: ("normal" | "elite" | "boss")[] = ["normal", "normal", "normal", "elite", "normal", "boss"];
 
 export interface BattleLog {
   floor: number; kind: string; enemies: string[]; won: boolean; turns: number;
@@ -25,15 +26,6 @@ export interface BattleLog {
 export interface RunLog { won: boolean; battlesWon: number; floor: number; deck: string[]; battles: BattleLog[]; hp: number }
 
 export type Picker = (c: V4Content, deck: string[], opts: string[], floor: number, rng: Rng, command: number) => string | null;
-
-function pickEncounter(c: V4Content, rng: Rng, floor: number, kind: "normal" | "elite" | "boss") {
-  let pool = c.encounters.filter((e) => e.floor === floor && e.kind === kind);
-  if (!pool.length) pool = c.encounters.filter((e) => e.floor === floor && e.kind === "normal");
-  const tot = pool.reduce((a, e) => a + (e.weight ?? 1), 0);
-  let r = nextFloat(rng) * tot;
-  for (const e of pool) if ((r -= e.weight ?? 1) <= 0) return e;
-  return pool[pool.length - 1];
-}
 
 const SMOOTH = 13;
 const bigFactor = (n: number) => { let m = n; for (let p = 2; p <= SMOOTH; p++) while (m % p === 0) m /= p; return m; };
@@ -80,9 +72,6 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
   };
 }
 
-export function unitCostSum(c: V4Content, deck: string[]) {
-  return deck.reduce((a, id) => a + (c.units[id]?.cost ?? 0), 0);
-}
 
 export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number }
 
