@@ -6,7 +6,7 @@ import "./style.css";
 import { enqueue, flush, remaining, snapshot } from "./fx";
 import { sfx, unlockAudio } from "../ui/sfx";
 import {
-  attack, bossFam, costRange, createBattle, endTurn, enemyTarget, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
+  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { FLOOR_PLAN, pickEncounter, rewardOptions, unitCostSum } from "../core/v4/run";
@@ -83,22 +83,22 @@ function fac(n: number): string {
   return [...m].map(([p, e]) => p + (e > 1 ? String(e).split("").map((d) => SUP[d]).join("") : "")).join("·");
 }
 const FAM: Record<string, string> = {
-  any: "아무 수", odd: "홀수", even: "짝수", prime: "소수", composite: "합성수", nonprime: "소수 아닌 수", square: "제곱수", tri: "삼각수",
+  any: "아무", odd: "홀수", even: "짝수", prime: "소수", composite: "합성수", nonprime: "소수 아닌 수", square: "제곱수", tri: "삼각수",
   fib: "피보나치 수", pow2: "2ⁿ", lucas: "루카스 수", cube: "세제곱수", one: "1", enemy: "적이 굴린 수",
 };
 const BF: Record<BuildFam, string> = { square: "제곱수", tri: "삼각수", fib: "피보나치", pow2: "2ⁿ", prime: "소수" };
 function costText(k: Cost | null): string {
   if (!k) return "비용 없음";
-  if (k.rule === "allNonPrime") return "소수 아닌 수 전부";
-  if (k.rule === "run3") return "연속한 수 3개";
-  if (k.rule === "twin") return "쌍둥이 소수 2개";
+  if (k.rule === "allNonPrime") return "산판의 소수 아닌 수 전부";
+  if (k.rule === "run3") return "산판의 연속한 수 3개";
+  if (k.rule === "twin") return "산판의 쌍둥이 소수 2개";
   const [lo, hi] = costRange(k);
   const cnt = lo === hi ? `${lo}개` : lo <= 1 ? `최대 ${hi}개` : `${lo}~${hi}개`;
-  if (k.fam === "one") return `1을 ${cnt}`;
-  const rng = k.min !== undefined || k.max !== undefined ? `(${k.min ?? 1}~${k.max ?? ""})` : "";
-  return `${FAM[k.fam]}${rng} ${cnt}${k.rule === "zeck" ? " (이웃하지 않게)" : ""}`;
+  if (k.fam === "one") return `산판의 1을 ${cnt}`;
+  const rng = k.min !== undefined || k.max !== undefined ? ` (${k.min ?? 1}~${k.max ?? ""})` : "";
+  return `산판의 ${k.fam === "any" ? "" : FAM[k.fam] + " "}수${rng} ${cnt}${k.rule === "zeck" ? " (이웃하지 않게)" : ""}`;
 }
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/태워/g, "써서").replace(/태움/g, "없앰").replace(/태우는/g, "없애는");
 const uname = (uid: string) => {
   const u = s.field.find((x) => x.uid === uid);
   if (u) return c.units[u.id].name;
@@ -201,30 +201,57 @@ function check() {
   render();
 }
 
+/** 지금 할 일 한 줄 */
+function hint(): string {
+  const units = s.hand.filter((h) => c.units[h.id] && !s.deployed?.includes(h.uid));
+  if (!s.field.length) return units.length ? "① 아래 <b>패</b>에서 파란 테두리의 <b>유닛 카드</b>를 눌러 출격하세요." : "진영이 비었어요. 다음 턴에 유닛을 뽑을 때까지 버티세요 (<b>턴 종료</b>).";
+  const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
+  const can = vals.some((v) => v > 1 && s.enemies.some((e) => e.def % v === 0));
+  if (can) return "② 내 유닛의 <b>네모 숫자</b>(이번 턴에 굴린 수)를 누르고 <b>적</b>을 누르세요. 적 숫자가 그 수로 나눠떨어지면 나눠져요. <b>자동 공격</b>을 눌러도 돼요.";
+  if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. 패의 <b>유닛 카드</b>를 눌러 더 출격할 수 있어요.";
+  return "굴린 수로는 더 나눌 수 없어요. <b>산판 일격</b> 같은 주문으로 산판의 수를 써서 공격하거나, <b>턴 종료</b>를 누르세요.";
+}
+
+/** 지금 고른 공격 값 (굴린 수 선택 중이거나, 공격 주문의 대상 고르는 중) */
+function attackValue(): number | undefined {
+  if (selRoll) return s.field.find((u) => u.uid === selRoll![0])?.pending[selRoll[1]]?.v;
+  if (cast && curStep() === "enemy") {
+    const op = cast.k.ops.find((o) => o.op === "atk");
+    if (op && op.op === "atk") return builtValue(op.f, cast.pay.map((i) => s.board[i].n));
+  }
+  return undefined;
+}
+
 // ── 그리기 ──
 function render() {
   const st = curStep();
   const apDots = Array.from({ length: c.rules.ap.max }, (_, i) => `<i class="${i < s.ap ? "on" : ""}"></i>`).join("");
   const rollV = selRoll ? s.field.find((u) => u.uid === selRoll![0])?.pending[selRoll[1]]?.v : undefined;
-  let h = `<div class="bar"><span>${encName}</span><span>턴 ${s.turn}</span><span>지휘관 ♥${s.commander.hp}</span><span class="ap">AP${apDots}</span><button class="ghost" data-act="giveup" style="min-height:30px;font-size:11px;padding:2px 6px">포기</button></div>`;
+  const av = attackValue();
+  let h = `<div class="bar"><span>${encName}</span><span>턴 ${s.turn}</span><span>지휘관 ♥${s.commander.hp}</span><span class="ap">AP${apDots}</span><button class="ghost mini" data-act="help">?</button><button class="ghost mini" data-act="giveup">포기</button></div>`;
+  if (!cast && !selRoll) h += `<div class="hint">${hint()}</div>`;
   // 적
   h += `<div class="zl">적 진영</div><div class="row">`;
   for (const e of s.enemies) {
     const d = c.enemies[e.id];
     const t = enemyTarget(c, s, e);
     let cls = "";
-    if (rollV !== undefined) cls = rollV > 1 && e.def % rollV === 0 ? "hit" : "dim";
-    if (st === "enemy") cls = "can";
+    let pv = "";
+    if (av !== undefined) {
+      const ok = av > 1 && e.def % av === 0;
+      cls = ok ? "hit" : "dim";
+      pv = `<div class="pv ${ok ? "ok" : "no"}">${ok ? `÷${av} → ${e.def / av}${e.def / av === 1 ? " 처치!" : ""}` : `${av}로 안 나눠짐`}</div>`;
+    } else if (st === "enemy") cls = "can";
     const bf = bossFam(c, s, e);
     h += `<div class="box en ${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " (정예)" : d.tier === "boss" ? " (보스)" : ""}</div>
-      <div class="def">${e.def}</div><div class="fac">${fac(e.def)}</div>
-      <div class="sm">🎲 ${faces(d.dice).join(",")}</div>${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
-      ${bf ? `<div class="sm">이번 턴 끝: ${BF[bf]} 2개 태움</div>` : ""}
-      <div class="aim">→ ${t ? c.units[t.id].name : s.field.length ? "맞힐 유닛 없음" : "지휘관"}</div></div>`;
+      <div class="def">${e.def}</div><div class="fac">${fac(e.def) ? "= " + fac(e.def) : ""}</div>${pv}
+      <div class="sm">주사위 ${faces(d.dice).join("·")}</div>${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
+      ${bf ? `<div class="sm">이번 턴 끝: 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
+      <div class="aim">🎯 ${t ? c.units[t.id].name + " 노림" : s.field.length ? "맞힐 유닛 없음" : "지휘관 노림"}</div></div>`;
   }
   h += `</div>`;
   // 산판
-  h += `<div class="zl">산판 (${s.board.length}/${c.rules.boardSize}) · 빨강 = 적이 굴린 수</div><div class="board">`;
+  h += `<div class="zl">산판 ${s.board.length}/${c.rules.boardSize} <span class="zs">굴린 수가 쌓이는 곳 · 주문·기술의 재료 · 빨강은 적이 굴린 수</span></div><div class="board">`;
   for (let i = 0; i < c.rules.boardSize; i++) {
     const b = s.board[i];
     if (!b) { h += `<span></span>`; continue; }
@@ -243,44 +270,44 @@ function render() {
     const ap = skillApCost(c, s);
     const ready = !skillReady(c, s, u);
     const tgt = st === "ally" ? "can" : "";
-    h += `<div class="box ${tgt}" data-u="${u.uid}"><div class="nm">${d.name}</div><div class="def">${u.def}</div><div class="fac">${fac(u.def)}</div>
-      <div class="sm">🎲 ${faces(d.dice).join(",")}</div><div class="rolls">`;
+    h += `<div class="box ${tgt}" data-u="${u.uid}"><div class="nm">${d.name}</div><div class="def">${u.def}</div><div class="fac">${fac(u.def) ? "= " + fac(u.def) : ""}</div>
+      <div class="sm">주사위 ${faces(d.dice).join("·")}</div><div class="rl">${u.pending.length ? "굴린 수 (눌러서 공격)" : ""}</div><div class="rolls">`;
     u.pending.forEach((p, i) => {
       const sel = (selRoll && selRoll[0] === u.uid && selRoll[1] === i) || (cast?.ch.roll?.[0] === u.uid && cast.ch.roll[1] === i);
       h += `<button class="${sel ? "sel" : ""}" data-r="${u.uid}:${i}">${p.v}</button>`;
     });
-    if (!u.pending.length) h += `<span class="sm">공격 끝</span>`;
-    h += `</div><div class="ubtn"><button data-sk="${u.uid}" ${ready && !cast ? "" : "disabled"}>기술${ap !== null ? ` ${ap}AP` : ""}</button>
+    if (!u.pending.length) h += `<span class="sm">이번 턴 공격 끝</span>`;
+    h += `</div><div class="ubtn"><button data-sk="${u.uid}" ${ready && !cast ? "" : "disabled"}>기술${ap !== null ? ` AP${ap}` : ""}</button>
       <button class="ghost" data-ret="${u.uid}" ${u.attacked || cast ? "disabled" : ""}>퇴각</button></div>
-      <div class="sm">${esc(d.skillText)}${d.passiveText ? `<br>· ${esc(d.passiveText)}` : ""}</div></div>`;
+      <div class="sm">기술: ${esc(skillDesc(d.skill.cost, d.skillText))}${d.passiveText ? `<br>항상: ${esc(d.passiveText)}` : ""}</div></div>`;
   }
-  for (let i = s.field.length; i < c.rules.fieldSize; i++) h += `<div class="slot0">빈 칸 (패의 유닛을 눌러 출격)</div>`;
+  for (let i = s.field.length; i < c.rules.fieldSize; i++) h += `<div class="slot0">빈 칸<br>패의 유닛 카드를<br>누르면 출격</div>`;
   h += `</div>`;
   // 패
-  h += `<div class="zl">패 ${s.hand.length}장 · 덱 ${s.draw.length} · 버림 ${s.discard.length}</div><div class="hand">`;
+  h += `<div class="zl">패 ${s.hand.length}장 <span class="zs">파랑 = 유닛(누르면 출격) · 나머지 = 주문 · 턴이 끝나면 모두 버려요 · 덱 ${s.draw.length} · 버림 ${s.discard.length}</span></div><div class="hand">`;
   for (const card of s.hand) {
     const u = c.units[card.id];
     if (u) {
       const off = s.field.length >= c.rules.fieldSize || !!cast || !!s.deployed?.includes(card.uid);
-      h += `<button class="card unit ${off ? "off" : ""}" data-h="${card.uid}"><b>${u.name}</b> <span class="sm">유닛 · ${u.fam}</span>
-        <div class="t">🎲 ${faces(u.dice).join(",")} · 방어 ${card.def ?? u.def}</div><div class="t">${esc(u.skillText)}</div></button>`;
+      h += `<button class="card unit ${off ? "off" : ""}" data-h="${card.uid}"><b>${u.name}</b> <span class="sm">유닛</span>
+        <div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${card.def ?? u.def}</div><div class="t">기술: ${esc(skillDesc(u.skill.cost, u.skillText))}</div>${s.deployed?.includes(card.uid) ? `<div class="c">이번 턴엔 다시 출격 불가</div>` : ""}</button>`;
     } else {
       const sp = c.spells[card.id];
       const off = !!cast || (!!sp.cost && !payOptions(s, sp.cost, 1).length) || (sp.oncePerTurn && s.once.includes(sp.id));
-      h += `<button class="card ${off ? "off" : ""}" data-h="${card.uid}"><b>${sp.name}</b> <span class="sm">${sp.role}</span>
-        <div class="c">${costText(sp.cost)}</div><div class="t">${esc(sp.text)}</div></button>`;
+      h += `<button class="card ${off ? "off" : ""}" data-h="${card.uid}"><b>${sp.name}</b> <span class="sm">주문</span>
+        <div class="t">${esc(sp.text)}</div><div class="c">재료: ${costText(sp.cost)}</div></button>`;
     }
   }
   h += `</div>`;
   const fk = c.rules.freeCast;
   h += `<div class="acts${fk ? " four" : ""}"><button data-act="auto" ${cast ? "disabled" : ""}>자동 공격</button>
     ${fk ? `<button data-act="free" ${cast || s.once.includes("free") ? "disabled" : ""}>${fk.name}</button>` : ""}
-    <button data-act="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>패 돌리기 ${c.rules.ap.redraw}AP</button>
+    <button data-act="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>패 새로 뽑기<br><small>AP ${c.rules.ap.redraw}</small></button>
     <button class="red" data-act="end" ${cast ? "disabled" : ""}>턴 종료</button></div>`;
-  h += `<div class="log">${log.slice(-8).map(esc).join("<br>") || "굴린 값(진영의 큰 숫자)을 누르고 적을 누르면 공격합니다."}</div>`;
+  h += `<div class="log">${log.slice(-8).map(esc).join("<br>") || "여기에 전투 기록이 나와요."}</div>`;
   // 진행 안내
   if (cast) h += promptHTML(st);
-  else if (selRoll) h += `<div class="prompt"><div class="in"><div class="q">${rollV}로 나눌 적을 고르세요 (초록 = 나눠떨어짐)</div><div class="opts"><button data-pc="cancel">취소</button></div></div></div>`;
+  else if (selRoll) h += `<div class="prompt"><div class="in"><div class="q"><b>${rollV}</b>로 나눌 적을 누르세요. 초록 테두리 적이 나눠떨어져요.</div><div class="opts"><button data-pc="cancel">취소</button></div></div></div>`;
   app.innerHTML = h;
   flush();
 }
@@ -291,18 +318,19 @@ function promptHTML(st: Step | null): string {
   switch (st) {
     case "pay": {
       const [lo, hi] = costRange(k.k.cost!);
-      q = `태울 수: ${costText(k.k.cost)} (${k.pay.length}개 고름)`;
+      const sum = k.pay.map((i) => s.board[i].n);
+      q = `산판에서 재료를 누르세요: ${costText(k.k.cost)}. 쓴 수는 사라져요.${sum.length ? ` (고른 수: ${sum.join(", ")})` : ""}`;
       if (lo !== hi || k.k.cost!.rule === "allNonPrime") opts += `<button data-pc="pay" ${payValid() ? "" : "disabled"}>확인</button>`;
       break;
     }
-    case "x": q = "바꿀 산판의 수를 고르세요"; break;
+    case "x": q = "바꿀 산판의 수를 누르세요 (재료로 쓴 수는 제외)"; break;
     case "fam": {
       const b = s.board.find((x) => x.id === k.ch.x)!;
       q = `${b.n}을 어느 계열의 다음 항으로?`;
       opts += BUILD_FAMS.filter((f) => inFam(f, b.n)).map((f) => `<button data-fam="${f}">${BF[f]}</button>`).join("");
       break;
     }
-    case "roll": q = "바꿀 굴린 값(진영의 큰 숫자)을 고르세요"; break;
+    case "roll": q = "바꿀 굴린 수(내 유닛의 네모 숫자)를 누르세요"; break;
     case "sign": q = "더할까요, 뺄까요?"; opts += `<button data-sign="1">+1</button><button data-sign="-1">−1</button>`; break;
     case "pick": {
       const u = s.field.find((x) => x.uid === k.ch.roll![0])!;
@@ -314,8 +342,8 @@ function promptHTML(st: Step | null): string {
       opts += (split ? ds.filter((d) => d * d <= v) : ds).map((d) => `<button data-pick="${d}">${split ? `${d}×${v / d}` : d}</button>`).join("") || "<span>쪼갤 수 없음</span>";
       break;
     }
-    case "enemy": q = "공격할 적을 고르세요"; break;
-    case "ally": q = "아군을 고르세요"; break;
+    case "enemy": { const v = attackValue(); q = v !== undefined ? `<b>${v}</b>로 공격할 적을 누르세요. 초록 테두리 적이 나눠떨어져요.` : "공격할 적을 누르세요"; break; }
+    case "ally": q = "대상이 될 내 유닛을 누르세요"; break;
   }
   return `<div class="prompt"><div class="in"><div class="q"><b>${esc(k.name)}</b> · ${q}</div><div class="opts">${opts}<button class="red" data-pc="cancel">취소</button></div></div></div>`;
 }
@@ -403,6 +431,7 @@ app.addEventListener("click", (ev) => {
     }
     return check();
   }
+  if (d.act === "help") return showHelp();
   if (d.act === "giveup") {
     if (!confirm("이번 원정을 포기할까요?")) return;
     s.phase = "lost";
@@ -426,9 +455,9 @@ app.addEventListener("click", (ev) => {
 // ── 다른 화면 ──
 function cardDesc(id: string): string {
   const u = c.units[id];
-  if (u) return `<b>${u.name}</b> <span class="sm">유닛 · ${u.fam} · 지휘력 ${u.cost}</span><div class="t">🎲 ${u.diceLabel} = ${faces(u.dice).join(",")} · 방어 ${u.def} (${fac(u.def)})</div><div class="t">기술: ${costText(u.skill.cost)} → ${esc(u.skillText.split("→").pop()!.trim())}</div>${u.passiveText ? `<div class="t">패시브: ${esc(u.passiveText)}</div>` : ""}`;
+  if (u) return `<b>${u.name}</b> <span class="sm">유닛 · ${u.fam} · 지휘력 ${u.cost}</span><div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${u.def}${fac(u.def) ? " = " + fac(u.def) : ""}</div><div class="t">기술: ${esc(skillDesc(u.skill.cost, u.skillText))}</div>${u.passiveText ? `<div class="t">항상: ${esc(u.passiveText)}</div>` : ""}`;
   const sp = c.spells[id];
-  return `<b>${sp.name}</b> <span class="sm">주문 · ${sp.role}</span><div class="c">${costText(sp.cost)}</div><div class="t">${esc(sp.text)}</div>`;
+  return `<b>${sp.name}</b> <span class="sm">주문</span><div class="t">${esc(sp.text)}</div><div class="c">재료: ${costText(sp.cost)}</div>`;
 }
 function renderReward() {
   const used = unitCostSum(c, run.deck);
@@ -445,16 +474,29 @@ function renderEnd(win: boolean) {
   app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${run.floor}층 ${run.step + 1}번째 전투에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won} / 18</p>
     <button class="big" data-start>다시 하기</button>`;
 }
+function skillDesc(cost: Cost | null, text: string) {
+  const eff = text.includes("→") ? text.split("→").pop()!.trim() : text;
+  return cost ? `${costText(cost)}를 써서 ${eff}` : eff;
+}
+const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 만들면 쓰러져요.</p>
+  <p><b>1. 출격</b> — 패의 파란 카드(유닛)를 누르면 내 진영(3칸)에 나가요.</p>
+  <p><b>2. 굴림</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요. 유닛 아래 <b>네모 숫자</b>가 이번 턴에 굴린 수예요.</p>
+  <p><b>3. 나누기</b> — 네모 숫자를 누르고 적을 누르면, 적 숫자가 그 수로 <b>나눠떨어질 때만</b> 나눠져요.<br>예) 적 24에 6 → 4, 다시 4 → 1(쓰러짐). 24에 5는 안 나눠져요.<br>적 숫자 밑의 <b>= 2³·3</b>은 어떤 수로 나눠지는지 알려 주는 힌트예요.</p>
+  <p><b>4. 산판</b> — 굴린 수는 가운데 산판(8칸)에도 쌓여요. 주문과 기술은 산판의 수를 <b>재료로 써서</b>(쓴 수는 사라짐) 효과를 내요.</p>
+  <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. <b>산판 일격 2</b>로 두 수를 더해 공격하세요(6+7=13). 합치기로 큰 수를 만들어 두면 좋아요.</p>
+  <p><b>6. 기술과 AP</b> — 유닛의 기술 버튼은 AP를 써요. AP는 턴마다 1씩 차고 최대 3. 한 턴에 기술 두 번까지(두 번째는 AP 2).</p>
+  <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.</p>
+  <p><b>8. 원정</b> — 3층 18전투. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 저장은 안 돼요.</p>`;
+function showHelp() {
+  const d = document.createElement("div");
+  d.className = "help";
+  d.innerHTML = `<div class="in">${RULES_HTML()}<button class="big" data-close>닫기</button></div>`;
+  d.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-close]") || e.target === d) d.remove(); });
+  document.body.appendChild(d);
+}
 function renderTitle() {
   app.innerHTML = `<h1>산가지결투</h1><p style="text-align:center" class="sm">v4 체험판 · 나누기 공격 + 식 주사위</p>
-  <div class="box" style="margin:16px 4px"><p><b>규칙</b></p>
-  <p>· 굴린 수가 적 방어 수의 <b>약수</b>면 명중하고, 방어 수를 그 수로 <b>나눕니다</b>. 방어 수가 1이 되면 쓰러집니다.</p>
-  <p>· 턴 시작에 진영의 주사위를 모두 굴립니다. 굴린 수는 산판(8칸)에도 들어갑니다.</p>
-  <p>· 굴린 값을 누르고 적을 누르면 공격. <b>자동 공격</b>은 가장 좋은 순서를 찾아 줍니다. 나누는 순서가 결과를 바꿉니다.</p>
-  <p>· 주문과 기술은 산판의 수를 태워 냅니다. 기술은 AP도 씁니다 (턴마다 +1, 최대 3, 첫 기술 1AP·두 번째 2AP).</p>
-  <p>· 13·17·127 같은 큰 소수는 주사위로 안 나와요. 산판의 수로 <b>지어서 공격</b>하세요. 시작 덱의 <b>산판 일격 1·2</b>(산판의 수 1개 / 2개의 합으로 공격)가 기본 공격 카드예요. 합치기로 큰 수를 만든 뒤 쓰면 좋아요.</p>
-  <p>· 적이 맞힐 유닛이 없으면 아무 일도 없고, 진영이 비어 있으면 지휘관이 맞습니다 (♥${HP}).</p>
-  <p>· 3층 18전투, 마지막은 메르센 군주(3048 = 127·24). 저장은 되지 않아요.</p></div>
+  <div class="box" style="margin:16px 4px">${RULES_HTML()}</div>
   <button class="big" data-start>시작</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
 }
 renderTitle();

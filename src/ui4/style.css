@@ -83,3 +83,14 @@ button.red{background:var(--seal)}
 @keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scaleX(.3)}20%{opacity:1;transform:translate(-50%,-50%) scaleX(1)}75%{opacity:1}100%{opacity:0}}
 .rolls button.dicein{animation:dicein .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes dicein{0%{transform:rotate(-200deg) scale(.3);opacity:0}100%{transform:none;opacity:1}}
+/* 안내 */
+.hint{background:#fff6d8;border:1.5px solid var(--gold);border-radius:6px;padding:7px 9px;margin:6px 0 2px;font-size:13px;line-height:1.45}
+.zs{color:var(--soft);letter-spacing:0;font-size:10px;margin-left:4px}
+.pv{font-size:12px;font-weight:800;text-align:center;border-radius:4px;margin:2px 0;padding:1px 0}
+.pv.ok{background:#dcefdc;color:#2f6a3f}
+.pv.no{background:#eee6d6;color:var(--soft);font-weight:600}
+.rl{font-size:9px;color:var(--seal);text-align:center;margin-top:3px;min-height:11px}
+button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
+.acts button small{font-size:10px;opacity:.8}
+.help{position:fixed;inset:0;z-index:90;background:rgba(35,32,25,.55);overflow:auto;padding:16px 8px}
+.help .in{max-width:400px;margin:0 auto;background:var(--card);border-radius:8px;padding:10px 12px;font-size:13px}
