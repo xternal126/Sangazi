@@ -28,6 +28,15 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
     stats: { built: 0, builtHits: 0, rollHits: 0, rolls: 0, commanderHits: 0 },
   };
   const ev: V4Event[] = [];
+  // 첫 패에 유닛이 하나도 없으면 덱의 유닛 하나와 맞바꾼다 (뽑기는 배열 끝에서)
+  const top = s.draw.length - Math.min(c.rules.drawPerTurn, s.draw.length);
+  if (!s.draw.slice(top).some((x) => c.units[x.id])) {
+    const ui = s.draw.findIndex((x, i) => i < top && c.units[x.id]);
+    if (ui >= 0) {
+      const j = top + nextInt(rng, s.draw.length - top);
+      [s.draw[ui], s.draw[j]] = [s.draw[j], s.draw[ui]];
+    }
+  }
   startTurn(c, s, ev);
   return { s, ev };
 }
@@ -43,7 +52,7 @@ export function lightClone(s: V4State): V4State {
     field: s.field.map((u) => ({ ...u, pending: u.pending.map((p) => ({ ...p })) })),
     enemies: s.enemies.map((e) => ({ ...e })),
     board: s.board.map((b) => ({ ...b })),
-    skillUnits: s.skillUnits.slice(), once: s.once.slice(), battleOnce: s.battleOnce.slice(), shield: s.shield.slice(),
+    skillUnits: s.skillUnits.slice(), once: s.once.slice(), deployed: (s.deployed ?? []).slice(), battleOnce: s.battleOnce.slice(), shield: s.shield.slice(),
     stats: { ...s.stats },
   };
 }
@@ -98,6 +107,7 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.skillsUsed = 0;
   s.skillUnits = [];
   s.once = [];
+  s.deployed = [];
   s.shield = [];
   s.tauntUid = null;
   drawCards(c, s, c.rules.drawPerTurn, ev);
@@ -128,7 +138,9 @@ export function summon(c: V4Content, s: V4State, cardUid: number): V4Event[] | s
   const d = c.units[card.id];
   if (!d) return "유닛이 아님";
   if (s.field.length >= c.rules.fieldSize) return "진영이 가득 참";
+  if (s.deployed?.includes(card.uid)) return "퇴각한 유닛은 이번 턴에 다시 출격할 수 없음";
   s.hand.splice(i, 1);
+  (s.deployed ??= []).push(card.uid);
   const u: V4Unit = { uid: "u" + card.uid, card, id: card.id, def: card.def ?? d.def, maxDef: d.def, pending: [] };
   s.field.push(u);
   const ev: V4Event[] = [];

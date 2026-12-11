@@ -261,7 +261,7 @@ function render() {
   for (const card of s.hand) {
     const u = c.units[card.id];
     if (u) {
-      const off = s.field.length >= c.rules.fieldSize || !!cast;
+      const off = s.field.length >= c.rules.fieldSize || !!cast || !!s.deployed?.includes(card.uid);
       h += `<button class="card unit ${off ? "off" : ""}" data-h="${card.uid}"><b>${u.name}</b> <span class="sm">유닛 · ${u.fam}</span>
         <div class="t">🎲 ${faces(u.dice).join(",")} · 방어 ${card.def ?? u.def}</div><div class="t">${esc(u.skillText)}</div></button>`;
     } else {

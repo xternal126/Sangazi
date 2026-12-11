@@ -127,6 +127,7 @@ export interface V4State {
   skillsUsed: number;
   skillUnits: string[];
   once: string[];        // 턴당 1회 카드 사용 기록
+  deployed?: number[];   // 이번 턴에 출격한 카드 uid (퇴각 후 재출격 금지)
   battleOnce: string[];  // 전투당 1회
   shield: number[];      // 이번 턴 공약수 방패
   tauntUid: string | null;

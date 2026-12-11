@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { facesOf, lucasSplit, nextTerm, zeckendorfOk } from "../src/core/v4/nums";
-import { attack, createBattle, endTurn, payOptions, playSpell, summon, useSkill } from "../src/core/v4/battle";
+import { attack, createBattle, endTurn, payOptions, playSpell, retreat, summon, useSkill } from "../src/core/v4/battle";
 import { BASE, adjusted } from "../src/data/v4";
 
 describe("v4 식 주사위", () => {
@@ -75,5 +75,25 @@ describe("v4 전투", () => {
     s.field[0].def = 9;
     endTurn(c, s);
     expect(s.commander.hp).toBe(3);
+  });
+});
+
+describe("v4 출격 규칙", () => {
+  const c = BASE;
+  it("퇴각한 유닛은 그 턴에 다시 출격할 수 없다", () => {
+    const { s } = createBattle(c, { deck: ["sangaji"], enemies: ["giant"], seed: 1, commanderHp: 3 });
+    const uid = s.hand[0].uid;
+    summon(c, s, uid);
+    expect(retreat(c, s, s.field[0].uid)).toBeNull();
+    expect(typeof summon(c, s, uid)).toBe("string");
+    endTurn(c, s);
+    if (s.hand.some((h) => h.uid === uid)) expect(typeof summon(c, s, uid)).not.toBe("string");
+  });
+  it("첫 패에는 유닛이 하나 이상", () => {
+    const deck = ["sangaji", ...Array(12).fill("merge")];
+    for (let seed = 1; seed <= 200; seed++) {
+      const { s } = createBattle(c, { deck, enemies: ["drifter"], seed, commanderHp: 3 });
+      expect(s.hand.some((h) => c.units[h.id])).toBe(true);
+    }
   });
 });
