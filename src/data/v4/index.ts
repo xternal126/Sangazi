@@ -60,6 +60,7 @@ export const SPELLS: SpellDef[] = [
   S({ id: "eightfold", name: "여덟 배 하나", role: "짓기", cost: { fam: "tri", count: 1 }, ops: [{ op: "add8T1" }], text: "삼각수 T → 8T+1" }),
   S({ id: "ones", name: "하나로", role: "짓기", cost: { fam: "odd", count: 1 }, ops: [{ op: "addOnes", n: 2 }], text: "1 두 개를 산판에" }),
   S({ id: "mirror", name: "거울", role: "짓기", cost: null, oncePerTurn: true, ops: [{ op: "mirror" }], text: "두 자리 수 하나 뒤집기 (턴당 1회)" }),
+  S({ id: "pin", name: "수 고정", role: "짓기", cost: { fam: "any", count: 1 }, ops: [{ op: "pin" }], text: "산판의 수 하나를 고정: 산판이 가득 차도 밀려나지 않고 적이 없애지 못함 (재료로 쓰면 사라짐)" }),
   S({ id: "nextprime", name: "다음 소수", role: "짓기", cost: { fam: "composite", count: 1 }, ops: [{ op: "nextPrimeOf" }], text: "합성수 → 그보다 큰 가장 작은 소수" }),
   S({ id: "double", name: "두 배", role: "굴린 값", cost: { fam: "pow2", count: 1 }, ops: [{ op: "rollDouble" }], text: "굴린 값 하나 ×2" }),
   S({ id: "reduce", name: "약분", role: "굴린 값", cost: { fam: "any", count: 1 }, ops: [{ op: "rollDivisor" }], text: "굴린 값 하나를 그 약수로" }),

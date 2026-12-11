@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { facesOf, lucasSplit, nextTerm, zeckendorfOk } from "../src/core/v4/nums";
-import { attack, createBattle, endTurn, payOptions, playSpell, retreat, summon, useSkill } from "../src/core/v4/battle";
+import { attack, createBattle, endTurn, payOptions, place, playSpell, retreat, summon, useSkill } from "../src/core/v4/battle";
 import { BASE, adjusted } from "../src/data/v4";
 
 describe("v4 식 주사위", () => {
@@ -95,5 +95,20 @@ describe("v4 출격 규칙", () => {
       const { s } = createBattle(c, { deck, enemies: ["drifter"], seed, commanderHp: 3 });
       expect(s.hand.some((h) => c.units[h.id])).toBe(true);
     }
+  });
+});
+
+describe("v4 수 고정", () => {
+  const c = BASE;
+  it("고정된 수는 밀려나지 않고 적이 없애지 못한다", () => {
+    const { s } = createBattle(c, { deck: ["pin"], enemies: ["mulknight"], seed: 1, commanderHp: 3 });
+    s.board = [50, 1, 2].map((n, i) => ({ id: 200 + i, n, from: "ally" as const }));
+    const r = playSpell(c, s, s.hand[0].uid, { pay: [1], x: 200 });
+    expect(typeof r).not.toBe("string");
+    expect(s.board.find((b) => b.n === 50)?.pin).toBe(true);
+    endTurn(c, s); // 곱셈 기사: 가장 큰 수를 없앰 → 고정된 50은 남음
+    expect(s.board.some((b) => b.n === 50)).toBe(true);
+    for (let k = 0; k < 10; k++) place(c, s, 3, "ally", []);
+    expect(s.board.some((b) => b.n === 50)).toBe(true);
   });
 });

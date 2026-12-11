@@ -34,6 +34,7 @@ export type Op =
   | { op: "nextTerm" }               // x → 고른 계열의 다음 항
   | { op: "mirror" }                 // 두 자리 x 뒤집기
   | { op: "doubleX"; fam?: Fam }     // x × 2 (fam이면 그 계열만)
+  | { op: "pin" }                    // x 고정
   // 굴린 값 바꾸기
   | { op: "rollStep" }
   | { op: "rollSplit" }              // 합성수 → 두 인수 (두 번 공격)
@@ -111,7 +112,7 @@ export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 
 export interface Pending { v: number; ref?: number }
 export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
 export interface V4Enemy { uid: string; id: string; def: number; maxDef: number }
-export interface Num { id: number; n: number; from: "ally" | "enemy" }
+export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean }
 
 export interface V4State {
   rng: Rng;

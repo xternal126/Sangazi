@@ -23,6 +23,7 @@ export const W = {
   matFin: +(process.env.W_MAT ?? 0.12),
   commander: 6,
   gain: 0.05,
+  pin: +(process.env.W_PIN ?? 0.4),
 };
 
 const lg = Math.log2;
@@ -114,7 +115,11 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
   v -= W.threat * threat;
   for (const u of s.field) v += W.ally * lg(u.def) + W.allyAlive;
   v += W.hand * s.hand.length + W.ap * s.ap + (s.eraser ? 0.5 : 0);
-  for (const b of s.board) v += W.mat + ([...ctx.finFams].some((f) => inFam(f as never, b.n, b.from)) ? W.matFin : 0);
+  for (const b of s.board) {
+    const m = W.mat + ([...ctx.finFams].some((f) => inFam(f as never, b.n, b.from)) ? W.matFin : 0);
+    // 고정된 수는 밀려나거나 적에게 없어지지 않으니 조금 더 값짐 (큰 수일수록)
+    v += m + (b.pin ? W.pin * Math.min(1, Math.log2(b.n + 1) / 7) : 0);
+  }
   return v;
 }
 

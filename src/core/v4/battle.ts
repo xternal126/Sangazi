@@ -61,7 +61,10 @@ export function lightClone(s: V4State): V4State {
 export function place(c: V4Content, s: V4State, n: number, from: Num["from"], ev: V4Event[]): number {
   const id = s.nextId++;
   s.board.push({ id, n, from });
-  while (s.board.length > c.rules.boardSize) s.board.shift();
+  while (s.board.length > c.rules.boardSize) {
+    const i = s.board.findIndex((b) => !b.pin);
+    s.board.splice(i < 0 ? 0 : i, 1);
+  }
   ev.push({ t: "add", n });
   return id;
 }
@@ -278,6 +281,7 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
     case "step": { const x = X(); if (!x || !ch.sign) return "수를 고르세요"; if (x.n + ch.sign < 1) return "1보다 작아짐"; x.n += ch.sign; return null; }
     case "nextTerm": { const x = X(); if (!x || !ch.fam) return "수를 고르세요"; const nx = nextTerm(ch.fam, x.n); if (!nx) return "그 계열이 아님"; x.n = nx; return null; }
     case "mirror": { const x = X(); if (!x || x.n < 10 || x.n > 99) return "두 자리 수가 아님"; const r = +String(x.n).split("").reverse().join(""); if (r < 1) return "뒤집을 수 없음"; x.n = r; return null; }
+    case "pin": { const x = X(); if (!x) return "수를 고르세요"; if (x.pin) return "이미 고정됨"; x.pin = true; return null; }
     case "doubleX": { const x = X(); if (!x || (op.fam && !inFam(op.fam, x.n))) return "수를 고르세요"; x.n *= 2; return null; }
     case "rollStep": { const r = R(); if (!r || !ch.sign || r.p.v + ch.sign < 1) return "값을 고르세요"; r.p.v += ch.sign; return null; }
     case "rollDouble": {
@@ -327,7 +331,7 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
 export function needs(k: Castable) {
   const n = { x: false, roll: false, enemy: false, ally: false, sign: false, fam: false, pick: false };
   for (const o of k.ops) {
-    if (["step", "nextTerm", "mirror", "doubleX"].includes(o.op)) n.x = true;
+    if (["step", "nextTerm", "mirror", "doubleX", "pin"].includes(o.op)) n.x = true;
     if (o.op.startsWith("roll")) n.roll = true;
     if (o.op === "atk") n.enemy = true;
     if (o.op === "taunt" || o.op === "healMul") n.ally = true;
@@ -454,7 +458,7 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
       if (s.turn % g.every === 0) e.def = Math.min(e.maxDef, e.def * g.mul);
       return;
     case "burnPrimesHeal": {
-      const ps = s.board.map((b, i) => (isPrime(b.n) ? i : -1)).filter((i) => i >= 0);
+      const ps = s.board.map((b, i) => (isPrime(b.n) && !b.pin ? i : -1)).filter((i) => i >= 0);
       if (ps.length < 2 || e.def >= e.maxDef || useEraser()) return;
       const pick = ps.sort((a, b) => s.board[b].n - s.board[a].n).slice(0, 2);
       const prod = pick.reduce((a, i) => a * s.board[i].n, 1);
@@ -464,9 +468,9 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
     }
     case "burn": {
       let idx = -1;
-      if (g.what === "one") idx = s.board.findIndex((b) => b.n === 1);
-      if (g.what === "square") idx = s.board.findIndex((b) => isSquare(b.n) && b.n > 1);
-      if (g.what === "max" && s.board.length) idx = s.board.reduce((bi, b, i) => (b.n > s.board[bi].n ? i : bi), 0);
+      if (g.what === "one") idx = s.board.findIndex((b) => b.n === 1 && !b.pin);
+      if (g.what === "square") idx = s.board.findIndex((b) => isSquare(b.n) && b.n > 1 && !b.pin);
+      if (g.what === "max") idx = s.board.reduce((bi, b, i) => (!b.pin && (bi < 0 || b.n > s.board[bi].n) ? i : bi), -1);
       if (idx < 0 || useEraser()) return;
       burnIdx(s, [idx], ev, e.uid);
       return;
@@ -474,7 +478,7 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
     case "boss": {
       if (s.turn % g.every === 0) e.def *= g.shell;
       const fam = g.order[(s.turn - 1) % g.order.length];
-      const idx = s.board.map((b, i) => (inFam(fam, b.n) ? i : -1)).filter((i) => i >= 0).slice(-2);
+      const idx = s.board.map((b, i) => (inFam(fam, b.n) && !b.pin ? i : -1)).filter((i) => i >= 0).slice(-2);
       if (idx.length && !useEraser()) burnIdx(s, idx, ev, e.uid);
       return;
     }
@@ -494,7 +498,8 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
     const p = c.units[u.id].passive;
     if (p === "doubler") {
       for (let i = 0; i < s.board.length; i++) {
-        const j = s.board.findIndex((b, k) => k > i && b.n === s.board[i].n && isPow2(b.n) && b.n >= 2);
+        if (s.board[i].pin) continue;
+        const j = s.board.findIndex((b, k) => k > i && !b.pin && b.n === s.board[i].n && isPow2(b.n) && b.n >= 2);
         if (j > 0) { const n = s.board[i].n * 2; burnIdx(s, [i, j], ev, u.uid); place(c, s, n, "ally", ev); break; }
       }
     }

@@ -251,7 +251,7 @@ function render() {
   }
   h += `</div>`;
   // 산판
-  h += `<div class="zl">산판 ${s.board.length}/${c.rules.boardSize} <span class="zs">굴린 수가 쌓이는 곳 · 주문·기술의 재료 · 빨강은 적이 굴린 수</span></div><div class="board">`;
+  h += `<div class="zl">산판 ${s.board.length}/${c.rules.boardSize} <span class="zs">굴린 수가 쌓이는 곳 · 주문·기술의 재료 · 빨강은 적이 굴린 수 · 📌 고정</span></div><div class="board">`;
   for (let i = 0; i < c.rules.boardSize; i++) {
     const b = s.board[i];
     if (!b) { h += `<span></span>`; continue; }
@@ -260,6 +260,7 @@ function render() {
     if (cast && cast.ch.x === b.id) cls += " x";
     if (st === "pay" && !cast!.pay.includes(i) && !payPossible(i)) cls += " no";
     if (st === "x" && cast!.pay.includes(i)) cls += " no";
+    if (b.pin) cls += " pinned";
     h += `<button class="${cls}" data-b="${i}">${b.n}</button>`;
   }
   h += `</div>`;

@@ -94,3 +94,5 @@ button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
 .acts button small{font-size:10px;opacity:.8}
 .help{position:fixed;inset:0;z-index:90;background:rgba(35,32,25,.55);overflow:auto;padding:16px 8px}
 .help .in{max-width:400px;margin:0 auto;background:var(--card);border-radius:8px;padding:10px 12px;font-size:13px}
+.board button.pinned{position:relative;box-shadow:inset 0 0 0 2px var(--gold)}
+.board button.pinned::after{content:"📌";position:absolute;top:-6px;right:-3px;font-size:12px}
