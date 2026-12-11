@@ -3,6 +3,8 @@
  * 저장 없음. 규칙은 src/core/v4, 로스터는 src/data/v4.
  */
 import "./style.css";
+import { enqueue, flush, remaining, snapshot } from "./fx";
+import { sfx, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, costRange, createBattle, endTurn, enemyTarget, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
 } from "../core/v4/battle";
@@ -106,6 +108,7 @@ const uname = (uid: string) => {
   return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : c.spells[uid]?.name ?? "아군";
 };
 function addLog(ev: V4Event[]) {
+  enqueue(ev);
   for (const e of ev) {
     let t = "";
     switch (e.t) {
@@ -126,6 +129,7 @@ function addLog(ev: V4Event[]) {
 
 let toastT = 0;
 function toast(t: string) {
+  sfx("deny");
   const el = document.getElementById("toast")!;
   el.textContent = t;
   el.classList.add("on");
@@ -179,16 +183,19 @@ function advance() {
 function finishCast() {
   if (!cast) return;
   const ch: Choice = { ...cast.ch, pay: cast.pay };
+  const cast0 = cast;
   const r = cast.free ? useFree(c, s, ch) : cast.spellUid !== undefined ? playSpell(c, s, cast.spellUid, ch) : useSkill(c, s, cast.unitUid!, ch);
   cast = null;
   if (typeof r === "string") toast(r);
-  else addLog(r);
+  else { sfx(ch.target && s.field.some((u) => u.uid === ch.target) ? "skill" : cast0.unitUid ? "skill" : "spell"); addLog(r); }
   check();
 }
 function check() {
   if (s.phase !== "player") {
     render();
-    setTimeout(afterBattle, 700);
+    const won = s.phase === "won";
+    setTimeout(() => sfx(won ? "win" : "lose"), remaining());
+    setTimeout(afterBattle, remaining() + 900);
     return;
   }
   render();
@@ -275,6 +282,7 @@ function render() {
   if (cast) h += promptHTML(st);
   else if (selRoll) h += `<div class="prompt"><div class="in"><div class="q">${rollV}로 나눌 적을 고르세요 (초록 = 나눠떨어짐)</div><div class="opts"><button data-pc="cancel">취소</button></div></div></div>`;
   app.innerHTML = h;
+  flush();
 }
 
 function promptHTML(st: Step | null): string {
@@ -316,6 +324,8 @@ function promptHTML(st: Step | null): string {
 app.addEventListener("click", (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>("button,[data-e],[data-u]");
   if (!el || (el as HTMLButtonElement).disabled) return;
+  unlockAudio();
+  snapshot();
   const d = el.dataset;
   if (d.start !== undefined) return newRun();
   if (d.rw !== undefined) {
@@ -376,7 +386,7 @@ app.addEventListener("click", (ev) => {
     if (c.units[card.id]) {
       const r = summon(c, s, card.uid);
       if (typeof r === "string") toast(r === "진영이 가득 참" ? "진영이 가득 찼어요. 유닛을 퇴각시키세요" : r);
-      else addLog(r);
+      else { sfx("deploy"); addLog(r); }
       return render();
     }
     const sp = c.spells[card.id];

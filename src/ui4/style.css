@@ -61,3 +61,25 @@ button.red{background:var(--seal)}
 #toast.on{opacity:.92}
 .rw{display:flex;flex-direction:column;gap:8px;margin:8px 4px}
 .ver{text-align:center;font-size:10px;color:var(--soft);margin-top:20px}
+/* 연출 */
+.pop{position:fixed;z-index:80;font-size:28px;font-weight:900;pointer-events:none;transform:translate(-50%,-50%);text-shadow:0 2px 4px rgba(0,0,0,.35);animation:popf 1s ease-out forwards;white-space:nowrap}
+.pop.good{color:#2f7a45}
+.pop.bad{color:var(--seal)}
+.pop.big{font-size:40px}
+.pop.miss{color:var(--soft);font-size:16px;text-shadow:none}
+.pop.shield{color:var(--blue);font-size:22px}
+@keyframes popf{0%{opacity:0;transform:translate(-50%,-20%) scale(.6)}18%{opacity:1;transform:translate(-50%,-60%) scale(1.25)}100%{opacity:0;transform:translate(-50%,-140%)}}
+.bump .def{animation:bump .45s ease-out}
+@keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.45);color:#2f7a45}100%{transform:scale(1)}}
+.shake{animation:shake .4s}
+.shake .def{animation:bump .5s ease-out}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px) rotate(-1deg)}40%{transform:translateX(6px) rotate(1deg)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.stamp{position:fixed;z-index:81;pointer-events:none;width:58px;height:58px;border:3px solid var(--seal);color:var(--seal);border-radius:6px;font:900 30px/52px serif;text-align:center;transform:translate(-50%,-50%) rotate(-12deg);animation:stamp .9s ease-out forwards;background:rgba(255,253,246,.75)}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(2)}25%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}80%{opacity:1}100%{opacity:0}}
+.hurtflash{position:fixed;inset:0;z-index:78;pointer-events:none;background:radial-gradient(ellipse at center,rgba(200,30,40,.15) 30%,rgba(190,20,30,.6) 100%);animation:hurt .9s ease-out forwards}
+@keyframes hurt{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+.banner{position:fixed;left:50%;top:38%;z-index:82;pointer-events:none;transform:translate(-50%,-50%);background:var(--seal);color:#fff;font:900 22px/1 serif;letter-spacing:.3em;padding:12px 26px 12px 32px;border-radius:4px;animation:banner .7s ease-out forwards}
+.banner.mine{background:var(--ink)}
+@keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scaleX(.3)}20%{opacity:1;transform:translate(-50%,-50%) scaleX(1)}75%{opacity:1}100%{opacity:0}}
+.rolls button.dicein{animation:dicein .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes dicein{0%{transform:rotate(-200deg) scale(.3);opacity:0}100%{transform:none;opacity:1}}
