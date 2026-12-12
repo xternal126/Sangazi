@@ -172,4 +172,5 @@ export type V4Event =
   | { t: "blocked"; target: string; v: number }
   | { t: "info"; text: string }
   | { t: "rage"; src: string }
+  | { t: "turn"; n: number }
   | { t: "eroll"; src: string; v: number; rage?: boolean };

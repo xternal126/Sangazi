@@ -107,6 +107,7 @@ export function drawCards(c: V4Content, s: V4State, n: number, ev: V4Event[]) {
 
 function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.turn++;
+  ev.push({ t: "turn", n: s.turn });
   s.ap = s.turn === 1 ? 0 : Math.min(c.rules.ap.max, s.ap + c.rules.ap.gain);
   s.skillsUsed = 0;
   s.skillUnits = [];

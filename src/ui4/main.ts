@@ -30,6 +30,9 @@ type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; fr
 let cast: Cast | null = null;
 let rewards: string[] = [];
 let encName = "";
+/** 적 턴 연출 중: 입력을 막고, 끝나면 다시 그린다 */
+let locked = false;
+let mineBanner = false;
 
 function newRun() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
@@ -108,8 +111,8 @@ const uname = (uid: string) => {
   if (uid === "free") return c.rules.freeCast?.name ?? "기본 행동";
   return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : c.spells[uid]?.name ?? "아군";
 };
-function addLog(ev: V4Event[]) {
-  enqueue(ev);
+function addLog(ev: V4Event[], fx = true) {
+  if (fx) enqueue(ev);
   for (const e of ev) {
     let t = "";
     switch (e.t) {
@@ -316,7 +319,9 @@ function render() {
   if (cast) h += promptHTML(st);
   else if (selRoll) h += `<div class="prompt"><div class="in"><div class="q"><b>${rollV}</b>로 나눌 적을 누르세요. 초록 테두리 적이 나눠떨어져요.</div><div class="opts"><button data-pc="cancel">취소</button></div></div></div>`;
   app.innerHTML = h;
-  flush();
+  flush(mineBanner);
+  mineBanner = false;
+  saveRun("battle");
 }
 
 function promptHTML(st: Step | null): string {
@@ -359,10 +364,14 @@ function promptHTML(st: Step | null): string {
 app.addEventListener("click", (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>("button,[data-e],[data-u]");
   if (!el || (el as HTMLButtonElement).disabled) return;
+  if (locked) return;
   unlockAudio();
   snapshot();
   const d = el.dataset;
+  const fresh = d.start !== undefined || d.rush !== undefined;
+  if (fresh && loadSave() && !confirm("진행 중인 게임이 지워져요. 새로 시작할까요?")) return;
   if (d.start !== undefined) return newRun();
+  if (d.resume !== undefined) return resume();
   if (d.rushmenu !== undefined) return renderDeckBuilder();
   if (d.dk !== undefined) { deckEdit(d.dk); return renderDeckBuilder(); }
   if (d.rush !== undefined) return startRush(+d.rush);
@@ -458,9 +467,24 @@ app.addEventListener("click", (ev) => {
   if (d.act === "end") {
     selRoll = null;
     log.push(`── 적 턴 ──`);
-    addLog(endTurn(c, s));
+    const ev = endTurn(c, s);
+    const k = ev.findIndex((e) => e.t === "turn");
+    const enemyPart = k < 0 ? ev : ev.slice(0, k);
+    addLog(enemyPart);
     if (s.phase === "player") log.push(`── 턴 ${s.turn} ──`);
-    return check();
+    if (k >= 0) addLog(ev.slice(k), false);
+    // 적 턴 연출은 지금 화면(내 턴 끝 상태) 위에서 보여 주고, 끝나면 새 턴을 그린다
+    locked = true;
+    flush();
+    const rest = k < 0 ? [] : ev.slice(k);
+    setTimeout(() => {
+      locked = false;
+      snapshot();
+      enqueue(rest);
+      mineBanner = rest.length > 0;
+      check();
+    }, remaining() + 250);
+    return;
   }
 });
 
@@ -481,11 +505,43 @@ function renderReward() {
   h += `</div><button class="big ghost" data-rw="">건너뛰기</button>`;
   h += `<p class="sm">내 덱: ${run.deck.map((id) => c.units[id]?.name ?? c.spells[id]?.name).join(", ")}</p>`;
   app.innerHTML = h;
+  saveRun("reward");
 }
 function renderEnd(win: boolean) {
+  clearSave();
   app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${run.floor}층 ${run.step + 1}번째 전투에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won} / 18</p>
     <button class="big" data-start>다시 하기</button>`;
 }
+// ── 저장 (원정·보스 러시 진행 중) ──
+const SAVE_KEY = "sangazi_v4_run";
+const SAVE_VERSION = 1;
+type Screen = "battle" | "reward" | "rushnext";
+interface Save { v: number; run: Run; s: V4State; encName: string; log: string[]; rewards: string[]; screen: Screen }
+function saveRun(screen: Screen) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, run, s, encName, log: log.slice(-30), rewards, screen } satisfies Save)); } catch { /* 저장 불가 */ }
+}
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* 없음 */ } }
+function loadSave(): Save | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as Save | null;
+    if (!d || d.v !== SAVE_VERSION) return null;
+    // 없어진 카드·적이 있으면 이어 할 수 없음
+    const known = (id: string) => !!(c.units[id] || c.spells[id]);
+    if (!d.run.deck.every(known) || !d.s.enemies.every((e) => c.enemies[e.id])) return null;
+    return d;
+  } catch { return null; }
+}
+function resume() {
+  const d = loadSave();
+  if (!d) return renderTitle();
+  run = d.run; s = d.s; encName = d.encName; log = d.log; rewards = d.rewards;
+  selRoll = null; cast = null;
+  if (d.screen === "reward") return renderReward();
+  if (d.screen === "rushnext") return renderRushNext();
+  if (s.phase !== "player") return afterBattle();
+  render();
+}
+
 // ── 보스 러시 ──
 const RUSH_KEY = "sangazi_v4_rushdeck";
 const RUSH_CMD = 16; // 원정 3층 보스 앞 지휘력 (10 + 정예 2 + 층 끝 보스 3×2)
@@ -539,8 +595,10 @@ function startRush(from: number) {
 function renderRushNext() {
   app.innerHTML = `<h1>보스 격파!</h1><p style="text-align:center">${encName}<br>지휘관 ♥${s.commander.hp} → 다음 전투 전에 절반 회복</p>
   <button class="big" data-rushnext>다음 보스 (${run.floor + 1}층)</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button>`;
+  saveRun("rushnext");
 }
 function renderRushEnd(win: boolean) {
+  clearSave();
   app.innerHTML = `<h1>${win ? "보스 러시 완료!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주까지 쓰러뜨렸습니다." : `${run.floor}층 보스에게 졌습니다.`}<br>이긴 보스전 ${run.won} / ${4 - run.rush!} · ${s.turn}턴</p>
   <button class="big" data-rush="${run.rush}">같은 덱으로 다시</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button><button class="big ghost" data-title>처음으로</button>`;
 }
@@ -565,7 +623,8 @@ function showHelp() {
   document.body.appendChild(d);
 }
 function renderTitle() {
-  app.innerHTML = `<h1>산가지결투</h1><p style="text-align:center" class="sm">v4 체험판 · 나누기 공격 + 식 주사위</p>
+  const sv = loadSave();
+  app.innerHTML = `${sv ? `<button class="big red" data-resume>이어 하기 · ${esc(sv.encName)}${sv.screen === "battle" ? ` 턴 ${sv.s.turn}` : ""}</button>` : ""}<h1>산가지결투</h1><p style="text-align:center" class="sm">v4 체험판 · 나누기 공격 + 식 주사위</p>
   <div class="box" style="margin:16px 4px">${RULES_HTML()}</div>
   <button class="big" data-start>원정 시작</button><button class="big ghost" data-rushmenu>보스 러시 (덱을 직접 짜서 보스만 연전)</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
 }

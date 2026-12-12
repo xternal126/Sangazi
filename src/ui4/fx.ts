@@ -54,7 +54,8 @@ function bump(uid: string, cls: string) {
 }
 
 /** 다시 그린 직후 부른다 */
-export function flush() {
+/** mine: 적 턴 연출을 따로 보여 준 뒤라 "내 턴" 배너를 띄운다 */
+export function flush(mine = false) {
   const ev = queue;
   queue = [];
   let t = 0;
@@ -73,6 +74,8 @@ export function flush() {
         at(t, () => {
           spawn(`pop ${enemySide ? "bad" : "good"}${big ? " big" : ""}`, rectOf(e.target), `÷${e.v}`, 1000);
           bump(e.target, big ? "shake" : "bump");
+          const dv = document.querySelector(`${sel(e.target)} .def`);
+          if (dv) dv.textContent = String(e.def);
           sfx(enemySide ? "hurt" : "hit");
           if (big && !enemySide) try { navigator.vibrate?.(40); } catch { /* 미지원 */ }
         });
@@ -97,6 +100,7 @@ export function flush() {
         at(t, () => {
           const r = before.get(e.target) ?? rectOf(e.target);
           spawn("stamp", r, e.target.startsWith("e") ? "破" : "倒", 900, 0.5);
+          document.querySelector<HTMLElement>(sel(e.target))?.classList.add("gone");
           sfx("kill");
           try { navigator.vibrate?.(e.target.startsWith("e") ? 60 : [60, 40, 60]); } catch { /* 미지원 */ }
         });
@@ -131,7 +135,7 @@ export function flush() {
     at(t, () => {
       document.querySelectorAll<HTMLElement>(".rolls button").forEach((b) => { b.classList.remove("dicein"); void b.offsetWidth; b.classList.add("dicein"); });
       sfx("roll");
-      if (enemyTurn) spawn("banner mine", undefined, "내 턴", 600);
+      if (enemyTurn || mine) spawn("banner mine", undefined, "내 턴", 600);
     });
     t += 300;
   }

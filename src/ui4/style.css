@@ -122,3 +122,4 @@ button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
 .dkgo{display:flex;gap:6px;justify-content:center;margin:6px 0}
 .dkstart{display:flex;flex-direction:column;gap:8px;margin:16px 4px 30px;text-align:center}
 .dkstart button{min-height:48px;font-size:15px}
+.box.gone{opacity:.25;transition:opacity .4s}
