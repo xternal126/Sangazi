@@ -467,12 +467,27 @@ export function rageReady(c: V4Content, s: V4State, e: V4Enemy): boolean {
     case "divs": return s.board.filter((b) => b.n > 1 && e.def % b.n === 0).length >= w.n;
   }
 }
+/** 분노 주사위: 적에 정해진 것이 있으면 그것, 없으면 풀에서 지금 진영의 유닛을 맞힐 수 있는 것 중 하나.
+ *  고르는 순서는 턴·적으로 정해져서 내 턴 동안 미리 보여 줄 수 있다 (진영을 바꾸면 바뀔 수 있음) */
+export function rageDice(c: V4Content, s: V4State, e: V4Enemy): string | null {
+  const r = c.enemies[e.id].rage;
+  if (!r) return null;
+  if (r.dice) return r.dice;
+  const pool = c.ragePool ?? [];
+  if (!pool.length) return null;
+  const taunters = s.field.filter((u) => u.uid === s.tauntUid || c.units[u.id].passive === "taunt");
+  const targets = taunters.length ? taunters : s.field;
+  const ok = pool.filter((d) => targets.some((u) => hitChance(c, s, e, u, d) > 0));
+  const from = ok.length ? ok : pool;
+  const h = (s.turn * 7919 + (+e.uid.slice(1) + 1) * 104729) >>> 0;
+  return from[h % from.length];
+}
 export function rageText(r: EnemyRage): string {
   const w = r.when;
   const cond = w.kind === "hit" ? "이번 턴에 맞으면" : w.kind === "miss" ? "지난 턴에 못 맞혔으면"
     : w.kind === "low" ? `방어 수가 원래의 1/${Math.round(1 / w.frac)} 이하면` : w.kind === "full" ? "산판이 가득 차면"
     : w.kind === "every" ? `${w.n}턴마다` : w.kind === "alone" ? "혼자 남으면" : `산판에 내 약수가 ${w.n}개 이상이면`;
-  return `분노: ${cond} ${faces(r.dice).join("·")} 한 번 더`;
+  return `분노: ${cond} 한 번 더 공격`;
 }
 
 /** 적의 공격 한 번. 맞혔으면 true */
@@ -582,17 +597,19 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
   s.hand = [];
   for (const u of s.field) u.pending = [];
   // 적 턴 (분노 여부는 적 턴이 시작될 때 정한다)
-  const rage = new Set(s.enemies.filter((e) => rageReady(c, s, e)).map((e) => e.uid));
+  // 분노 주사위도 이때(내 턴 끝 진영 기준) 정한다 → 화면 미리보기와 같음
+  const rage = new Map(s.enemies.filter((e) => rageReady(c, s, e)).map((e) => [e.uid, rageDice(c, s, e)]));
   for (const e of [...s.enemies]) {
     if (s.phase !== "player") break;
     enemyGimmick(c, s, e, ev);
     const d = c.enemies[e.id];
     e.rolled = [];
     e.missed = !enemyStrike(c, s, e, d.dice, ev);
-    if (rage.has(e.uid) && d.rage && s.phase === "player") {
+    const rd = s.phase === "player" ? rage.get(e.uid) : null;
+    if (rd) {
       ev.push({ t: "rage", src: e.uid });
       s.stats.rages = (s.stats.rages ?? 0) + 1;
-      enemyStrike(c, s, e, d.rage.dice, ev, true);
+      enemyStrike(c, s, e, rd, ev, true);
     }
   }
   if (s.phase === "player") startTurn(c, s, ev);

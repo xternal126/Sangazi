@@ -89,7 +89,8 @@ export type RageWhen =
   | { kind: "every"; n: number }    // n턴마다
   | { kind: "alone" }               // 동료가 쓰러져 혼자 남으면
   | { kind: "divs"; n: number };    // 산판에 내 약수(>1)가 n개 이상
-export interface EnemyRage { when: RageWhen; dice: string }
+/** dice가 없으면 분노에 들어설 때 전체 풀(`V4Content.ragePool`)에서 지금 진영에 먹히는 주사위를 받는다 */
+export interface EnemyRage { when: RageWhen; dice?: string }
 export interface EnemyDef {
   id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
   tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
@@ -116,6 +117,8 @@ export interface V4Content {
   starter: string[];
   /** 층별 적 조합 (임시값) */
   encounters: { floor: number; kind: "normal" | "elite" | "boss"; enemies: string[]; weight?: number }[];
+  /** 분노 주사위 전체 풀 */
+  ragePool?: string[];
 }
 
 export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }

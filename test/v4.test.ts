@@ -134,3 +134,15 @@ describe("v4 분노 주사위", () => {
     expect(rageReady(c, s, s.enemies[0])).toBe(true);
   });
 });
+
+describe("v4 분노 주사위 풀", () => {
+  it("진영의 유닛을 맞힐 수 있는 주사위를 고른다", async () => {
+    const { rageDice, summon: sm, faces: fc } = await import("../src/core/v4/battle");
+    const c = JSON.parse(JSON.stringify(BASE));
+    c.ragePool = ["[4,8,16]", "[9,27]"];
+    const { s } = createBattle(c, { deck: ["evenknight"], enemies: ["drifter"], seed: 1, commanderHp: 3 });
+    sm(c, s, s.hand[0].uid); // 짝수 기사 방어 45 = 3²·5 → 짝수 면은 못 맞힘
+    const d = rageDice(c, s, s.enemies[0])!;
+    expect(fc(d).some((f: number) => 45 % f === 0)).toBe(true);
+  });
+});

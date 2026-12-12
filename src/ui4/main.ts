@@ -6,7 +6,7 @@ import "./style.css";
 import { enqueue, flush, remaining, snapshot } from "./fx";
 import { sfx, unlockAudio } from "../ui/sfx";
 import {
-  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageText, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
+  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageDice, rageText, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { FLOOR_PLAN, pickEncounter, rewardOptions, unitCostSum } from "../core/v4/run";
@@ -254,7 +254,7 @@ function render() {
     h += `<div class="box en ${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " (정예)" : d.tier === "boss" ? " (보스)" : ""}</div>
       <div class="def">${e.def}</div><div class="fac">${fac(e.def) ? "= " + fac(e.def) : ""}</div>${pv}
       <div class="sm">주사위 ${faces(d.dice).join("·")}</div><div class="rl">적이 굴린 수</div><div class="erl">${e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${i ? "🔥" : ""}${v}</span>`).join("") : `<span class="edie none">?</span>`}</div>${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
-      ${d.rage ? `<div class="sm rg">${rageText(d.rage)}</div>` : ""}${rg ? `<div class="rgon">🔥 이번 턴 끝에 분노</div>` : ""}
+      ${d.rage ? `<div class="sm rg">${rageText(d.rage)}</div>` : ""}${rg ? `<div class="rgon">🔥 이번 턴 끝에 분노<br>${faces(rageDice(c, s, e) ?? "[1]").join("·")}</div>` : ""}
       ${bf ? `<div class="sm">이번 턴 끝: 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="aim">🎯 ${t ? c.units[t.id].name + " 노림" : s.field.length ? "맞힐 유닛 없음" : "지휘관 노림"}</div></div>`;
   }
@@ -613,7 +613,7 @@ const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 �
   <p><b>4. 산판</b> — 굴린 수는 가운데 산판(8칸)에도 쌓여요. 주문과 기술은 산판의 수를 <b>재료로 써서</b>(쓴 수는 사라짐) 효과를 내요.</p>
   <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. <b>산판 일격 2</b>로 두 수를 더해 공격하세요(6+7=13). 합치기로 큰 수를 만들어 두면 좋아요.</p>
   <p><b>6. 기술과 AP</b> — 유닛의 기술 버튼은 AP를 써요. AP는 턴마다 1씩 차고 최대 3. 한 턴에 기술 두 번까지(두 번째는 AP 2).</p>
-  <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.<br><b>🔥 분노</b>: 적마다 분노 조건이 있어요(카드의 빨간 글씨). 조건이 맞으면 카드에 "이번 턴 끝에 분노"가 뜨고, 적 턴에 적마다 다른 분노 주사위(큰 합성수)로 한 번 더 공격해요.</p>
+  <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.<br><b>🔥 분노</b>: 적마다 분노 조건이 있어요(카드의 빨간 글씨). 조건이 맞으면 카드에 "이번 턴 끝에 분노"가 뜨고, 적 턴에 분노 주사위(큰 합성수)로 한 번 더 공격해요. 분노 주사위는 그때 내 진영의 유닛을 맞힐 수 있는 것으로 정해져요(진영을 바꾸면 달라질 수 있어요).</p>
   <p><b>8. 원정</b> — 3층 18전투. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 저장은 안 돼요.</p>`;
 function showHelp() {
   const d = document.createElement("div");
