@@ -1,6 +1,7 @@
 :root{--paper:#efe6d3;--paper2:#e2d5b8;--card:#fffdf6;--ink:#232019;--soft:#5b5648;--seal:#a6303c;--gold:#a9812f;--green:#3f6b4c;--blue:#3d7ea6;--line:#c9bb98}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0}
+html,body{margin:0;overflow-x:hidden;overflow-x:clip;max-width:100%}
+.fxl{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:80}
 body{background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 #app{max-width:412px;margin:0 auto;padding:6px 6px 120px}
 h1{text-align:center;font-family:serif;letter-spacing:.2em;margin:40px 0 4px}
@@ -15,7 +16,7 @@ button.red{background:var(--seal)}
 .ap i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--gold);margin-left:2px;vertical-align:middle}
 .ap i.on{background:var(--gold)}
 .zl{font-size:11px;color:var(--seal);letter-spacing:.1em;margin:6px 2px 3px}
-.row{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .box{background:var(--card);border:2px solid var(--ink);border-radius:7px;padding:5px;min-width:0;position:relative}
 .box.en{border-color:#6b2a30}
 .box.hit{box-shadow:0 0 0 3px #3f6b4c}
@@ -33,7 +34,7 @@ button.red{background:var(--seal)}
 .rolls button.used{opacity:.25}
 .ubtn{display:flex;gap:3px}
 .ubtn button{flex:1;min-height:40px;font-size:11px;padding:2px}
-.board{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
 .board button{min-height:44px;padding:0;font-size:15px;font-weight:800;background:var(--card);color:var(--ink);border:1.5px solid var(--ink)}
 .board button.enemy{border-color:var(--seal);color:var(--seal)}
 .board button.pay{background:var(--seal);color:#fff}

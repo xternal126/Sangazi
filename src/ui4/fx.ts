@@ -30,12 +30,18 @@ function rectOf(uid: string): DOMRect | undefined {
   const el = document.querySelector(sel(uid));
   return el ? el.getBoundingClientRect() : before.get(uid);
 }
+/** 연출은 화면 밖으로 삐져나가도 페이지 폭을 늘리지 않게 잘리는 층에 넣는다 */
+function fxLayer(): HTMLElement {
+  let l = document.querySelector<HTMLElement>(".fxl");
+  if (!l) { l = document.createElement("div"); l.className = "fxl"; document.body.appendChild(l); }
+  return l;
+}
 function spawn(cls: string, r: DOMRect | undefined, text: string, life: number, dy = 0.12) {
   const d = document.createElement("div");
   d.className = cls;
   d.textContent = text;
   if (r) Object.assign(d.style, { left: r.left + r.width / 2 + "px", top: r.top + r.height * dy + "px" });
-  document.body.appendChild(d);
+  fxLayer().appendChild(d);
   setTimeout(() => d.remove(), life);
   return d;
 }
