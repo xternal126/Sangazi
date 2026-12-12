@@ -90,7 +90,7 @@ export const ENEMIES: EnemyDef[] = [
   E({ id: "knight17", name: "열일곱 기사", floor: 2, def: 204, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움" , rage: { when: { kind: "hit" }, dice: "12*k@3" } }),
   E({ id: "mulknight", name: "곱셈 기사", floor: 3, def: 840, dice: "2*k@4", diceLabel: "2×1d4", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움" , rage: { when: { kind: "full" }, dice: "12*k@3" } }),
   E({ id: "monk31", name: "서른하나 수도사", floor: 3, def: 930, dice: "2*k+1@4", diceLabel: "2×1d4+1", tier: "elite", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움" , rage: { when: { kind: "miss" }, dice: "12*k@3" } }),
-  E({ id: "lord", name: "메르센 군주", floor: 3, def: 3048, dice: "k@6", diceLabel: "1d6", tier: "boss",
+  E({ id: "lord", name: "메르센 군주", floor: 3, def: 5208, dice: "k@6", diceLabel: "1d6", tier: "boss",
     gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열 지목·5턴마다 ×24" , rage: { when: { kind: "every", n: 3 }, dice: "12*k@3" } }),
 ];
 
