@@ -109,6 +109,8 @@ export function evalExpr(src: string, k: number): number {
 
 /** "식 @ N" → 면 목록 */
 export function facesOf(dice: string): number[] {
+  // 면을 직접 적은 주사위: "[4,6,8,9]"
+  if (dice.startsWith("[")) return JSON.parse(dice) as number[];
   const [expr, n] = dice.split("@");
   const N = +n;
   if (!N) throw new Error(`주사위 오류: ${dice}`);

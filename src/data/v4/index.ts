@@ -78,20 +78,20 @@ export const SPELLS: SpellDef[] = [
 
 const E = (e: EnemyDef) => e;
 export const ENEMIES: EnemyDef[] = [
-  E({ id: "drifter", name: "떠돌이 셈꾼", floor: 1, def: 24, dice: "k@6", diceLabel: "1d6" , rage: { when: { kind: "miss" }, dice: "6*k@3" } }),
-  E({ id: "evensoldier", name: "짝수 병정", floor: 1, def: 32, dice: "2*k@3", diceLabel: "2×1d3" , rage: { when: { kind: "alone" }, dice: "6*k@3" } }),
-  E({ id: "oddscout", name: "홀수 정찰병", floor: 1, def: 135, dice: "2*k-1@3", diceLabel: "2×1d3−1" , rage: { when: { kind: "full" }, dice: "6*k@3" } }),
-  E({ id: "ghost13", name: "열세 귀신", floor: 1, def: 13, dice: "k@4", diceLabel: "1d4" , rage: { when: { kind: "every", n: 3 }, dice: "6*k@3" } }),
-  E({ id: "imp12", name: "작은 셈꾼", floor: 1, def: 12, dice: "k@3", diceLabel: "1d3" , rage: { when: { kind: "alone" }, dice: "6*k@3" } }),
-  E({ id: "golem", name: "제곱 골렘", floor: 2, def: 144, dice: "k^2@3", diceLabel: "(1d3)²", gimmick: { kind: "growEvery", every: 3, mul: 4 }, text: "3턴마다 방어 수 ×4 (원래 값까지)" , rage: { when: { kind: "low", frac: 0.25 }, dice: "6*k@4" } }),
-  E({ id: "merchant", name: "소수 상인", floor: 2, def: 210, dice: "k+1@6", diceLabel: "1d6+1", gimmick: { kind: "burnPrimesHeal" }, text: "산판의 소수 2개를 태워 방어 수 × 곱 (원래 값까지)" , rage: { when: { kind: "divs", n: 3 }, dice: "6*k@4" } }),
-  E({ id: "tower", name: "거듭제곱 탑", floor: 2, def: 256, dice: "2^k@3", diceLabel: "2^(1d3)" , rage: { when: { kind: "low", frac: 0.25 }, dice: "6*k@4" } }),
-  E({ id: "giant", name: "합성 거인", floor: 2, def: 720, dice: "k+2@6", diceLabel: "1d6+2" , rage: { when: { kind: "hit" }, dice: "6*k@4" } }),
-  E({ id: "knight17", name: "열일곱 기사", floor: 2, def: 204, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움" , rage: { when: { kind: "hit" }, dice: "12*k@3" } }),
-  E({ id: "mulknight", name: "곱셈 기사", floor: 3, def: 840, dice: "2*k@4", diceLabel: "2×1d4", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움" , rage: { when: { kind: "full" }, dice: "12*k@3" } }),
-  E({ id: "monk31", name: "서른하나 수도사", floor: 3, def: 930, dice: "2*k+1@4", diceLabel: "2×1d4+1", tier: "elite", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움" , rage: { when: { kind: "miss" }, dice: "12*k@3" } }),
+  E({ id: "drifter", name: "떠돌이 셈꾼", floor: 1, def: 24, dice: "k@6", diceLabel: "1d6" , rage: { when: { kind: "miss" }, dice: "[4,6,8,9,10,12]" } }),
+  E({ id: "evensoldier", name: "짝수 병정", floor: 1, def: 32, dice: "2*k@3", diceLabel: "2×1d3" , rage: { when: { kind: "alone" }, dice: "[4,6,8,12]" } }),
+  E({ id: "oddscout", name: "홀수 정찰병", floor: 1, def: 135, dice: "2*k-1@3", diceLabel: "2×1d3−1" , rage: { when: { kind: "full" }, dice: "[9,15,21,27]" } }),
+  E({ id: "ghost13", name: "열세 귀신", floor: 1, def: 13, dice: "k@4", diceLabel: "1d4" , rage: { when: { kind: "every", n: 3 }, dice: "[10,12,14,15]" } }),
+  E({ id: "imp12", name: "작은 셈꾼", floor: 1, def: 12, dice: "k@3", diceLabel: "1d3" , rage: { when: { kind: "alone" }, dice: "[4,6,9,12]" } }),
+  E({ id: "golem", name: "제곱 골렘", floor: 2, def: 144, dice: "k^2@3", diceLabel: "(1d3)²", gimmick: { kind: "growEvery", every: 3, mul: 4 }, text: "3턴마다 방어 수 ×4 (원래 값까지)" , rage: { when: { kind: "low", frac: 0.25 }, dice: "[4,6,9,16,36]" } }),
+  E({ id: "merchant", name: "소수 상인", floor: 2, def: 210, dice: "k+1@6", diceLabel: "1d6+1", gimmick: { kind: "burnPrimesHeal" }, text: "산판의 소수 2개를 태워 방어 수 × 곱 (원래 값까지)" , rage: { when: { kind: "divs", n: 3 }, dice: "[6,10,14,15,21,35]" } }),
+  E({ id: "tower", name: "거듭제곱 탑", floor: 2, def: 256, dice: "2^k@3", diceLabel: "2^(1d3)" , rage: { when: { kind: "low", frac: 0.25 }, dice: "[4,8,12,16,24]" } }),
+  E({ id: "giant", name: "합성 거인", floor: 2, def: 720, dice: "k+2@6", diceLabel: "1d6+2" , rage: { when: { kind: "hit" }, dice: "[8,9,10,12,14,15,18]" } }),
+  E({ id: "knight17", name: "열일곱 기사", floor: 2, def: 204, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움" , rage: { when: { kind: "hit" }, dice: "[12,14,18,20,21]" } }),
+  E({ id: "mulknight", name: "곱셈 기사", floor: 3, def: 840, dice: "2*k@4", diceLabel: "2×1d4", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움" , rage: { when: { kind: "full" }, dice: "[8,12,16,24,30]" } }),
+  E({ id: "monk31", name: "서른하나 수도사", floor: 3, def: 930, dice: "2*k+1@4", diceLabel: "2×1d4+1", tier: "elite", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움" , rage: { when: { kind: "miss" }, dice: "[9,15,21,35,45]" } }),
   E({ id: "lord", name: "메르센 군주", floor: 3, def: 3048, dice: "k@6", diceLabel: "1d6", tier: "boss",
-    gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열 지목·5턴마다 ×24" , rage: { when: { kind: "every", n: 3 }, dice: "12*k@3" } }),
+    gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열 지목·5턴마다 ×24" , rage: { when: { kind: "every", n: 3 }, dice: "[12,14,21,24,42]" } }),
 ];
 
 const byId = <T extends { id: string }>(a: T[]) => Object.fromEntries(a.map((x) => [x.id, x]));
