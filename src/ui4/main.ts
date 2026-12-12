@@ -21,7 +21,7 @@ const app = document.getElementById("app")!;
 const HP = 3;
 
 // ── 원정 상태 ──
-interface Run { rng: Rng; deck: string[]; floor: number; step: number; hp: number; command: number; won: number }
+interface Run { rng: Rng; deck: string[]; floor: number; step: number; hp: number; command: number; won: number; /** 보스 러시: 시작 층 */ rush?: number }
 let run: Run;
 let s: V4State;
 let log: string[] = [];
@@ -40,7 +40,7 @@ function newRun() {
 function startBattle() {
   const kind = FLOOR_PLAN[run.step];
   const enc = pickEncounter(c, run.rng, run.floor, kind);
-  encName = `${run.floor}층 ${run.step + 1}/${FLOOR_PLAN.length}${kind === "elite" ? " · 정예" : kind === "boss" ? (run.floor === 3 ? " · 보스" : " · 층 끝") : ""}`;
+  encName = run.rush ? `보스 러시 ${run.floor - run.rush + 1}/${4 - run.rush} · ${run.floor}층 ${run.floor === 3 ? "보스" : "층 끝"}` : `${run.floor}층 ${run.step + 1}/${FLOOR_PLAN.length}${kind === "elite" ? " · 정예" : kind === "boss" ? (run.floor === 3 ? " · 보스" : " · 층 끝") : ""}`;
   const r = createBattle(c, { deck: run.deck, enemies: enc.enemies, seed: nextInt(run.rng, 1e9), commanderHp: run.hp });
   s = r.s;
   log = [];
@@ -52,8 +52,9 @@ function startBattle() {
 
 function afterBattle() {
   run.hp = s.commander.hp;
-  if (s.phase === "lost") return renderEnd(false);
+  if (s.phase === "lost") return run.rush ? renderRushEnd(false) : renderEnd(false);
   run.won++;
+  if (run.rush) return run.floor === 3 ? renderRushEnd(true) : renderRushNext();
   const kind = FLOOR_PLAN[run.step];
   if (kind === "elite") run.command += 1;
   if (kind === "boss") run.command += 3;
@@ -362,6 +363,11 @@ app.addEventListener("click", (ev) => {
   snapshot();
   const d = el.dataset;
   if (d.start !== undefined) return newRun();
+  if (d.rushmenu !== undefined) return renderDeckBuilder();
+  if (d.dk !== undefined) { deckEdit(d.dk); return renderDeckBuilder(); }
+  if (d.rush !== undefined) return startRush(+d.rush);
+  if (d.rushnext !== undefined) { run.floor++; run.hp = Math.min(HP, run.hp + Math.ceil((HP - run.hp) / 2)); return startBattle(); }
+  if (d.title !== undefined) return renderTitle();
   if (d.rw !== undefined) {
     if (d.rw) run.deck.push(d.rw);
     return nextStep();
@@ -439,9 +445,9 @@ app.addEventListener("click", (ev) => {
   }
   if (d.act === "help") return showHelp();
   if (d.act === "giveup") {
-    if (!confirm("이번 원정을 포기할까요?")) return;
+    if (!confirm(run.rush ? "이번 보스전을 포기할까요?" : "이번 원정을 포기할까요?")) return;
     s.phase = "lost";
-    return renderEnd(false);
+    return run.rush ? renderRushEnd(false) : renderEnd(false);
   }
   if (d.act === "free" && c.rules.freeCast) return startCast(c.rules.freeCast, c.rules.freeCast.name, { free: true });
   if (d.act === "redraw") {
@@ -480,6 +486,64 @@ function renderEnd(win: boolean) {
   app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${run.floor}층 ${run.step + 1}번째 전투에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won} / 18</p>
     <button class="big" data-start>다시 하기</button>`;
 }
+// ── 보스 러시 ──
+const RUSH_KEY = "sangazi_v4_rushdeck";
+const RUSH_CMD = 16; // 원정 3층 보스 앞 지휘력 (10 + 정예 2 + 층 끝 보스 3×2)
+let rushDeck: string[] = (() => {
+  try { const d = JSON.parse(localStorage.getItem(RUSH_KEY) ?? "null"); if (Array.isArray(d)) return d.filter((id) => c.units[id] || c.spells[id]); } catch { /* 없음 */ }
+  return [...c.starter];
+})();
+function saveRushDeck() { try { localStorage.setItem(RUSH_KEY, JSON.stringify(rushDeck)); } catch { /* 저장 불가 */ } }
+const cardOrder = () => [...Object.keys(c.units), ...Object.keys(c.spells)];
+function deckEdit(cmd: string) {
+  if (cmd === "reset") rushDeck = [...c.starter];
+  else if (cmd === "clear") rushDeck = [];
+  else {
+    const id = cmd.slice(1);
+    if (cmd[0] === "+") rushDeck.push(id);
+    else { const i = rushDeck.lastIndexOf(id); if (i >= 0) rushDeck.splice(i, 1); }
+  }
+  rushDeck.sort((a, b) => cardOrder().indexOf(a) - cardOrder().indexOf(b));
+  saveRushDeck();
+}
+function renderDeckBuilder() {
+  const y = scrollY;
+  const used = unitCostSum(c, rushDeck);
+  const units = rushDeck.filter((id) => c.units[id]).length;
+  const ok = rushDeck.length >= 5 && units >= 1 && used <= RUSH_CMD;
+  const row = (id: string) => {
+    const n = rushDeck.filter((x) => x === id).length;
+    const u = c.units[id];
+    const over = u && used + u.cost > RUSH_CMD;
+    return `<div class="dk ${n ? "on" : ""}"><div class="dkd ${u ? "unit" : ""}">${cardDesc(id)}</div>
+      <div class="dkb"><button data-dk="-${id}" ${n ? "" : "disabled"}>−</button><span>${n}</span><button data-dk="+${id}" ${over ? "disabled" : ""}>+</button></div></div>`;
+  };
+  let h = `<h2>보스 러시 — 덱 짜기</h2>
+  <div class="dkbar">덱 <b>${rushDeck.length}</b>장 · 유닛 ${units} · 지휘력 <b class="${used > RUSH_CMD ? "bad" : ""}">${used}/${RUSH_CMD}</b></div>
+  <p class="sm" style="text-align:center">유닛은 지휘력(비용) 합이 ${RUSH_CMD} 이하. 덱은 5장 이상, 유닛 1장 이상.<br>짠 덱은 이 폰에 저장돼요.</p>
+  <div class="dkgo"><button class="ghost" data-dk="reset">시작 덱으로</button><button class="ghost" data-dk="clear">비우기</button><button class="ghost" data-title>처음으로</button></div>
+  <div class="zl">유닛</div>${Object.keys(c.units).map(row).join("")}
+  <div class="zl">주문</div>${Object.keys(c.spells).map(row).join("")}
+  <div class="dkstart"><div class="sm">${ok ? "어느 보스부터?" : "덱 조건을 맞춰 주세요"}</div>
+    <button data-rush="1" ${ok ? "" : "disabled"}>1층 보스부터 (3연전)</button>
+    <button data-rush="2" ${ok ? "" : "disabled"}>2층 보스부터 (2연전)</button>
+    <button class="red" data-rush="3" ${ok ? "" : "disabled"}>메르센 군주만</button></div>`;
+  app.innerHTML = h;
+  scrollTo(0, y);
+}
+function startRush(from: number) {
+  const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+  run = { rng: createRng(seed), deck: [...rushDeck], floor: from, step: FLOOR_PLAN.indexOf("boss"), hp: HP, command: RUSH_CMD, won: 0, rush: from };
+  startBattle();
+}
+function renderRushNext() {
+  app.innerHTML = `<h1>보스 격파!</h1><p style="text-align:center">${encName}<br>지휘관 ♥${s.commander.hp} → 다음 전투 전에 절반 회복</p>
+  <button class="big" data-rushnext>다음 보스 (${run.floor + 1}층)</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button>`;
+}
+function renderRushEnd(win: boolean) {
+  app.innerHTML = `<h1>${win ? "보스 러시 완료!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주까지 쓰러뜨렸습니다." : `${run.floor}층 보스에게 졌습니다.`}<br>이긴 보스전 ${run.won} / ${4 - run.rush!} · ${s.turn}턴</p>
+  <button class="big" data-rush="${run.rush}">같은 덱으로 다시</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button><button class="big ghost" data-title>처음으로</button>`;
+}
 function skillDesc(cost: Cost | null, text: string) {
   const eff = text.includes("→") ? text.split("→").pop()!.trim() : text;
   return cost ? `${costText(cost)}를 써서 ${eff}` : eff;
@@ -503,6 +567,6 @@ function showHelp() {
 function renderTitle() {
   app.innerHTML = `<h1>산가지결투</h1><p style="text-align:center" class="sm">v4 체험판 · 나누기 공격 + 식 주사위</p>
   <div class="box" style="margin:16px 4px">${RULES_HTML()}</div>
-  <button class="big" data-start>시작</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
+  <button class="big" data-start>원정 시작</button><button class="big ghost" data-rushmenu>보스 러시 (덱을 직접 짜서 보스만 연전)</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
 }
 renderTitle();

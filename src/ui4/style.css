@@ -107,3 +107,18 @@ button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
 .edrop{position:fixed;z-index:80;pointer-events:none;width:60px;height:60px;border:3px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink);font:900 30px/54px sans-serif;text-align:center;transform:translate(-50%,-50%);box-shadow:0 3px 8px rgba(0,0,0,.3);animation:edrop 1.4s ease-out forwards}
 .edrop.rage{border-color:var(--seal);color:var(--seal);width:68px;height:68px;line-height:62px;font-size:32px}
 @keyframes edrop{0%{opacity:0;transform:translate(-50%,-140%) rotate(-200deg) scale(.6)}30%{opacity:1;transform:translate(-50%,-50%) rotate(8deg) scale(1.1)}40%{transform:translate(-50%,-50%) rotate(0) scale(1)}85%{opacity:1}100%{opacity:0}}
+.dk{display:flex;gap:6px;align-items:center;margin:4px 0;opacity:.75}
+.dk.on{opacity:1}
+.dkd{flex:1;min-width:0;background:var(--card);border:1.5px solid var(--ink);border-radius:7px;padding:5px 6px;font-size:12px}
+.dkd.unit{border-color:var(--blue)}
+.dkd .t{font-size:10px;color:var(--soft);margin-top:2px;line-height:1.35}
+.dkd .c{font-size:10px;color:var(--seal);font-weight:700}
+.dk.on .dkd{box-shadow:inset 0 0 0 2px var(--gold)}
+.dkb{display:flex;align-items:center;gap:4px}
+.dkb button{min-width:40px;min-height:40px;font-size:20px;padding:0}
+.dkb span{min-width:18px;text-align:center;font-weight:900;font-size:16px}
+.dkbar{position:sticky;top:0;z-index:5;background:var(--paper);text-align:center;padding:6px;border-bottom:1px solid var(--line);font-size:14px}
+.dkbar .bad{color:var(--seal)}
+.dkgo{display:flex;gap:6px;justify-content:center;margin:6px 0}
+.dkstart{display:flex;flex-direction:column;gap:8px;margin:16px 4px 30px;text-align:center}
+.dkstart button{min-height:48px;font-size:15px}
