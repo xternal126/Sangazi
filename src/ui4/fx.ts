@@ -106,8 +106,8 @@ export function flush() {
         break;
       case "eroll":
         if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
-        at(t, () => { spawn(`edrop${e.rage ? " rage" : ""}`, rectOf(e.src), String(e.v), 1100, 0.62); sfx("roll"); });
-        t += 420;
+        at(t, () => { spawn(`edrop${e.rage ? " rage" : ""}`, rectOf(e.src), String(e.v), 1400, 0.5); sfx("roll"); });
+        t += 650;
         break;
       case "rage":
         if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }

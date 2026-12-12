@@ -99,9 +99,10 @@ button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
 .box.en .rg{color:var(--seal)}
 .box.en.raging{border-color:var(--seal);box-shadow:0 0 0 2px rgba(180,40,30,.35)}
 .rgon{margin-top:3px;background:var(--seal);color:#fff;font-size:11px;font-weight:700;border-radius:3px;padding:2px 4px}
-.erl{margin-top:3px;font-size:11px;color:var(--mut,#777)}
-.edie{display:inline-block;min-width:22px;padding:1px 4px;margin-left:3px;border:1.5px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink);font-weight:800;font-size:13px;text-align:center}
+.erl{display:flex;gap:4px;justify-content:center;margin:2px 0 4px}
+.edie{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 6px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);font-weight:900;font-size:18px}
+.edie.none{color:#bbb;border-style:dashed;border-color:#bbb}
 .edie.rage{border-color:var(--seal);color:var(--seal)}
-.edrop{position:fixed;z-index:80;pointer-events:none;width:44px;height:44px;border:3px solid var(--ink);border-radius:8px;background:#fffdf6;color:var(--ink);font:900 22px/38px sans-serif;text-align:center;transform:translate(-50%,-50%);box-shadow:0 3px 8px rgba(0,0,0,.3);animation:edrop 1.1s ease-out forwards}
-.edrop.rage{border-color:var(--seal);color:var(--seal);width:52px;height:52px;line-height:46px;font-size:24px}
+.edrop{position:fixed;z-index:80;pointer-events:none;width:60px;height:60px;border:3px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink);font:900 30px/54px sans-serif;text-align:center;transform:translate(-50%,-50%);box-shadow:0 3px 8px rgba(0,0,0,.3);animation:edrop 1.4s ease-out forwards}
+.edrop.rage{border-color:var(--seal);color:var(--seal);width:68px;height:68px;line-height:62px;font-size:32px}
 @keyframes edrop{0%{opacity:0;transform:translate(-50%,-140%) rotate(-200deg) scale(.6)}30%{opacity:1;transform:translate(-50%,-50%) rotate(8deg) scale(1.1)}40%{transform:translate(-50%,-50%) rotate(0) scale(1)}85%{opacity:1}100%{opacity:0}}

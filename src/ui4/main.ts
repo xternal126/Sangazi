@@ -249,7 +249,7 @@ function render() {
     if (rg) cls += " raging";
     h += `<div class="box en ${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " (정예)" : d.tier === "boss" ? " (보스)" : ""}</div>
       <div class="def">${e.def}</div><div class="fac">${fac(e.def) ? "= " + fac(e.def) : ""}</div>${pv}
-      <div class="sm">주사위 ${faces(d.dice).join("·")}</div>${e.rolled?.length ? `<div class="erl">지난 턴 ${e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${i ? "🔥" : ""}${v}</span>`).join("")}</div>` : ""}${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
+      <div class="sm">주사위 ${faces(d.dice).join("·")}</div><div class="rl">적이 굴린 수</div><div class="erl">${e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${i ? "🔥" : ""}${v}</span>`).join("") : `<span class="edie none">?</span>`}</div>${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
       ${d.rage ? `<div class="sm rg">${rageText(d.rage)}</div>` : ""}${rg ? `<div class="rgon">🔥 이번 턴 끝에 분노</div>` : ""}
       ${bf ? `<div class="sm">이번 턴 끝: 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="aim">🎯 ${t ? c.units[t.id].name + " 노림" : s.field.length ? "맞힐 유닛 없음" : "지휘관 노림"}</div></div>`;
@@ -496,7 +496,7 @@ const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 �
 function showHelp() {
   const d = document.createElement("div");
   d.className = "help";
-  d.innerHTML = `<div class="in">${RULES_HTML()}<button class="big" data-close>닫기</button></div>`;
+  d.innerHTML = `<div class="in">${RULES_HTML()}<button class="big" data-close>닫기</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div></div>`;
   d.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-close]") || e.target === d) d.remove(); });
   document.body.appendChild(d);
 }
