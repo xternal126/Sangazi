@@ -80,9 +80,19 @@ export type EnemyGimmick =
   | { kind: "burnPrimesHeal" }
   | { kind: "burn"; what: "one" | "max" | "square" }
   | { kind: "boss"; shell: number; every: number; order: BuildFam[] };
+/** 분노 조건: 맞으면 이번 적 턴에 평소 공격 뒤 분노 주사위를 한 번 더 굴린다 */
+export type RageWhen =
+  | { kind: "hit" }                 // 이번 턴에 내게 맞았으면
+  | { kind: "miss" }                // 지난 적 턴에 못 맞혔으면
+  | { kind: "low"; frac: number }   // 방어 수가 원래의 frac 이하
+  | { kind: "full" }                // 산판이 가득 차면
+  | { kind: "every"; n: number }    // n턴마다
+  | { kind: "alone" }               // 동료가 쓰러져 혼자 남으면
+  | { kind: "divs"; n: number };    // 산판에 내 약수(>1)가 n개 이상
+export interface EnemyRage { when: RageWhen; dice: string }
 export interface EnemyDef {
   id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
-  tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string;
+  tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
 }
 
 export interface V4Rules {
@@ -111,7 +121,7 @@ export interface V4Content {
 export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }
 export interface Pending { v: number; ref?: number }
 export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
-export interface V4Enemy { uid: string; id: string; def: number; maxDef: number }
+export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean }
 export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean }
 
 export interface V4State {
@@ -133,7 +143,9 @@ export interface V4State {
   shield: number[];      // 이번 턴 공약수 방패
   tauntUid: string | null;
   eraser: number;
-  stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number };
+  stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number; rages?: number; unitsLost?: number };
+  /** 전투 시작 때 적 수 (분노 조건 alone) */
+  enemyStart?: number;
 }
 
 export interface Choice {
@@ -158,4 +170,5 @@ export type V4Event =
   | { t: "heal"; target: string; def: number }
   | { t: "commander"; dmg: number }
   | { t: "blocked"; target: string; v: number }
-  | { t: "info"; text: string };
+  | { t: "info"; text: string }
+  | { t: "rage"; src: string };

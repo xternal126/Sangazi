@@ -112,3 +112,25 @@ describe("v4 수 고정", () => {
     expect(s.board.some((b) => b.n === 50)).toBe(true);
   });
 });
+
+describe("v4 분노 주사위", () => {
+  it("조건이 맞으면 평소 공격 뒤 분노 주사위로 한 번 더", async () => {
+    const { rageReady } = await import("../src/core/v4/battle");
+    const c = JSON.parse(JSON.stringify(BASE));
+    c.enemies.drifter.rage = { when: { kind: "every", n: 1 }, dice: "12*k@1" };
+    const { s } = createBattle(c, { deck: ["sangaji"], enemies: ["drifter"], seed: 1, commanderHp: 3 });
+    expect(rageReady(c, s, s.enemies[0])).toBe(true);
+    const ev = endTurn(c, s);
+    expect(ev.some((e) => e.t === "rage")).toBe(true);
+    // 진영이 비어 있으니 평소 공격 + 분노 = 지휘관 −2
+    expect(s.commander.hp).toBe(1);
+  });
+  it("맞으면 분노: 이번 턴에 방어 수가 줄었을 때만", async () => {
+    const { rageReady } = await import("../src/core/v4/battle");
+    const c = JSON.parse(JSON.stringify(BASE));
+    const { s } = createBattle(c, { deck: ["sangaji"], enemies: ["giant"], seed: 1, commanderHp: 3 });
+    expect(rageReady(c, s, s.enemies[0])).toBe(false);
+    s.enemies[0].def /= 2;
+    expect(rageReady(c, s, s.enemies[0])).toBe(true);
+  });
+});

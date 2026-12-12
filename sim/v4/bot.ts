@@ -4,7 +4,7 @@
  * V = −(적 방어 수 log₂ + 생존 벌점) + 지어서 공격할 잠재력 − 적 위협 + 아군 + 패·AP + 산판 재료
  */
 import {
-  attack, retreat, useFree, enemyTarget, endTurn, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
+  attack, retreat, useFree, enemyTarget, rageReady, endTurn, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
 } from "../../src/core/v4/battle";
 import { inFam, BUILD_FAMS } from "../../src/core/v4/nums";
 import { divisors } from "../../src/core/numtheory";
@@ -107,10 +107,17 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
     if (defs[i] <= 1) return;
     const t = enemyTarget(c, s, e);
     if (!t) { if (!s.field.length || c.rules.commanderHit === "noTarget") threat += W.commander / Math.max(1, s.commander.hp); return; }
-    const fs = faces(c.enemies[e.id].dice);
-    let el = 0;
-    for (const f of fs) if (f > 1 && t.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (t.def === f ? W.allyAlive : 0);
-    threat += el / fs.length;
+    const strike = (dice: string) => {
+      const tt = enemyTarget(c, s, e, dice);
+      if (!tt) return;
+      const fs = faces(dice);
+      let el = 0;
+      for (const f of fs) if (f > 1 && tt.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (tt.def === f ? W.allyAlive : 0);
+      threat += el / fs.length;
+    };
+    strike(c.enemies[e.id].dice);
+    const r = c.enemies[e.id].rage;
+    if (r && rageReady(c, s, { ...e, def: defs[i] })) strike(r.dice);
   });
   v -= W.threat * threat;
   for (const u of s.field) v += W.ally * lg(u.def) + W.allyAlive;

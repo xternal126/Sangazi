@@ -104,6 +104,11 @@ export function flush() {
         at(t, () => { spawn("pop good", rectOf(e.target), `→ ${e.def}`, 900); bump(e.target, "bump"); sfx("skill"); });
         t += 250;
         break;
+      case "rage":
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        at(t, () => { spawn("pop bad big", rectOf(e.src), "🔥 분노!", 1000); bump(e.src, "shake"); sfx("hurt"); try { navigator.vibrate?.([30, 30, 30]); } catch { /* 미지원 */ } });
+        t += 450;
+        break;
       case "roll": rolled = true; break;
       case "burn": burned = true; break;
       case "add": placed = true; break;

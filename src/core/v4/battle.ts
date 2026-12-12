@@ -5,7 +5,7 @@
 import { createRng, nextInt, shuffle } from "../rng";
 import { isPrime, isPow2, isSquare, isCube, isTriangular, isFibonacci, divisors, primeFactors } from "../numtheory";
 import { facesOf, gcdAll, inFam, lcm, lucasSplit, nextPrime, nextTerm, tri, zeckendorfOk, FIB, BUILD_FAMS } from "./nums";
-import type { Card, Castable, Choice, Cost, Num, Op, V4Content, V4Enemy, V4Event, V4State, V4Unit } from "./types";
+import type { Card, Castable, Choice, Cost, EnemyRage, Num, Op, V4Content, V4Enemy, V4Event, V4State, V4Unit } from "./types";
 
 const faceCache = new Map<string, number[]>();
 export function faces(dice: string): number[] {
@@ -37,6 +37,7 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
       [s.draw[ui], s.draw[j]] = [s.draw[j], s.draw[ui]];
     }
   }
+  s.enemyStart = s.enemies.length;
   startTurn(c, s, ev);
   return { s, ev };
 }
@@ -113,6 +114,7 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.deployed = [];
   s.shield = [];
   s.tauntUid = null;
+  for (const e of s.enemies) e.turnDef = e.def;
   drawCards(c, s, c.rules.drawPerTurn, ev);
   for (const u of s.field) {
     if (c.units[u.id].passive === "zeckStart") {
@@ -431,22 +433,79 @@ export function redraw(c: V4Content, s: V4State): V4Event[] | string {
 
 // ── 적 ──
 /** 적 주사위가 아군을 맞힐(효과 있게 나눌) 확률 */
-export function hitChance(c: V4Content, s: V4State, e: V4Enemy, u: V4Unit): number {
-  const fs = faces(c.enemies[e.id].dice);
+export function hitChance(c: V4Content, s: V4State, e: V4Enemy, u: V4Unit, dice = c.enemies[e.id].dice): number {
+  const fs = faces(dice);
   return fs.filter((f) => f > 1 && u.def % f === 0 && !s.shield.some((g) => g % f === 0)).length / fs.length;
 }
 /** 적의 공격 대상 (도발 우선, 그다음 맞히기 쉬운 유닛, 같으면 방어 수 작은 쪽). 진영이 비면 null = 지휘관 */
-export function enemyTarget(c: V4Content, s: V4State, e: V4Enemy): V4Unit | null {
+export function enemyTarget(c: V4Content, s: V4State, e: V4Enemy, dice = c.enemies[e.id].dice): V4Unit | null {
   const taunters = s.field.filter((u) => u.uid === s.tauntUid || (c.units[u.id].passive === "taunt"));
   const pool = taunters.length ? taunters : s.field;
   let best: V4Unit | null = null;
   let bp = 0;
   for (const u of pool) {
-    const p = hitChance(c, s, e, u);
+    const p = hitChance(c, s, e, u, dice);
     if (p > bp + 1e-9 || (best && Math.abs(p - bp) < 1e-9 && u.def < best.def)) { best = u; bp = p; }
   }
   // 맞힐 유닛이 없어도 진영에 유닛이 있으면 그 유닛을 노린다 (빗나감). 진영이 비었을 때만 지휘관
   return best ?? pool[0] ?? null;
+}
+
+/** 이번 적 턴에 분노 주사위를 굴리는가 (내 턴 동안 바뀌는 상태로 판단 → 화면에 미리 보임) */
+export function rageReady(c: V4Content, s: V4State, e: V4Enemy): boolean {
+  const r = c.enemies[e.id].rage;
+  if (!r || e.def <= 1) return false;
+  const w = r.when;
+  switch (w.kind) {
+    case "hit": return e.turnDef !== undefined && e.def < e.turnDef;
+    case "miss": return !!e.missed;
+    case "low": return e.def <= e.maxDef * w.frac;
+    case "full": return s.board.length >= c.rules.boardSize;
+    case "every": return s.turn % w.n === 0;
+    case "alone": return (s.enemyStart ?? 1) > 1 && s.enemies.length === 1;
+    case "divs": return s.board.filter((b) => b.n > 1 && e.def % b.n === 0).length >= w.n;
+  }
+}
+export function rageText(r: EnemyRage): string {
+  const w = r.when;
+  const cond = w.kind === "hit" ? "이번 턴에 맞으면" : w.kind === "miss" ? "지난 턴에 못 맞혔으면"
+    : w.kind === "low" ? `방어 수가 원래의 1/${Math.round(1 / w.frac)} 이하면` : w.kind === "full" ? "산판이 가득 차면"
+    : w.kind === "every" ? `${w.n}턴마다` : w.kind === "alone" ? "혼자 남으면" : `산판에 내 약수가 ${w.n}개 이상이면`;
+  return `분노: ${cond} ${faces(r.dice).join("·")} 한 번 더`;
+}
+
+/** 적의 공격 한 번. 맞혔으면 true */
+function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4Event[]): boolean {
+  const fs = faces(dice);
+  const t = enemyTarget(c, s, e, dice);
+  const v = fs[nextInt(s.rng, fs.length)];
+  place(c, s, v, "enemy", ev);
+  if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
+    ev.push({ t: "info", text: "맞힐 유닛 없음" });
+    return false;
+  }
+  if (!t) {
+    s.commander.hp -= 1;
+    s.stats.commanderHits++;
+    ev.push({ t: "commander", dmg: 1 });
+    checkEnd(s);
+    return true;
+  }
+  if (v > 1 && t.def % v === 0) {
+    if (s.shield.some((g) => g % v === 0)) { ev.push({ t: "blocked", target: t.uid, v }); return false; }
+    const div = c.units[t.id].passive === "squareShield" && isSquare(v) ? Math.round(Math.sqrt(v)) : v;
+    t.def /= div;
+    ev.push({ t: "hit", src: e.uid, target: t.uid, v, def: t.def });
+    if (t.def <= 1) {
+      s.field = s.field.filter((x) => x !== t);
+      s.discard.push({ uid: t.card.uid, id: t.card.id });
+      ev.push({ t: "kill", target: t.uid });
+      s.stats.unitsLost = (s.stats.unitsLost ?? 0) + 1;
+    }
+    return true;
+  }
+  ev.push({ t: "miss", src: e.uid, target: t.uid, v });
+  return false;
 }
 
 function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
@@ -519,36 +578,18 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
   s.discard.push(...s.hand);
   s.hand = [];
   for (const u of s.field) u.pending = [];
-  // 적 턴
+  // 적 턴 (분노 여부는 적 턴이 시작될 때 정한다)
+  const rage = new Set(s.enemies.filter((e) => rageReady(c, s, e)).map((e) => e.uid));
   for (const e of [...s.enemies]) {
     if (s.phase !== "player") break;
     enemyGimmick(c, s, e, ev);
-    const fs = faces(c.enemies[e.id].dice);
-    const t = enemyTarget(c, s, e);
-    const v = fs[nextInt(s.rng, fs.length)];
-    place(c, s, v, "enemy", ev);
-    if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
-      ev.push({ t: "info", text: "맞힐 유닛 없음" });
-      continue;
+    const d = c.enemies[e.id];
+    e.missed = !enemyStrike(c, s, e, d.dice, ev);
+    if (rage.has(e.uid) && d.rage && s.phase === "player") {
+      ev.push({ t: "rage", src: e.uid });
+      s.stats.rages = (s.stats.rages ?? 0) + 1;
+      enemyStrike(c, s, e, d.rage.dice, ev);
     }
-    if (!t) {
-      s.commander.hp -= 1;
-      s.stats.commanderHits++;
-      ev.push({ t: "commander", dmg: 1 });
-      checkEnd(s);
-      continue;
-    }
-    if (v > 1 && t.def % v === 0) {
-      if (s.shield.some((g) => g % v === 0)) { ev.push({ t: "blocked", target: t.uid, v }); continue; }
-      const div = c.units[t.id].passive === "squareShield" && isSquare(v) ? Math.round(Math.sqrt(v)) : v;
-      t.def /= div;
-      ev.push({ t: "hit", src: e.uid, target: t.uid, v, def: t.def });
-      if (t.def <= 1) {
-        s.field = s.field.filter((x) => x !== t);
-        s.discard.push({ uid: t.card.uid, id: t.card.id });
-        ev.push({ t: "kill", target: t.uid });
-      }
-    } else ev.push({ t: "miss", src: e.uid, target: t.uid, v });
   }
   if (s.phase === "player") startTurn(c, s, ev);
   return ev;

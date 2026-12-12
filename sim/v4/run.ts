@@ -21,7 +21,7 @@ export interface BattleLog {
   /** 유닛 종류별 [굴림 수, 굴림으로 깎은 log₂ 합] */
   dice: Record<string, [number, number]>;
   lostBy?: "commander" | "timeout";
-  cmdHits: number;
+  cmdHits: number; rages?: number; lost?: number;
   /** 내 턴 수, 그중 적을 하나도 못 깎은 턴 */
   pTurns: number; dry: number;
 }
@@ -74,7 +74,7 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
     s,
     log: {
       enemies, won: s.phase === "won", turns: s.turn, units: [...aimed.values()], coreTurn, killTurn,
-      built: s.stats.built, builtHits: s.stats.builtHits, rollHits: s.stats.rollHits, rolls: s.stats.rolls, dice, lostBy, cmdHits: s.stats.commanderHits, pTurns, dry,
+      built: s.stats.built, builtHits: s.stats.builtHits, rollHits: s.stats.rollHits, rolls: s.stats.rolls, dice, lostBy, cmdHits: s.stats.commanderHits, rages: s.stats.rages ?? 0, lost: s.stats.unitsLost ?? 0, pTurns, dry,
     },
   };
 }
