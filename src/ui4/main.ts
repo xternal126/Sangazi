@@ -120,6 +120,7 @@ function addLog(ev: V4Event[]) {
       case "blocked": t = `방패가 ${e.v}를 막음`; break;
       case "heal": t = `방어 수 → ${e.def}`; break;
       case "info": t = e.text; break;
+      case "eroll": t = `🎲 ${uname(e.src)} ${e.rage ? "분노 주사위 " : ""}${e.v}`; break;
       case "rage": t = `🔥 ${uname(e.src)} 분노 — 분노 주사위를 굴림`; break;
       case "burn": if (e.by?.startsWith("e")) t = `${uname(e.by)}가 ${e.n}을 태움`; break;
     }
@@ -248,7 +249,7 @@ function render() {
     if (rg) cls += " raging";
     h += `<div class="box en ${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " (정예)" : d.tier === "boss" ? " (보스)" : ""}</div>
       <div class="def">${e.def}</div><div class="fac">${fac(e.def) ? "= " + fac(e.def) : ""}</div>${pv}
-      <div class="sm">주사위 ${faces(d.dice).join("·")}</div>${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
+      <div class="sm">주사위 ${faces(d.dice).join("·")}</div>${e.rolled?.length ? `<div class="erl">지난 턴 ${e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${i ? "🔥" : ""}${v}</span>`).join("")}</div>` : ""}${d.text ? `<div class="sm">${esc(d.text)}</div>` : ""}
       ${d.rage ? `<div class="sm rg">${rageText(d.rage)}</div>` : ""}${rg ? `<div class="rgon">🔥 이번 턴 끝에 분노</div>` : ""}
       ${bf ? `<div class="sm">이번 턴 끝: 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="aim">🎯 ${t ? c.units[t.id].name + " 노림" : s.field.length ? "맞힐 유닛 없음" : "지휘관 노림"}</div></div>`;

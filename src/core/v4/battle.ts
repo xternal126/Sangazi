@@ -475,10 +475,12 @@ export function rageText(r: EnemyRage): string {
 }
 
 /** 적의 공격 한 번. 맞혔으면 true */
-function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4Event[]): boolean {
+function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4Event[], rage = false): boolean {
   const fs = faces(dice);
   const t = enemyTarget(c, s, e, dice);
   const v = fs[nextInt(s.rng, fs.length)];
+  (e.rolled ??= []).push(v);
+  ev.push({ t: "eroll", src: e.uid, v, rage });
   place(c, s, v, "enemy", ev);
   if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
     ev.push({ t: "info", text: "맞힐 유닛 없음" });
@@ -584,11 +586,12 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
     if (s.phase !== "player") break;
     enemyGimmick(c, s, e, ev);
     const d = c.enemies[e.id];
+    e.rolled = [];
     e.missed = !enemyStrike(c, s, e, d.dice, ev);
     if (rage.has(e.uid) && d.rage && s.phase === "player") {
       ev.push({ t: "rage", src: e.uid });
       s.stats.rages = (s.stats.rages ?? 0) + 1;
-      enemyStrike(c, s, e, d.rage.dice, ev);
+      enemyStrike(c, s, e, d.rage.dice, ev, true);
     }
   }
   if (s.phase === "player") startTurn(c, s, ev);

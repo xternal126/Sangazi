@@ -121,7 +121,7 @@ export interface V4Content {
 export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }
 export interface Pending { v: number; ref?: number }
 export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
-export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean }
+export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean; /** 지난 적 턴에 굴린 수 (분노 포함) */ rolled?: number[] }
 export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean }
 
 export interface V4State {
@@ -171,4 +171,5 @@ export type V4Event =
   | { t: "commander"; dmg: number }
   | { t: "blocked"; target: string; v: number }
   | { t: "info"; text: string }
-  | { t: "rage"; src: string };
+  | { t: "rage"; src: string }
+  | { t: "eroll"; src: string; v: number; rage?: boolean };
