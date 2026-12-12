@@ -134,7 +134,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
 const FEEDS = new Set(["addSum", "addCountSquare", "add8T1", "addPow", "addTri", "addFactors", "lucasSplit", "duplicate", "nextPrimeOf", "atk", "gcdShield", "healMul", "selfMul", "drawPerBurn"]);
 
 /** 선택지 전개 */
-function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Choice[] {
+export function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Choice[] {
   const n = needs(k);
   let pays = payOptions(s, k.cost, 300);
   const feeds = k.ops.some((o) => FEEDS.has(o.op) && !(o.op === "selfMul" && o.by === "two"));
