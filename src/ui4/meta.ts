@@ -1,0 +1,113 @@
+/**
+ * v4 메타 성장: 원정 기록 → 점수(포인트) → 상점에서 카드 팩 → 카드함 → 시작 덱 구성.
+ * localStorage `sangazi_v4_meta` (버전 필드 있음). DOM은 쓰지 않는다 (localStorage만).
+ */
+import type { V4Content } from "../core/v4/types";
+import { unitCostSum } from "../core/v4/run";
+
+export const META_KEY = "sangazi_v4_meta";
+export const META_VERSION = 1;
+/** 카드 팩 값과 장수 */
+export const PACK_PRICE = 30;
+export const PACK_SIZE = 4;
+/** 시작 덱 조건 */
+export const DECK_MIN = 6, DECK_MAX = 12;
+
+export interface Meta {
+  v: number;
+  points: number;
+  /** 카드함: 카드 id → 장수 */
+  owned: Record<string, number>;
+  /** 시작 덱 (카드 id 목록, 카드함 장수 안에서) */
+  deck: string[];
+  /** 기록 */
+  runs: number; wins: number; best: number;
+}
+
+/** 원정 하나의 기록 (전투가 끝날 때마다 더한다) */
+export interface RunRecord {
+  kills: number; elites: number; bosses: number; battles: number;
+  turns: number; unitsLost: number; damage: number; won?: boolean; hpLeft?: number;
+}
+export const emptyRecord = (): RunRecord => ({ kills: 0, elites: 0, bosses: 0, battles: 0, turns: 0, unitsLost: 0, damage: 0 });
+
+/** 점수 항목: [이름, 점수] */
+export function scoreOf(r: RunRecord): [string, number][] {
+  const out: [string, number][] = [];
+  out.push([`격파한 적 ${r.kills}`, r.kills]);
+  if (r.elites) out.push([`⚔ 정예 격파 ${r.elites}`, r.elites * 8]);
+  if (r.bosses) out.push([`막 보스 격파 ${r.bosses}`, r.bosses * 12]);
+  if (r.won) out.push(["완주", 30]);
+  // 빠르기: 전투당 4턴보다 빨리 끝낸 만큼
+  const speed = Math.max(0, Math.round((r.battles * 4 - r.turns) / 2));
+  if (speed) out.push([`빠르기 (전투 ${r.battles}번에 ${r.turns}턴)`, speed]);
+  // 깔끔함: 유닛을 덜 잃을수록
+  const clean = Math.max(0, 10 - 2 * r.unitsLost);
+  if (r.battles && clean) out.push([`깔끔함 (잃은 유닛 ${r.unitsLost})`, clean]);
+  // 지휘관: 입은 피해가 적을수록 (완주했을 때만)
+  if (r.won) out.push([`지휘관 피해 ${r.damage}`, Math.max(0, 15 - 5 * r.damage)]);
+  return out.filter(([, v]) => v > 0);
+}
+export const total = (items: [string, number][]) => items.reduce((a, [, v]) => a + v, 0);
+
+export function freshMeta(c: V4Content): Meta {
+  const owned: Record<string, number> = {};
+  for (const id of c.starter) owned[id] = (owned[id] ?? 0) + 1;
+  return { v: META_VERSION, points: 0, owned, deck: [...c.starter], runs: 0, wins: 0, best: 0 };
+}
+export function loadMeta(c: V4Content): Meta {
+  try {
+    const d = JSON.parse(localStorage.getItem(META_KEY) ?? "null") as Meta | null;
+    if (d && d.v === META_VERSION) {
+      // 없어진 카드 정리, 시작 덱이 기본 카드를 잃지 않게
+      const known = (id: string) => !!(c.units[id] || c.spells[id]);
+      for (const id of Object.keys(d.owned)) if (!known(id)) delete d.owned[id];
+      for (const id of c.starter) d.owned[id] = Math.max(d.owned[id] ?? 0, c.starter.filter((x) => x === id).length);
+      d.deck = d.deck.filter(known);
+      if (deckProblem(c, d, d.deck)) d.deck = [...c.starter];
+      return d;
+    }
+  } catch { /* 깨진 저장 */ }
+  return freshMeta(c);
+}
+export function saveMeta(m: Meta) {
+  try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* 저장 불가 */ }
+}
+
+/** 시작 덱이 쓸 수 없으면 이유 */
+export function deckProblem(c: V4Content, m: Meta, deck: string[]): string | null {
+  if (deck.length < DECK_MIN) return `덱은 ${DECK_MIN}장 이상`;
+  if (deck.length > DECK_MAX) return `덱은 ${DECK_MAX}장 이하`;
+  if (!deck.some((id) => c.units[id])) return "유닛 1장 이상";
+  if (unitCostSum(c, deck) > c.rules.commandStart) return `유닛 지휘력 합 ${c.rules.commandStart} 이하`;
+  for (const id of new Set(deck)) if (deck.filter((x) => x === id).length > (m.owned[id] ?? 0)) return "카드함보다 많이 넣음";
+  return null;
+}
+
+/** 희귀도: 유닛은 지휘력 1 = 보통, 2 = 고급, 3~4 = 희귀. 주문은 보통 */
+export function rarity(c: V4Content, id: string): 0 | 1 | 2 {
+  const u = c.units[id];
+  if (!u) return 0;
+  return u.cost >= 3 ? 2 : u.cost === 2 ? 1 : 0;
+}
+export const RARITY_NAME = ["보통", "고급", "희귀"];
+const RARITY_W = [70, 24, 6];
+
+/** 카드 팩 열기 (Math.random). 포인트가 모자라면 null */
+export function openPack(c: V4Content, m: Meta): string[] | null {
+  if (m.points < PACK_PRICE) return null;
+  m.points -= PACK_PRICE;
+  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  const out: string[] = [];
+  for (let i = 0; i < PACK_SIZE; i++) {
+    let r = Math.random() * 100;
+    let tier = 0;
+    while (tier < 2 && r >= RARITY_W[tier]) { r -= RARITY_W[tier]; tier++; }
+    const cand = pool.filter((id) => rarity(c, id) === tier);
+    const id = cand[Math.floor(Math.random() * cand.length)];
+    out.push(id);
+    m.owned[id] = (m.owned[id] ?? 0) + 1;
+  }
+  saveMeta(m);
+  return out;
+}

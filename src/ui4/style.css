@@ -125,3 +125,10 @@ button.mini{min-height:32px;min-width:32px;font-size:12px;padding:2px 7px}
 .box.gone{opacity:.25;transition:opacity .4s}
 .card.zone{min-height:80px}
 .card.zone.elite{border-color:var(--seal);box-shadow:inset 0 0 0 1px var(--seal)}
+.score{margin:10px 4px;padding:10px}
+.sc{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-bottom:1px dotted var(--line)}
+.sc.tot{font-size:16px;border-bottom:none;margin-top:4px}
+.rar{font-size:10px;font-weight:700;color:var(--soft)}
+.card.r1 .rar{color:var(--blue)}
+.card.r2{box-shadow:0 0 0 2px var(--gold)}
+.card.r2 .rar{color:var(--gold)}

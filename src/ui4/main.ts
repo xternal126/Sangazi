@@ -4,6 +4,7 @@
  */
 import "./style.css";
 import { enqueue, flush, remaining, snapshot } from "./fx";
+import { DECK_MAX, DECK_MIN, PACK_PRICE, PACK_SIZE, RARITY_NAME, deckProblem, emptyRecord, loadMeta, openPack, rarity, saveMeta, scoreOf, total, type RunRecord } from "./meta";
 import { sfx, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageDice, rageText, faces, needs, payOptions, playSpell, redraw, retreat, useFree, skillReady, strikeReady, useStrike, summon, useSkill,
@@ -28,7 +29,9 @@ interface Run {
   /** 남은 구역 선택권 */ picks: number; /** 간 구역 */ used: string[];
   /** 지금 구역과 그 안의 전투 번호 */ zone?: string; zb: number;
   /** 고르는 중인 구역 후보 */ zoneOpts?: string[];
+  /** 점수용 기록 */ rec?: RunRecord;
 }
+let meta = loadMeta(c);
 let run: Run;
 let s: V4State;
 let log: string[] = [];
@@ -43,7 +46,8 @@ let mineBanner = false;
 
 function newRun() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  run = { rng: createRng(seed), deck: [...c.starter], floor: 1, step: 0, hp: HP, command: c.rules.commandStart, won: 0, picks: PICKS_START, used: [], zb: 0 };
+  meta = loadMeta(c);
+  run = { rec: emptyRecord(), rng: createRng(seed), deck: [...meta.deck], floor: 1, step: 0, hp: HP, command: c.rules.commandStart, won: 0, picks: PICKS_START, used: [], zb: 0 };
   enterSlot();
 }
 const zoneOf = (id?: string) => c.zones!.find((z) => z.id === id);
@@ -85,6 +89,18 @@ function startBattle() {
 }
 
 function afterBattle() {
+  if (!run.rush) {
+    const r = (run.rec ??= emptyRecord());
+    r.battles++;
+    r.turns += s.turn;
+    r.unitsLost += s.stats.unitsLost ?? 0;
+    r.damage += Math.max(0, run.hp - s.commander.hp);
+    r.kills += (s.enemyStart ?? 0) - s.enemies.length;
+    if (s.phase === "won") {
+      if (zoneOf(run.zone)?.kind === "elite") r.elites++;
+      if (slotOf() === "boss") r.bosses++;
+    }
+  }
   run.hp = s.commander.hp;
   if (s.phase === "lost") return run.rush ? renderRushEnd(false) : renderEnd(false);
   run.won++;
@@ -432,6 +448,10 @@ app.addEventListener("click", (ev) => {
   if (fresh && loadSave() && !confirm("진행 중인 게임이 지워져요. 새로 시작할까요?")) return;
   if (d.start !== undefined) return newRun();
   if (d.resume !== undefined) return resume();
+  if (d.shop !== undefined) { lastPack = []; return renderShop(); }
+  if (d.buy !== undefined) { meta = loadMeta(c); lastPack = openPack(c, meta) ?? []; if (lastPack.length) sfx("win"); return renderShop(); }
+  if (d.coll !== undefined) return renderCollection();
+  if (d.md !== undefined) { editMetaDeck(d.md); return renderCollection(); }
   if (d.zone !== undefined) return chooseZone(d.zone);
   if (d.rushmenu !== undefined) return renderDeckBuilder();
   if (d.dk !== undefined) { deckEdit(d.dk); return renderDeckBuilder(); }
@@ -574,9 +594,70 @@ function renderReward() {
 }
 function renderEnd(win: boolean) {
   clearSave();
-  app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${encName}에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won}</p>
+  const rec = run.rec ?? emptyRecord();
+  rec.won = win;
+  const items = scoreOf(rec);
+  const pts = total(items);
+  meta = loadMeta(c);
+  meta.points += pts;
+  meta.runs++;
+  if (win) meta.wins++;
+  meta.best = Math.max(meta.best, pts);
+  saveMeta(meta);
+  run.rec = undefined;
+  app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${esc(encName)}에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won}</p>
     <p class="sm" style="text-align:center">지나온 구역: ${run.used.map((id) => zoneOf(id)?.name).join(" → ")}</p>
-    <button class="big" data-start>다시 하기</button>`;
+    <div class="box score"><b>점수</b>${items.map(([k, v]) => `<div class="sc"><span>${esc(k)}</span><b>+${v}</b></div>`).join("")}
+    <div class="sc tot"><span>합계 (포인트)</span><b>${pts}</b></div><div class="sm">보유 포인트 ${meta.points} · 최고 ${meta.best}</div></div>
+    <button class="big" data-shop>상점 (카드 팩)</button><button class="big ghost" data-start>다시 하기</button><button class="big ghost" data-title>처음으로</button>`;
+}
+// ── 상점·카드함 ──
+let lastPack: string[] = [];
+function renderShop() {
+  meta = loadMeta(c);
+  let h = `<h2>상점</h2><div class="dkbar">포인트 <b>${meta.points}</b></div>
+  <p class="sm" style="text-align:center">카드 팩: ${PACK_PRICE}포인트, 무작위 ${PACK_SIZE}장 (희귀도: 보통 70% · 고급 24% · 희귀 6%)<br>나온 카드는 카드함에 들어가요. 카드함에서 시작 덱을 짤 수 있어요.</p>
+  <button class="big red" data-buy ${meta.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>`;
+  if (lastPack.length) {
+    h += `<div class="zl">방금 나온 카드</div><div class="rw">`;
+    for (const id of lastPack) h += `<div class="card ${c.units[id] ? "unit" : ""} r${rarity(c, id)}"><span class="rar">${RARITY_NAME[rarity(c, id)]}</span> ${cardDesc(id)}<div class="c">보유 ${meta.owned[id]}장</div></div>`;
+    h += `</div>`;
+  }
+  h += `<button class="big" data-coll>카드함 · 시작 덱</button><button class="big ghost" data-title>처음으로</button>`;
+  app.innerHTML = h;
+}
+function editMetaDeck(cmd: string) {
+  meta = loadMeta(c);
+  if (cmd === "reset") meta.deck = [...c.starter];
+  else {
+    const id = cmd.slice(1);
+    if (cmd[0] === "+") { if (meta.deck.filter((x) => x === id).length < (meta.owned[id] ?? 0)) meta.deck.push(id); }
+    else { const i = meta.deck.lastIndexOf(id); if (i >= 0) meta.deck.splice(i, 1); }
+  }
+  const order = [...Object.keys(c.units), ...Object.keys(c.spells)];
+  meta.deck.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  saveMeta(meta);
+}
+function renderCollection() {
+  meta = loadMeta(c);
+  const y = scrollY;
+  const prob = deckProblem(c, meta, meta.deck);
+  const used = unitCostSum(c, meta.deck);
+  const row = (id: string) => {
+    const n = meta.deck.filter((x) => x === id).length, have = meta.owned[id] ?? 0;
+    const u = c.units[id];
+    const full = n >= have || meta.deck.length >= DECK_MAX || (!!u && used + u.cost > c.rules.commandStart);
+    return `<div class="dk ${n ? "on" : ""}"><div class="dkd ${u ? "unit" : ""}"><span class="rar">${RARITY_NAME[rarity(c, id)]} · 보유 ${have}</span> ${cardDesc(id)}</div>
+      <div class="dkb"><button data-md="-${id}" ${n ? "" : "disabled"}>−</button><span>${n}</span><button data-md="+${id}" ${full ? "disabled" : ""}>+</button></div></div>`;
+  };
+  const ids = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => (meta.owned[id] ?? 0) > 0);
+  app.innerHTML = `<h2>카드함 · 시작 덱</h2>
+  <div class="dkbar">덱 <b>${meta.deck.length}</b>장 · 지휘력 <b>${used}/${c.rules.commandStart}</b> · ${prob ? `<span class="bad">${prob}</span>` : "✓ 원정에 쓸 수 있어요"}</div>
+  <p class="sm" style="text-align:center">시작 덱: ${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상, 유닛 지휘력 합 ${c.rules.commandStart} 이하. 원정 시작 때 이 덱을 써요.<br>카드함 ${ids.length}종 ${Object.values(meta.owned).reduce((a, b) => a + b, 0)}장</p>
+  <div class="dkgo"><button class="ghost" data-md="reset">기본 덱으로</button><button class="ghost" data-shop>상점</button><button class="ghost" data-title>처음으로</button></div>
+  <div class="zl">유닛</div>${ids.filter((id) => c.units[id]).map(row).join("")}
+  <div class="zl">주문</div>${ids.filter((id) => c.spells[id]).map(row).join("")}`;
+  scrollTo(0, y);
 }
 // ── 저장 (원정·보스 러시 진행 중) ──
 const SAVE_KEY = "sangazi_v4_run";
@@ -691,8 +772,12 @@ function showHelp() {
 }
 function renderTitle() {
   const sv = loadSave();
+  meta = loadMeta(c);
   app.innerHTML = `${sv ? `<button class="big red" data-resume>이어 하기 · ${esc(sv.encName)}${sv.screen === "battle" ? ` 턴 ${sv.s.turn}` : ""}</button>` : ""}<h1>산가지결투</h1><p style="text-align:center" class="sm">v4 체험판 · 나누기 공격 + 식 주사위</p>
   <div class="box" style="margin:16px 4px">${RULES_HTML()}</div>
-  <button class="big" data-start>원정 시작</button><button class="big ghost" data-rushmenu>보스 러시 (덱을 직접 짜서 보스만 연전)</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
+  <button class="big" data-start>원정 시작</button>
+  <div class="dkgo"><button class="ghost" data-shop>상점 · ${meta.points}포인트</button><button class="ghost" data-coll>카드함 · 시작 덱</button></div>
+  <p class="sm" style="text-align:center">원정 ${meta.runs}회 · 완주 ${meta.wins}회 · 최고 점수 ${meta.best}</p>
+  <button class="big ghost" data-rushmenu>보스 러시 (덱을 직접 짜서 보스만 연전)</button><div class="ver">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>`;
 }
 renderTitle();
