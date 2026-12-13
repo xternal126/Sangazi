@@ -2,25 +2,39 @@
 import { nextFloat, nextInt, type Rng } from "../rng";
 import type { V4Content, Zone } from "./types";
 
-/** 막 구조 (구역이 있을 때): 구역 → 정예 구역 → 구역 → 막 보스. 3막 */
-export const ACT_PLAN = ["zone", "elite", "zone", "boss"] as const;
+/** 막 구조 (구역이 있을 때): 구역 × 3 → 막 보스. 3막. 구역 후보에 정예 구역이 가끔 섞인다 */
+export const ACT_PLAN = ["zone", "zone", "zone", "boss"] as const;
 export type ActSlot = (typeof ACT_PLAN)[number];
 export const ACTS = 3;
 /** 런당 구역을 직접 고르는 횟수 (정예 승리마다 +1) */
 export const PICKS_START = 3;
+/** 구역 후보 3개 중 하나가 정예 구역일 확률 */
+export const ELITE_CHANCE = 0.5;
 
-/** 다음 구역 후보 (같은 런에서 간 구역은 빼고) */
-export function zoneOptions(c: V4Content, rng: Rng, act: number, kind: "zone" | "elite", used: string[], n = 3): Zone[] {
-  let pool = (c.zones ?? []).filter((z) => z.act === act && z.kind === kind && !used.includes(z.id));
-  if (!pool.length) pool = (c.zones ?? []).filter((z) => z.act === act && z.kind === kind);
+/** 다음 구역 후보 (같은 런에서 간 구역은 빼고). 정예는 많아야 1개 */
+export function zoneOptions(c: V4Content, rng: Rng, act: number, used: string[], n = 3): Zone[] {
+  const avail = (kind: "zone" | "elite") => {
+    const all = (c.zones ?? []).filter((z) => z.act === act && z.kind === kind);
+    const fresh = all.filter((z) => !used.includes(z.id));
+    return fresh.length ? fresh : all;
+  };
+  const normal = avail("zone"), elite = avail("elite");
   const out: Zone[] = [];
-  while (out.length < Math.min(n, pool.length)) {
-    const z = pool[nextInt(rng, pool.length)];
+  if (elite.length && nextFloat(rng) < ELITE_CHANCE) out.push(elite[nextInt(rng, elite.length)]);
+  const want = Math.min(n, normal.length + out.length);
+  while (out.length < want) {
+    const z = normal[nextInt(rng, normal.length)];
     if (!out.includes(z)) out.push(z);
   }
+  // 아직 안 간 구역이 모자라면 간 구역으로 채운다
+  const rest = (c.zones ?? []).filter((z) => z.act === act && z.kind === "zone" && !out.includes(z));
+  while (out.length < n && rest.length) out.push(rest.splice(nextInt(rng, rest.length), 1)[0]);
+  // 정예 자리를 섞는다
+  for (let i = out.length - 1; i > 0; i--) { const j = nextInt(rng, i + 1); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
 
+/** 예전 3층 구조 (구역이 없는 로스터용) */
 export const FLOOR_PLAN: ("normal" | "elite" | "boss")[] = ["normal", "normal", "normal", "elite", "normal", "boss"];
 
 export function pickEncounter(c: V4Content, rng: Rng, floor: number, kind: "normal" | "elite" | "boss") {

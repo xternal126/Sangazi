@@ -146,3 +146,18 @@ describe("v4 분노 주사위 풀", () => {
     expect(fc(d).some((f: number) => 45 % f === 0)).toBe(true);
   });
 });
+
+describe("v4 구역 후보", () => {
+  it("구역을 다 써 가도 후보가 나오고 정예는 많아야 1개", async () => {
+    const { zoneOptions } = await import("../src/core/v4/run");
+    const { createRng } = await import("../src/core/rng");
+    const rng = createRng(3);
+    for (let act = 1; act <= 3; act++) for (let i = 0; i < 300; i++) {
+      const used = BASE.zones!.filter((z) => z.act === act && z.kind === "zone").slice(0, i % 4).map((z) => z.id);
+      const o = zoneOptions(BASE, rng, act, used);
+      expect(o.length).toBeGreaterThanOrEqual(2);
+      expect(o.filter((z) => z.kind === "elite").length).toBeLessThanOrEqual(1);
+      expect(new Set(o).size).toBe(o.length);
+    }
+  });
+});

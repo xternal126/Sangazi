@@ -128,7 +128,7 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
       let zone = "boss" + act;
       if (slot === "boss") encs = [pickEncounter(c, rng, act, "boss").enemies];
       else {
-        const opts = zoneOptions(c, rng, act, slot, used);
+        const opts = zoneOptions(c, rng, act, used);
         const z = opts[nextInt(rng, opts.length)];
         used.push(z.id);
         zone = z.id;
@@ -136,11 +136,12 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
       }
       for (const enemies of encs) {
         const r = simBattle(c, deck, enemies, nextInt(rng, 1e9), hp, o.metrics);
-        battles.push({ floor: act, kind: slot === "zone" ? "normal" : slot, zone, ...r.log });
+        const kind = slot === "boss" ? "boss" : c.zones!.find((x) => x.id === zone)!.kind === "elite" ? "elite" : "normal";
+        battles.push({ floor: act, kind, zone, ...r.log });
         if (!r.log.won) return { won: false, battlesWon: won, floor: act, deck, battles, hp: 0 };
         won++;
         hp = r.s.commander.hp;
-        if (slot === "elite") command += 1;
+        if (kind === "elite") command += 1;
         if (slot === "boss") command += 3;
         if (act === ACTS && slot === "boss") return { won: true, battlesWon: won, floor: act, deck, battles, hp };
         const opts: string[] = [];

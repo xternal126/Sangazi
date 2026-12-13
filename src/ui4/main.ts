@@ -55,7 +55,7 @@ function enterSlot() {
   run.zone = undefined;
   run.zb = 0;
   if (slot === "boss") return startBattle();
-  run.zoneOpts = zoneOptions(c, run.rng, run.floor, slot, run.used).map((z) => z.id);
+  run.zoneOpts = zoneOptions(c, run.rng, run.floor, run.used).map((z) => z.id);
   renderZonePick();
 }
 function chooseZone(id: string) {
@@ -90,7 +90,7 @@ function afterBattle() {
   run.won++;
   if (run.rush) return run.floor === ACTS ? renderRushEnd(true) : renderRushNext();
   const slot = slotOf();
-  if (slot === "elite") { run.command += 1; run.picks += 1; }
+  if (zoneOf(run.zone)?.kind === "elite") { run.command += 1; run.picks += 1; }
   if (slot === "boss") run.command += 3;
   if (run.floor === ACTS && slot === "boss") return renderEnd(true);
   rewards = rewardOptions(c, run.rng);
@@ -110,15 +110,15 @@ function nextStep() {
 }
 
 function renderZonePick() {
-  const elite = slotOf() === "elite";
   const opts = (run.zoneOpts ?? []).map((id) => zoneOf(id)!);
   const enemyLine = (enc: string[]) => enc.map((id) => `${c.enemies[id].name} ${c.enemies[id].def}`).join(" + ");
-  let h = `<h2>${run.floor}막 · ${elite ? "정예 구역 (중간 보스)" : "다음 구역"}을 고르세요</h2>
-  <div class="dkbar">선택권 <b>${run.picks}</b>회 남음 · 정예를 이기면 +1 · 지휘관 ♥${run.hp}</div>
-  <p class="sm" style="text-align:center">${run.picks > 0 ? "고르면 선택권 1회를 써요. 아끼려면 맨 아래 '무작위로 가기'." : "선택권이 없어요. 셋 중 하나로 무작위로 가요."}</p><div class="rw">`;
+  let h = `<h2>${run.floor}막 · 다음 구역을 고르세요 (${run.step + 1}/${ACT_PLAN.length - 1})</h2>
+  <div class="dkbar">선택권 <b>${run.picks}</b>회 남음 · ⚔정예를 이기면 +1 · 지휘관 ♥${run.hp}</div>
+  <p class="sm" style="text-align:center">${run.picks > 0 ? "고르면 선택권 1회를 써요. 아끼려면 맨 아래 '무작위로 가기'." : "선택권이 없어요. 셋 중 하나로 무작위로 가요."}<br>⚔정예 구역: 강한 중간 보스 1전투 · 이기면 선택권 +1, 지휘력 +1</p><div class="rw">`;
   for (const z of opts) {
+    const elite = z.kind === "elite";
     h += `<button class="card zone ${elite ? "elite" : ""}" data-zone="${z.id}" ${run.picks > 0 ? "" : "disabled"}>
-      <b>${elite ? "⚔ " : ""}${z.name}</b> <span class="sm">${z.encounters.length}전투</span>
+      <b>${elite ? "⚔ 정예 · " : ""}${z.name}</b> <span class="sm">${z.encounters.length}전투</span>
       <div class="t">${esc(z.text)}</div>
       ${z.encounters.map((e, i) => `<div class="t">${i + 1}. ${enemyLine(e)}</div>`).join("")}</button>`;
   }
@@ -669,7 +669,7 @@ const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 �
   <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. <b>산판 일격 2</b>로 두 수를 더해 공격하세요(6+7=13). 합치기로 큰 수를 만들어 두면 좋아요.</p>
   <p><b>6. 기술과 AP</b> — 유닛의 기술 버튼은 AP를 써요. AP는 턴마다 1씩 차고 최대 3. 한 턴에 기술 두 번까지(두 번째는 AP 2).</p>
   <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.<br><b>🔥 분노</b>: 적마다 분노 조건이 있어요(카드의 빨간 글씨). 조건이 맞으면 카드에 "이번 턴 끝에 분노"가 뜨고, 적 턴에 분노 주사위(큰 합성수)로 한 번 더 공격해요. 분노 주사위는 그때 내 진영의 유닛을 맞힐 수 있는 것으로 정해져요(진영을 바꾸면 달라질 수 있어요).</p>
-  <p><b>8. 원정</b> — 3막. 막마다 구역 → ⚔정예 구역(중간 보스) → 구역 → 보스. 구역은 후보 3개 중 골라요. 직접 고르는 선택권은 3번(정예를 이기면 +1), 없으면 무작위. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 자동 저장돼요.</p>`;
+  <p><b>8. 원정</b> — 3막. 막마다 구역 3곳을 지나 보스. 구역은 후보 3개 중 골라요(가끔 ⚔정예 구역 = 강한 중간 보스 1전투가 섞여요). 직접 고르는 선택권은 3번(정예를 이기면 +1), 없으면 무작위. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 자동 저장돼요.</p>`;
 function showHelp() {
   const d = document.createElement("div");
   d.className = "help";
