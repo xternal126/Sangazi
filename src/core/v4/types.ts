@@ -117,8 +117,16 @@ export interface V4Content {
   starter: string[];
   /** 층별 적 조합 (임시값) */
   encounters: { floor: number; kind: "normal" | "elite" | "boss"; enemies: string[]; weight?: number }[];
+  /** 구역 (막 구조). 없으면 예전 3층 구조 */
+  zones?: Zone[];
   /** 분노 주사위 전체 풀 */
   ragePool?: string[];
+}
+
+export interface Zone {
+  id: string; name: string; act: number; kind: "zone" | "elite"; text: string;
+  /** 전투 수 */ battles: number;
+  /** 전투마다의 적 조합 (앞에서부터 차례로) */ encounters: string[][];
 }
 
 export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }

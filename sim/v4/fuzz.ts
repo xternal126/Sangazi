@@ -9,7 +9,7 @@ import type { V4State } from "../../src/core/v4/types";
 const c = BASE;
 const N = +(process.argv[2] ?? 3000);
 const ids = [...Object.keys(c.units), ...Object.keys(c.spells)];
-const enc = c.encounters.map((e) => e.enemies);
+const enc = [...c.encounters.map((e) => e.enemies), ...(c.zones ?? []).flatMap((z) => z.encounters)];
 const probs: Record<string, number> = {};
 const bad = (k: string, info: string) => { if (!probs[k]) console.log("문제:", k, info); probs[k] = (probs[k] ?? 0) + 1; };
 const ok = (n: number) => Number.isFinite(n) && Number.isInteger(n);

@@ -2,7 +2,7 @@
  * v4 로스터 (docs/v4.md 기준안). 수치는 자리표시값.
  * 조정안은 ADJ로 따로 만들어 코드 수정 없이 바꿔 돌린다.
  */
-import type { EnemyDef, SpellDef, UnitDef, V4Content } from "../../core/v4/types";
+import type { EnemyDef, SpellDef, UnitDef, V4Content, Zone } from "../../core/v4/types";
 
 const U = (u: UnitDef) => u;
 export const UNITS: UnitDef[] = [
@@ -87,11 +87,64 @@ export const ENEMIES: EnemyDef[] = [
   E({ id: "merchant", name: "소수 상인", floor: 2, def: 210, dice: "k+1@6", diceLabel: "1d6+1", gimmick: { kind: "burnPrimesHeal" }, text: "산판의 소수 2개를 태워 방어 수 × 곱 (원래 값까지)" , rage: { when: { kind: "divs", n: 3 } } }),
   E({ id: "tower", name: "거듭제곱 탑", floor: 2, def: 256, dice: "2^k@3", diceLabel: "2^(1d3)" , rage: { when: { kind: "low", frac: 0.25 } } }),
   E({ id: "giant", name: "합성 거인", floor: 2, def: 720, dice: "k+2@6", diceLabel: "1d6+2" , rage: { when: { kind: "hit" } } }),
-  E({ id: "knight17", name: "열일곱 기사", floor: 2, def: 204, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움" , rage: { when: { kind: "hit" } } }),
+  E({ id: "knight17", name: "열일곱 기사", floor: 2, def: 1428, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움" , rage: { when: { kind: "hit" } } }),
   E({ id: "mulknight", name: "곱셈 기사", floor: 3, def: 840, dice: "2*k@4", diceLabel: "2×1d4", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움" , rage: { when: { kind: "full" } } }),
   E({ id: "monk31", name: "서른하나 수도사", floor: 3, def: 930, dice: "2*k+1@4", diceLabel: "2×1d4+1", tier: "elite", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움" , rage: { when: { kind: "miss" } } }),
   E({ id: "lord", name: "메르센 군주", floor: 3, def: 3048, dice: "k@6", diceLabel: "1d6", tier: "boss",
     gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열 지목·5턴마다 ×24" , rage: { when: { kind: "every", n: 3 } } }),
+  // ── 12.13 구역 확장으로 추가 ──
+  // 1막
+  E({ id: "evenarcher", name: "짝수 궁수", floor: 1, def: 48, dice: "2*k@4", diceLabel: "2×1d4", rage: { when: { kind: "miss" } } }),
+  E({ id: "oddwolf", name: "홀수 늑대", floor: 1, def: 45, dice: "2*k+1@3", diceLabel: "2×1d3+1", rage: { when: { kind: "hit" } } }),
+  E({ id: "ghost7", name: "일곱 귀신", floor: 1, def: 28, dice: "k@4", diceLabel: "1d4", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "ghost11", name: "열하나 귀신", floor: 1, def: 22, dice: "k@4", diceLabel: "1d4", rage: { when: { kind: "alone" } } }),
+  E({ id: "general11", name: "열하나 장군", floor: 1, def: 1452, dice: "k@6", diceLabel: "1d6", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움", rage: { when: { kind: "hit" } } }),
+  E({ id: "ghostking", name: "귀신 왕", floor: 1, def: 169, dice: "k@4", diceLabel: "1d4", tier: "elite", rage: { when: { kind: "every", n: 2 } } }),
+  E({ id: "centurion", name: "백부장", floor: 1, def: 4900, dice: "k@6", diceLabel: "1d6", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움", rage: { when: { kind: "alone" } } }),
+  // 2막
+  E({ id: "mole", name: "제곱 두더지", floor: 2, def: 112, dice: "k^2@3", diceLabel: "(1d3)²", rage: { when: { kind: "low", frac: 0.25 } } }),
+  E({ id: "guardian", name: "2ⁿ 수호자", floor: 2, def: 512, dice: "2^k@4", diceLabel: "2^(1d4)", rage: { when: { kind: "full" } } }),
+  E({ id: "changer", name: "소수 환전상", floor: 2, def: 330, dice: "prime(k)@5", diceLabel: "소수[1d5]", gimmick: { kind: "burnPrimesHeal" }, text: "산판의 소수 2개를 태워 방어 수 × 곱 (원래 값까지)", rage: { when: { kind: "divs", n: 3 } } }),
+  E({ id: "divshield", name: "약수 방패병", floor: 2, def: 360, dice: "k+1@5", diceLabel: "1d5+1", rage: { when: { kind: "hit" } } }),
+  E({ id: "wraith19", name: "열아홉 망령", floor: 2, def: 76, dice: "k@6", diceLabel: "1d6", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "sqgiant", name: "제곱 거인", floor: 2, def: 6084, dice: "k^2@4", diceLabel: "(1d4)²", tier: "elite", gimmick: { kind: "growEvery", every: 3, mul: 4 }, text: "3턴마다 방어 수 ×4 (원래 값까지)", rage: { when: { kind: "low", frac: 0.25 } } }),
+  E({ id: "bigmerchant", name: "소수 대상인", floor: 2, def: 30030, dice: "prime(k)@5", diceLabel: "소수[1d5]", tier: "elite", gimmick: { kind: "burnPrimesHeal" }, text: "산판의 소수 2개를 태워 방어 수 × 곱 (원래 값까지)", rage: { when: { kind: "divs", n: 3 } } }),
+  // 3막
+  E({ id: "rabbits", name: "토끼 무리", floor: 3, def: 104, dice: "fib(k+1)@5", diceLabel: "피보[1d5+1]", rage: { when: { kind: "alone" } } }),
+  E({ id: "spiral", name: "황금 나선", floor: 3, def: 273, dice: "fib(k+2)@4", diceLabel: "피보[1d4+2]", rage: { when: { kind: "hit" } } }),
+  E({ id: "triPriest", name: "삼각 사제", floor: 3, def: 210, dice: "tri(k)@4", diceLabel: "삼각[1d4]", rage: { when: { kind: "miss" } } }),
+  E({ id: "pyramid", name: "피라미드", floor: 3, def: 1540, dice: "tri(k+1)@4", diceLabel: "삼각[1d4+1]", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움", rage: { when: { kind: "low", frac: 0.25 } } }),
+  E({ id: "sword23", name: "스물셋 검객", floor: 3, def: 1932, dice: "k@8", diceLabel: "1d8", tier: "elite", gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움", rage: { when: { kind: "hit" } } }),
+  E({ id: "knight29", name: "스물아홉 기사", floor: 3, def: 696, dice: "k@6", diceLabel: "1d6", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움", rage: { when: { kind: "full" } } }),
+];
+
+/** 구역 (12.13): 막마다 [구역, 정예 구역, 구역, 보스]. 구역 후보 3개 중 고르기 (선택권 제한) */
+export const ZONES: Zone[] = [
+  // 1막
+  { id: "village", name: "셈꾼 마을", act: 1, kind: "zone", battles: 3, text: "작은 수들의 마을. 쉬운 대신 3전투", encounters: [["drifter"], ["imp12", "imp12", "imp12"], ["drifter", "imp12"]] },
+  { id: "barracks", name: "짝수 병영", act: 1, kind: "zone", battles: 2, text: "짝수 주사위 · 2의 거듭제곱 방어", encounters: [["evensoldier", "evensoldier"], ["evenarcher", "evensoldier"]] },
+  { id: "forest", name: "홀수 숲", act: 1, kind: "zone", battles: 2, text: "홀수 주사위 · 3과 5의 방어", encounters: [["oddscout"], ["oddwolf", "oddwolf"]] },
+  { id: "tomb", name: "귀신 무덤", act: 1, kind: "zone", battles: 2, text: "7·11·13 — 주사위로 안 나오는 소수", encounters: [["ghost13", "drifter"], ["ghost7", "ghost11"]] },
+  { id: "e_general", name: "열하나 장군", act: 1, kind: "elite", battles: 1, text: "1452 = 2²·3·11² · 산판의 1을 없앰", encounters: [["general11"]] },
+  { id: "e_ghostking", name: "귀신 왕", act: 1, kind: "elite", battles: 1, text: "169 = 13² · 2턴마다 분노", encounters: [["ghostking"]] },
+  { id: "e_centurion", name: "백부장", act: 1, kind: "elite", battles: 1, text: "4900 = 2²·5²·7² + 짝수 병정 호위 · 가장 큰 수를 없앰", encounters: [["centurion", "evensoldier"]] },
+  // 2막
+  { id: "mine", name: "제곱 광산", act: 2, kind: "zone", battles: 2, text: "제곱수 주사위 · 다시 자라는 골렘", encounters: [["golem"], ["mole", "mole"]] },
+  { id: "spire", name: "거듭제곱 탑", act: 2, kind: "zone", battles: 2, text: "2ⁿ 주사위 · 2만 잔뜩", encounters: [["tower", "drifter"], ["guardian"]] },
+  { id: "market", name: "소수 시장", act: 2, kind: "zone", battles: 2, text: "산판의 소수를 먹고 회복", encounters: [["merchant"], ["changer"]] },
+  { id: "fortress", name: "합성 요새", act: 2, kind: "zone", battles: 3, text: "약수가 많은 큰 수들. 3전투", encounters: [["giant"], ["golem", "evensoldier"], ["divshield"]] },
+  { id: "graveyard", name: "망령 묘지", act: 2, kind: "zone", battles: 2, text: "13·19 — 지어서 쳐야 하는 소수", encounters: [["wraith19", "ghost13"], ["wraith19", "ghost7"]] },
+  { id: "e_knight17", name: "열일곱 기사", act: 2, kind: "elite", battles: 1, text: "1428 = 2²·3·7·17 · 산판의 1을 없앰", encounters: [["knight17"]] },
+  { id: "e_sqgiant", name: "제곱 거인", act: 2, kind: "elite", battles: 1, text: "6084 = 2²·3²·13² · 3턴마다 ×4", encounters: [["sqgiant"]] },
+  { id: "e_bigmerchant", name: "소수 대상인", act: 2, kind: "elite", battles: 1, text: "30030 = 2·3·5·7·11·13 · 소수를 먹고 회복", encounters: [["bigmerchant"]] },
+  // 3막
+  { id: "castle", name: "곱셈 성", act: 3, kind: "zone", battles: 2, text: "큰 수를 없애는 기사들", encounters: [["mulknight"], ["mulknight", "drifter"]] },
+  { id: "plaza", name: "혼돈 광장", act: 3, kind: "zone", battles: 2, text: "앞 막의 강적 두 마리씩", encounters: [["giant", "merchant"], ["golem", "tower"]] },
+  { id: "garden", name: "피보나치 정원", act: 3, kind: "zone", battles: 2, text: "피보나치 주사위 · 13이 숨어 있음", encounters: [["rabbits", "rabbits"], ["spiral"]] },
+  { id: "temple", name: "삼각 신전", act: 3, kind: "zone", battles: 2, text: "삼각수 주사위 · 제곱수를 없앰", encounters: [["triPriest"], ["pyramid"]] },
+  { id: "e_monk31", name: "서른하나 수도사", act: 3, kind: "elite", battles: 1, text: "930 = 2·3·5·31 · 제곱수를 없앰", encounters: [["monk31"]] },
+  { id: "e_sword23", name: "스물셋 검객", act: 3, kind: "elite", battles: 1, text: "1932 = 2²·3·7·23 · 산판의 1을 없앰", encounters: [["sword23"]] },
+  { id: "e_knight29", name: "스물아홉 기사", act: 3, kind: "elite", battles: 1, text: "696 = 2³·3·29 · 가장 큰 수를 없앰", encounters: [["knight29"]] },
 ];
 
 const byId = <T extends { id: string }>(a: T[]) => Object.fromEntries(a.map((x) => [x.id, x]));
@@ -105,6 +158,7 @@ export const BASE: V4Content = {
     ap: { max: 3, gain: 1, skill: [1, 2], redraw: 2 }, redrawCards: 6, commandStart: 10, commanderHit: "empty",
   },
   // 분노 주사위 풀: 적이 분노에 들어설 때 지금 진영의 유닛을 맞힐 수 있는 것 중 하나를 받는다
+  zones: ZONES,
   ragePool: [
     "[4,6,8,9,10,12]",
     "[4,6,8,12]",

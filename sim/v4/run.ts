@@ -5,14 +5,14 @@
 import { createBattle, faces } from "../../src/core/v4/battle";
 import { createRng, nextInt, type Rng } from "../../src/core/rng";
 import type { V4Content, V4Event, V4State } from "../../src/core/v4/types";
-import { FLOOR_PLAN, pickEncounter, unitCostSum } from "../../src/core/v4/run";
+import { ACT_PLAN, ACTS, FLOOR_PLAN, pickEncounter, unitCostSum, zoneOptions } from "../../src/core/v4/run";
 export { FLOOR_PLAN, unitCostSum };
 import { botTurn, ctxOf, type BotMetrics } from "./bot";
 
 export const MAX_TURNS = 30;
 
 export interface BattleLog {
-  floor: number; kind: string; enemies: string[]; won: boolean; turns: number;
+  floor: number; kind: string; enemies: string[]; zone?: string; won: boolean; turns: number;
   /** 유닛별 [적 굴림이 향한 횟수, 쓰러졌나] */
   units: { id: string; aimed: number; died: boolean }[];
   /** 보스·정예: 큰 소인수가 드러난 턴 → 쓰러뜨린 턴 */
@@ -83,6 +83,7 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
 export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number }
 
 export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
+  if (c.zones?.length) return simZoneRun(c, seed, o);
   const rng = createRng(seed * 7919 + 13);
   const deck = [...c.starter, ...(o.extra ?? [])];
   let hp = o.hp;
@@ -111,9 +112,51 @@ export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
   return { won: false, battlesWon: won, floor: 3, deck, battles, hp };
 }
 
+/** 막·구역 구조 원정. 봇은 구역을 무작위로 간다 (선택권 안 씀) */
+function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
+  const rng = createRng(seed * 7919 + 13);
+  const deck = [...c.starter, ...(o.extra ?? [])];
+  let hp = o.hp;
+  let command = c.rules.commandStart;
+  const battles: BattleLog[] = [];
+  let won = 0;
+  const used: string[] = [];
+  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  for (let act = 1; act <= ACTS; act++) {
+    for (const slot of ACT_PLAN) {
+      let encs: string[][];
+      let zone = "boss" + act;
+      if (slot === "boss") encs = [pickEncounter(c, rng, act, "boss").enemies];
+      else {
+        const opts = zoneOptions(c, rng, act, slot, used);
+        const z = opts[nextInt(rng, opts.length)];
+        used.push(z.id);
+        zone = z.id;
+        encs = z.encounters;
+      }
+      for (const enemies of encs) {
+        const r = simBattle(c, deck, enemies, nextInt(rng, 1e9), hp, o.metrics);
+        battles.push({ floor: act, kind: slot === "zone" ? "normal" : slot, zone, ...r.log });
+        if (!r.log.won) return { won: false, battlesWon: won, floor: act, deck, battles, hp: 0 };
+        won++;
+        hp = r.s.commander.hp;
+        if (slot === "elite") command += 1;
+        if (slot === "boss") command += 3;
+        if (act === ACTS && slot === "boss") return { won: true, battlesWon: won, floor: act, deck, battles, hp };
+        const opts: string[] = [];
+        while (opts.length < 3) { const id = pool[nextInt(rng, pool.length)]; if (!opts.includes(id)) opts.push(id); }
+        const pick = o.picker(c, deck, opts, act, rng, command);
+        if (pick) deck.push(pick);
+      }
+    }
+    hp = Math.min(o.hp, hp + Math.ceil((o.hp - hp) * (o.floorHeal ?? 0.5)));
+  }
+  return { won: false, battlesWon: won, floor: ACTS, deck, battles, hp };
+}
+
 /** 기본 보상 선택: 유닛은 지휘력 안에서 주사위 강도+짓기 기술, 주문은 같은 계열 재료가 덱에 있으면 */
 export const heuristicPicker: Picker = (c, deck, opts, floor, _rng, command) => {
-  const foes = c.encounters.filter((e) => e.floor >= floor).flatMap((e) => e.enemies.map((id) => c.enemies[id].def));
+  const foes = [...c.encounters.filter((e) => e.floor >= floor).flatMap((e) => e.enemies), ...(c.zones ?? []).filter((z) => z.act >= floor).flatMap((z) => z.encounters.flat())].map((id) => c.enemies[id].def);
   const famCount = (fam: string) => deck.filter((id) => c.units[id]?.fam.includes(fam)).length;
   let best: string | null = null;
   let bs = 0.4;

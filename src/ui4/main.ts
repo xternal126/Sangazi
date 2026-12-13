@@ -1,5 +1,5 @@
 /**
- * v4 체험판 화면 (나누기 공격 + 식 주사위). 간이 원정: 3층 18전투, 전투 뒤 보상 3장 중 1장.
+ * v4 체험판 화면 (나누기 공격 + 식 주사위). 원정: 3막 × [구역, 정예 구역, 구역, 보스], 전투 뒤 보상 3장 중 1장.
  * 저장 없음. 규칙은 src/core/v4, 로스터는 src/data/v4.
  */
 import "./style.css";
@@ -9,7 +9,7 @@ import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageDice, rageText, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
-import { FLOOR_PLAN, pickEncounter, rewardOptions, unitCostSum } from "../core/v4/run";
+import { ACT_PLAN, ACTS, PICKS_START, pickEncounter, rewardOptions, unitCostSum, zoneOptions } from "../core/v4/run";
 import { createRng, nextInt, type Rng } from "../core/rng";
 import { primeFactors } from "../core/numtheory";
 import { inFam, BUILD_FAMS, type BuildFam } from "../core/v4/nums";
@@ -21,7 +21,14 @@ const app = document.getElementById("app")!;
 const HP = 3;
 
 // ── 원정 상태 ──
-interface Run { rng: Rng; deck: string[]; floor: number; step: number; hp: number; command: number; won: number; /** 보스 러시: 시작 층 */ rush?: number }
+/** floor = 막, step = ACT_PLAN 안의 자리 */
+interface Run {
+  rng: Rng; deck: string[]; floor: number; step: number; hp: number; command: number; won: number;
+  /** 보스 러시: 시작 막 */ rush?: number;
+  /** 남은 구역 선택권 */ picks: number; /** 간 구역 */ used: string[];
+  /** 지금 구역과 그 안의 전투 번호 */ zone?: string; zb: number;
+  /** 고르는 중인 구역 후보 */ zoneOpts?: string[];
+}
 let run: Run;
 let s: V4State;
 let log: string[] = [];
@@ -36,15 +43,39 @@ let mineBanner = false;
 
 function newRun() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  run = { rng: createRng(seed), deck: [...c.starter], floor: 1, step: 0, hp: HP, command: c.rules.commandStart, won: 0 };
+  run = { rng: createRng(seed), deck: [...c.starter], floor: 1, step: 0, hp: HP, command: c.rules.commandStart, won: 0, picks: PICKS_START, used: [], zb: 0 };
+  enterSlot();
+}
+const zoneOf = (id?: string) => c.zones!.find((z) => z.id === id);
+const slotOf = () => ACT_PLAN[run.step];
+
+/** 막 안의 다음 자리로: 보스면 바로 전투, 아니면 구역 후보 고르기 */
+function enterSlot() {
+  const slot = slotOf();
+  run.zone = undefined;
+  run.zb = 0;
+  if (slot === "boss") return startBattle();
+  run.zoneOpts = zoneOptions(c, run.rng, run.floor, slot, run.used).map((z) => z.id);
+  renderZonePick();
+}
+function chooseZone(id: string) {
+  const opts = run.zoneOpts ?? [];
+  if (id) { if (run.picks <= 0) return; run.picks--; }
+  else id = opts[nextInt(run.rng, opts.length)];
+  run.zone = id;
+  run.used.push(id);
+  run.zoneOpts = undefined;
+  run.zb = 0;
   startBattle();
 }
 
 function startBattle() {
-  const kind = FLOOR_PLAN[run.step];
-  const enc = pickEncounter(c, run.rng, run.floor, kind);
-  encName = run.rush ? `보스 러시 ${run.floor - run.rush + 1}/${4 - run.rush} · ${run.floor}층 ${run.floor === 3 ? "보스" : "층 끝"}` : `${run.floor}층 ${run.step + 1}/${FLOOR_PLAN.length}${kind === "elite" ? " · 정예" : kind === "boss" ? (run.floor === 3 ? " · 보스" : " · 층 끝") : ""}`;
-  const r = createBattle(c, { deck: run.deck, enemies: enc.enemies, seed: nextInt(run.rng, 1e9), commanderHp: run.hp });
+  const z = zoneOf(run.zone);
+  const enemies = z ? z.encounters[run.zb] : pickEncounter(c, run.rng, run.floor, "boss").enemies;
+  encName = run.rush ? `보스 러시 ${run.floor - run.rush + 1}/${ACTS + 1 - run.rush} · ${run.floor}막 보스`
+    : z ? `${run.floor}막 · ${z.kind === "elite" ? "⚔ " : ""}${z.name}${z.encounters.length > 1 ? ` ${run.zb + 1}/${z.encounters.length}` : ""}`
+    : `${run.floor}막 · 보스`;
+  const r = createBattle(c, { deck: run.deck, enemies, seed: nextInt(run.rng, 1e9), commanderHp: run.hp });
   s = r.s;
   log = [];
   addLog(r.ev);
@@ -57,23 +88,44 @@ function afterBattle() {
   run.hp = s.commander.hp;
   if (s.phase === "lost") return run.rush ? renderRushEnd(false) : renderEnd(false);
   run.won++;
-  if (run.rush) return run.floor === 3 ? renderRushEnd(true) : renderRushNext();
-  const kind = FLOOR_PLAN[run.step];
-  if (kind === "elite") run.command += 1;
-  if (kind === "boss") run.command += 3;
-  if (run.floor === 3 && kind === "boss") return renderEnd(true);
+  if (run.rush) return run.floor === ACTS ? renderRushEnd(true) : renderRushNext();
+  const slot = slotOf();
+  if (slot === "elite") { run.command += 1; run.picks += 1; }
+  if (slot === "boss") run.command += 3;
+  if (run.floor === ACTS && slot === "boss") return renderEnd(true);
   rewards = rewardOptions(c, run.rng);
   renderReward();
 }
 
 function nextStep() {
+  const z = zoneOf(run.zone);
+  if (z && run.zb + 1 < z.encounters.length) { run.zb++; return startBattle(); }
   run.step++;
-  if (run.step >= FLOOR_PLAN.length) {
+  if (run.step >= ACT_PLAN.length) {
     run.step = 0;
     run.floor++;
     run.hp = Math.min(HP, run.hp + Math.ceil((HP - run.hp) / 2));
   }
-  startBattle();
+  enterSlot();
+}
+
+function renderZonePick() {
+  const elite = slotOf() === "elite";
+  const opts = (run.zoneOpts ?? []).map((id) => zoneOf(id)!);
+  const enemyLine = (enc: string[]) => enc.map((id) => `${c.enemies[id].name} ${c.enemies[id].def}`).join(" + ");
+  let h = `<h2>${run.floor}막 · ${elite ? "정예 구역 (중간 보스)" : "다음 구역"}을 고르세요</h2>
+  <div class="dkbar">선택권 <b>${run.picks}</b>회 남음 · 정예를 이기면 +1 · 지휘관 ♥${run.hp}</div>
+  <p class="sm" style="text-align:center">${run.picks > 0 ? "고르면 선택권 1회를 써요. 아끼려면 맨 아래 '무작위로 가기'." : "선택권이 없어요. 셋 중 하나로 무작위로 가요."}</p><div class="rw">`;
+  for (const z of opts) {
+    h += `<button class="card zone ${elite ? "elite" : ""}" data-zone="${z.id}" ${run.picks > 0 ? "" : "disabled"}>
+      <b>${elite ? "⚔ " : ""}${z.name}</b> <span class="sm">${z.encounters.length}전투</span>
+      <div class="t">${esc(z.text)}</div>
+      ${z.encounters.map((e, i) => `<div class="t">${i + 1}. ${enemyLine(e)}</div>`).join("")}</button>`;
+  }
+  h += `</div><button class="big ${run.picks > 0 ? "ghost" : ""}" data-zone="">무작위로 가기${run.picks > 0 ? " (선택권 아낌)" : ""}</button>`;
+  app.innerHTML = h;
+  scrollTo(0, 0);
+  saveRun("zone");
 }
 
 // ── 표기 ──
@@ -372,6 +424,7 @@ app.addEventListener("click", (ev) => {
   if (fresh && loadSave() && !confirm("진행 중인 게임이 지워져요. 새로 시작할까요?")) return;
   if (d.start !== undefined) return newRun();
   if (d.resume !== undefined) return resume();
+  if (d.zone !== undefined) return chooseZone(d.zone);
   if (d.rushmenu !== undefined) return renderDeckBuilder();
   if (d.dk !== undefined) { deckEdit(d.dk); return renderDeckBuilder(); }
   if (d.rush !== undefined) return startRush(+d.rush);
@@ -509,13 +562,14 @@ function renderReward() {
 }
 function renderEnd(win: boolean) {
   clearSave();
-  app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${run.floor}층 ${run.step + 1}번째 전투에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won} / 18</p>
+  app.innerHTML = `<h1>${win ? "완주!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주를 쓰러뜨렸습니다." : `${encName}에서 쓰러졌습니다.`}<br>이긴 전투 ${run.won}</p>
+    <p class="sm" style="text-align:center">지나온 구역: ${run.used.map((id) => zoneOf(id)?.name).join(" → ")}</p>
     <button class="big" data-start>다시 하기</button>`;
 }
 // ── 저장 (원정·보스 러시 진행 중) ──
 const SAVE_KEY = "sangazi_v4_run";
-const SAVE_VERSION = 1;
-type Screen = "battle" | "reward" | "rushnext";
+const SAVE_VERSION = 2; // 2: 막·구역 구조
+type Screen = "battle" | "reward" | "rushnext" | "zone";
 interface Save { v: number; run: Run; s: V4State; encName: string; log: string[]; rewards: string[]; screen: Screen }
 function saveRun(screen: Screen) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, run, s, encName, log: log.slice(-30), rewards, screen } satisfies Save)); } catch { /* 저장 불가 */ }
@@ -538,6 +592,7 @@ function resume() {
   selRoll = null; cast = null;
   if (d.screen === "reward") return renderReward();
   if (d.screen === "rushnext") return renderRushNext();
+  if (d.screen === "zone") return renderZonePick();
   if (s.phase !== "player") return afterBattle();
   render();
 }
@@ -581,25 +636,25 @@ function renderDeckBuilder() {
   <div class="zl">유닛</div>${Object.keys(c.units).map(row).join("")}
   <div class="zl">주문</div>${Object.keys(c.spells).map(row).join("")}
   <div class="dkstart"><div class="sm">${ok ? "어느 보스부터?" : "덱 조건을 맞춰 주세요"}</div>
-    <button data-rush="1" ${ok ? "" : "disabled"}>1층 보스부터 (3연전)</button>
-    <button data-rush="2" ${ok ? "" : "disabled"}>2층 보스부터 (2연전)</button>
+    <button data-rush="1" ${ok ? "" : "disabled"}>1막 보스부터 (3연전)</button>
+    <button data-rush="2" ${ok ? "" : "disabled"}>2막 보스부터 (2연전)</button>
     <button class="red" data-rush="3" ${ok ? "" : "disabled"}>메르센 군주만</button></div>`;
   app.innerHTML = h;
   scrollTo(0, y);
 }
 function startRush(from: number) {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  run = { rng: createRng(seed), deck: [...rushDeck], floor: from, step: FLOOR_PLAN.indexOf("boss"), hp: HP, command: RUSH_CMD, won: 0, rush: from };
+  run = { rng: createRng(seed), deck: [...rushDeck], floor: from, step: ACT_PLAN.indexOf("boss"), hp: HP, command: RUSH_CMD, won: 0, rush: from, picks: 0, used: [], zb: 0 };
   startBattle();
 }
 function renderRushNext() {
   app.innerHTML = `<h1>보스 격파!</h1><p style="text-align:center">${encName}<br>지휘관 ♥${s.commander.hp} → 다음 전투 전에 절반 회복</p>
-  <button class="big" data-rushnext>다음 보스 (${run.floor + 1}층)</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button>`;
+  <button class="big" data-rushnext>다음 보스 (${run.floor + 1}막)</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button>`;
   saveRun("rushnext");
 }
 function renderRushEnd(win: boolean) {
   clearSave();
-  app.innerHTML = `<h1>${win ? "보스 러시 완료!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주까지 쓰러뜨렸습니다." : `${run.floor}층 보스에게 졌습니다.`}<br>이긴 보스전 ${run.won} / ${4 - run.rush!} · ${s.turn}턴</p>
+  app.innerHTML = `<h1>${win ? "보스 러시 완료!" : "패배"}</h1><p style="text-align:center">${win ? "메르센 군주까지 쓰러뜨렸습니다." : `${run.floor}막 보스에게 졌습니다.`}<br>이긴 보스전 ${run.won} / ${4 - run.rush!} · ${s.turn}턴</p>
   <button class="big" data-rush="${run.rush}">같은 덱으로 다시</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button><button class="big ghost" data-title>처음으로</button>`;
 }
 function skillDesc(cost: Cost | null, text: string) {
@@ -614,7 +669,7 @@ const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 �
   <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. <b>산판 일격 2</b>로 두 수를 더해 공격하세요(6+7=13). 합치기로 큰 수를 만들어 두면 좋아요.</p>
   <p><b>6. 기술과 AP</b> — 유닛의 기술 버튼은 AP를 써요. AP는 턴마다 1씩 차고 최대 3. 한 턴에 기술 두 번까지(두 번째는 AP 2).</p>
   <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.<br><b>🔥 분노</b>: 적마다 분노 조건이 있어요(카드의 빨간 글씨). 조건이 맞으면 카드에 "이번 턴 끝에 분노"가 뜨고, 적 턴에 분노 주사위(큰 합성수)로 한 번 더 공격해요. 분노 주사위는 그때 내 진영의 유닛을 맞힐 수 있는 것으로 정해져요(진영을 바꾸면 달라질 수 있어요).</p>
-  <p><b>8. 원정</b> — 3층 18전투. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 저장은 안 돼요.</p>`;
+  <p><b>8. 원정</b> — 3막. 막마다 구역 → ⚔정예 구역(중간 보스) → 구역 → 보스. 구역은 후보 3개 중 골라요. 직접 고르는 선택권은 3번(정예를 이기면 +1), 없으면 무작위. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 자동 저장돼요.</p>`;
 function showHelp() {
   const d = document.createElement("div");
   d.className = "help";
