@@ -62,7 +62,7 @@ describe("v4 전투", () => {
     expect(typeof r).not.toBe("string");
     expect(u.pending.map((p) => p.v)).toEqual([2, 3]);
     expect(s.ap).toBe(2);
-    expect(useSkill(c, s, u.uid, { pay: [0], roll: [u.uid, 0], pick: 2 })).toBe("이 유닛은 이미 씀");
+    expect(useSkill(c, s, u.uid, { pay: [0], roll: [u.uid, 0], pick: 2 })).toBe("이 유닛은 이번 턴 기술을 씀");
   });
   it("진영이 비면 지휘관을 친다", () => {
     const { s } = createBattle(c, { deck: [], enemies: ["drifter"], seed: 3, commanderHp: 3 });
@@ -159,5 +159,32 @@ describe("v4 구역 후보", () => {
       expect(o.filter((z) => z.kind === "elite").length).toBeLessThanOrEqual(1);
       expect(new Set(o).size).toBe(o.length);
     }
+  });
+});
+
+describe("v4 일격", () => {
+  it("산가지 일격: 산판의 수 ±1로 공격, 턴당 1번, AP를 씀", async () => {
+    const { useStrike } = await import("../src/core/v4/battle");
+    const { s } = createBattle(BASE, { deck: ["sangaji"], enemies: ["ghost13"], seed: 1, commanderHp: 3 });
+    summon(BASE, s, s.hand[0].uid);
+    place(BASE, s, 12, "ally", []);
+    const i = s.board.findIndex((b) => b.n === 12);
+    s.ap = 5;
+    const u = s.field[0];
+    const r = useStrike(BASE, s, u.uid, { pay: [i], sign: 1, target: "e0" });
+    expect(typeof r).not.toBe("string");
+    expect(s.enemies.length).toBe(0);
+    expect(s.ap).toBe(4);
+  });
+  it("분해공 일격: 합성수를 두 인수로 두 번 공격", async () => {
+    const { useStrike } = await import("../src/core/v4/battle");
+    const { s } = createBattle(BASE, { deck: ["splitter"], enemies: ["giant"], seed: 1, commanderHp: 3 });
+    summon(BASE, s, s.hand[0].uid);
+    place(BASE, s, 15, "ally", []);
+    s.ap = 5;
+    const r = useStrike(BASE, s, s.field[0].uid, { pay: [s.board.findIndex((b) => b.n === 15)], target: "e0" });
+    expect(typeof r).not.toBe("string");
+    expect(s.enemies[0].def).toBe(720 / 15);
+    expect(useStrike(BASE, s, s.field[0].uid, { pay: [0], target: "e0" })).toBe("이 유닛은 이번 턴 일격을 씀");
   });
 });

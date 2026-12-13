@@ -42,7 +42,9 @@ export type Op =
   | { op: "rollDivisor" }
   | { op: "rollSquare" }
   // 지어서 공격 (대상 적)
-  | { op: "atk"; f: "sum" | "product" | "productPlus1" | "lcm" | "minus1"; once?: boolean }
+  | { op: "atk"; f: AtkF; once?: boolean }
+  /** 합성수를 가장 작은 소인수와 나머지 몫으로 쪼개 두 번 공격 */
+  | { op: "atkSplit" }
   // 방어·회복
   | { op: "gcdShield" }
   | { op: "taunt" }
@@ -66,11 +68,16 @@ export type Passive =
   | "abacus" | "evenKnight" | "doubler" | "sieve" | "twin" | "squareShield"
   | "surveyor" | "pascal" | "rabbit" | "cube" | "zeckStart" | "taunt";
 
+/** 지어서 공격하는 값: 재료(태운 수) → 공격 값. pm은 고른 부호(−1·0·+1)를 더한다 */
+export type AtkF = "sum" | "product" | "productPlus1" | "lcm" | "minus1" | "double" | "sqrt" | "tri" | "nextFib" | "plus2" | "maxPF" | "sqSum" | "cube" | "sumPlus1" | "pm";
 export interface UnitDef {
   id: string; name: string; fam: string; cost: number;
   dice: string; diceLabel: string; def: number;
   passive?: Passive; passiveText?: string;
-  skill: Castable; skillText: string;
+  /** 일격: 산판의 수를 이 유닛만의 방식으로 바꿔 공격 (턴당 1번, AP strikeAp) */
+  strike: Castable; strikeText: string; strikeAp: number;
+  /** 보조 기술 (없을 수 있음, AP skillAp 기본 1) */
+  skill?: Castable; skillText?: string; skillAp?: number;
 }
 export interface SpellDef extends Castable {
   id: string; name: string; role: string; text: string;
@@ -98,7 +105,7 @@ export interface EnemyDef {
 
 export interface V4Rules {
   drawPerTurn: number; handMax: number; fieldSize: number; boardSize: number;
-  ap: { max: number; gain: number; skill: number[]; redraw: number };
+  ap: { max: number; gain: number; skill: number[]; redraw: number; /** 첫 턴 AP (기본 0) */ start?: number };
   redrawCards: number;
   commandStart: number;
   /** 지휘관이 맞는 때: empty = 진영이 비었을 때만, noTarget = 맞힐 유닛이 없을 때도 */
@@ -164,7 +171,7 @@ export interface Choice {
   x?: number;          // 바꿀 산판 위치
   roll?: [string, number]; // [유닛 uid, pending 위치]
   target?: string;     // 적 또는 아군 uid
-  sign?: 1 | -1;
+  sign?: 1 | -1 | 0;
   fam?: BuildFam;
   pick?: number;       // 약수·쪼개기 선택값
 }

@@ -5,7 +5,7 @@
 import { createRng, nextInt, shuffle } from "../rng";
 import { isPrime, isPow2, isSquare, isCube, isTriangular, isFibonacci, divisors, primeFactors } from "../numtheory";
 import { facesOf, gcdAll, inFam, lcm, lucasSplit, nextPrime, nextTerm, tri, zeckendorfOk, FIB, BUILD_FAMS } from "./nums";
-import type { Card, Castable, Choice, Cost, EnemyRage, Num, Op, V4Content, V4Enemy, V4Event, V4State, V4Unit } from "./types";
+import type { AtkF, Card, Castable, Choice, Cost, EnemyRage, Num, Op, V4Content, V4Enemy, V4Event, V4State, V4Unit } from "./types";
 
 const faceCache = new Map<string, number[]>();
 export function faces(dice: string): number[] {
@@ -108,7 +108,7 @@ export function drawCards(c: V4Content, s: V4State, n: number, ev: V4Event[]) {
 function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.turn++;
   ev.push({ t: "turn", n: s.turn });
-  s.ap = s.turn === 1 ? 0 : Math.min(c.rules.ap.max, s.ap + c.rules.ap.gain);
+  s.ap = s.turn === 1 ? (c.rules.ap.start ?? 0) : Math.min(c.rules.ap.max, s.ap + c.rules.ap.gain);
   s.skillsUsed = 0;
   s.skillUnits = [];
   s.once = [];
@@ -251,13 +251,23 @@ function ruleOk(cost: Cost, v: number[]): boolean {
 }
 
 // ── 효과 ──
-export function builtValue(f: "sum" | "product" | "productPlus1" | "lcm" | "minus1", v: number[]): number {
+export function builtValue(f: AtkF, v: number[], sign = 0): number {
   switch (f) {
     case "sum": return v.reduce((a, b) => a + b, 0);
     case "product": return v.reduce((a, b) => a * b, 1);
     case "productPlus1": return v.reduce((a, b) => a * b, 1) + 1;
     case "lcm": return v.reduce((a, b) => lcm(a, b), 1);
     case "minus1": return v[0] - 1;
+    case "double": return v[0] * 2;
+    case "sqrt": { const r = Math.round(Math.sqrt(v[0])); return r * r === v[0] ? r : 0; }
+    case "tri": return tri(v[0]);
+    case "nextFib": { const i = FIB.indexOf(v[0]); return i >= 0 ? FIB[i === 1 ? 3 : i + 1] ?? 0 : 0; }
+    case "plus2": return v[0] + 2;
+    case "maxPF": { const f = primeFactors(v[0]); return f.length ? Math.max(...f) : 0; }
+    case "sqSum": return v.reduce((a, b) => a + b * b, 0);
+    case "cube": return v[0] ** 3;
+    case "sumPlus1": return v.reduce((a, b) => a + b, 0) + 1;
+    case "pm": return v.reduce((a, b) => a + b, 0) + sign;
   }
 }
 
@@ -304,8 +314,22 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
     case "atk": {
       const e = s.enemies.find((x) => x.uid === ch.target); if (!e) return "적을 고르세요";
       if (op.once) { if (s.battleOnce.includes(src)) return "전투당 1번"; s.battleOnce.push(src); }
+      if (op.f === "pm" && ch.sign === undefined) return "부호를 고르세요";
+      const v = builtValue(op.f, burned, ch.sign ?? 0);
+      if (v < 2) return "공격 값이 2보다 작음";
       s.stats.built++;
-      dealTo(c, s, e, builtValue(op.f, burned), src, ev, true, owner);
+      dealTo(c, s, e, v, src, ev, true, owner);
+      return null;
+    }
+    case "atkSplit": {
+      const e = s.enemies.find((x) => x.uid === ch.target); if (!e) return "적을 고르세요";
+      const fs = primeFactors(burned[0]);
+      if (fs.length < 2) return "합성수가 아님";
+      const p = Math.min(...fs);
+      s.stats.built++;
+      dealTo(c, s, e, p, src, ev, true, owner);
+      const e2 = s.enemies.find((x) => x.uid === ch.target);
+      if (e2) dealTo(c, s, e2, burned[0] / p, src, ev, true, owner);
       return null;
     }
     case "gcdShield": s.shield.push(gcdAll(burned)); return null;
@@ -336,7 +360,8 @@ export function needs(k: Castable) {
   for (const o of k.ops) {
     if (["step", "nextTerm", "mirror", "doubleX", "pin"].includes(o.op)) n.x = true;
     if (o.op.startsWith("roll")) n.roll = true;
-    if (o.op === "atk") n.enemy = true;
+    if (o.op === "atk" || o.op === "atkSplit") n.enemy = true;
+    if (o.op === "atk" && o.f === "pm") n.sign = true;
     if (o.op === "taunt" || o.op === "healMul") n.ally = true;
     if (o.op === "step" || o.op === "rollStep") n.sign = true;
     if (o.op === "nextTerm") n.fam = true;
@@ -398,14 +423,14 @@ export function useFree(c: V4Content, s: V4State, ch: Choice, check = true): V4E
   return cast(c, s, { ...k, oncePerTurn: true }, ch, "free", undefined, check);
 }
 
-export function skillApCost(c: V4Content, s: V4State): number | null {
-  return c.rules.ap.skill[s.skillsUsed] ?? null;
+/** 보조 기술 AP (유닛마다) */
+export function skillApCost(c: V4Content, u: V4Unit): number {
+  return c.units[u.id].skillAp ?? 1;
 }
 export function skillReady(c: V4Content, s: V4State, u: V4Unit): string | null {
-  const cost = skillApCost(c, s);
-  if (cost === null) return "이번 턴 기술을 더 못 씀";
-  if (s.skillUnits.includes(u.uid)) return "이 유닛은 이미 씀";
-  if (s.ap < cost) return "AP 부족";
+  if (!c.units[u.id].skill) return "기술 없음";
+  if (s.skillUnits.includes(u.uid)) return "이 유닛은 이번 턴 기술을 씀";
+  if (s.ap < skillApCost(c, u)) return "AP 부족";
   return null;
 }
 export function useSkill(c: V4Content, s: V4State, unitUid: string, ch: Choice, check = true): V4Event[] | string {
@@ -413,12 +438,31 @@ export function useSkill(c: V4Content, s: V4State, unitUid: string, ch: Choice, 
   if (!u) return "유닛 없음";
   const why = skillReady(c, s, u);
   if (why) return why;
-  const cost = skillApCost(c, s)!;
-  const r = cast(c, s, c.units[u.id].skill, ch, "skill:" + u.id, u, check);
+  const cost = skillApCost(c, u);
+  const r = cast(c, s, c.units[u.id].skill!, ch, "skill:" + u.id, u, check);
   if (typeof r === "string") return r;
   s.ap -= cost;
   s.skillsUsed++;
   s.skillUnits.push(u.uid);
+  return r;
+}
+/** 일격: 유닛마다 턴당 1번 */
+export function strikeReady(c: V4Content, s: V4State, u: V4Unit): string | null {
+  if (s.skillUnits.includes("S:" + u.uid)) return "이 유닛은 이번 턴 일격을 씀";
+  if (s.ap < c.units[u.id].strikeAp) return "AP 부족";
+  return null;
+}
+export function useStrike(c: V4Content, s: V4State, unitUid: string, ch: Choice, check = true): V4Event[] | string {
+  const u = s.field.find((x) => x.uid === unitUid);
+  if (!u) return "유닛 없음";
+  const why = strikeReady(c, s, u);
+  if (why) return why;
+  const d = c.units[u.id];
+  const r = cast(c, s, d.strike, ch, "strike:" + u.id, u, check);
+  if (typeof r === "string") return r;
+  s.ap -= d.strikeAp;
+  s.skillUnits.push("S:" + u.uid);
+  u.attacked = true;
   return r;
 }
 

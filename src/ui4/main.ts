@@ -6,7 +6,7 @@ import "./style.css";
 import { enqueue, flush, remaining, snapshot } from "./fx";
 import { sfx, unlockAudio } from "../ui/sfx";
 import {
-  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageDice, rageText, faces, needs, payOptions, playSpell, redraw, retreat, skillApCost, useFree, skillReady, summon, useSkill,
+  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, rageReady, rageDice, rageText, faces, needs, payOptions, playSpell, redraw, retreat, useFree, skillReady, strikeReady, useStrike, summon, useSkill,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { ACT_PLAN, ACTS, PICKS_START, pickEncounter, rewardOptions, unitCostSum, zoneOptions } from "../core/v4/run";
@@ -33,7 +33,7 @@ let run: Run;
 let s: V4State;
 let log: string[] = [];
 let selRoll: [string, number] | null = null;
-type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; free?: boolean; ch: Choice; pay: number[]; payDone: boolean };
+type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; free?: boolean; strike?: boolean; ch: Choice; pay: number[]; payDone: boolean };
 let cast: Cast | null = null;
 let rewards: string[] = [];
 let encName = "";
@@ -161,7 +161,7 @@ const uname = (uid: string) => {
   const e = s.enemies.find((x) => x.uid === uid);
   if (e) return c.enemies[e.id].name;
   if (uid === "free") return c.rules.freeCast?.name ?? "기본 행동";
-  return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : c.spells[uid]?.name ?? "아군";
+  return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : uid.startsWith("strike:") ? (c.units[uid.slice(7)]?.name ?? "") + " 일격" : c.spells[uid]?.name ?? "아군";
 };
 function addLog(ev: V4Event[], fx = true) {
   if (fx) enqueue(ev);
@@ -205,7 +205,7 @@ function curStep(): Step | null {
   if (n.x && ch.x === undefined) return "x";
   if (n.fam && !ch.fam) return "fam";
   if (n.roll && !ch.roll) return "roll";
-  if (n.sign && !ch.sign) return "sign";
+  if (n.sign && ch.sign === undefined) return "sign";
   if (n.pick && !ch.pick) return "pick";
   if (n.enemy && !ch.target) return "enemy";
   if (n.ally && !ch.target) return "ally";
@@ -221,7 +221,7 @@ function payPossible(i: number): boolean {
   const want = [...cast.pay, i];
   return payOptions(s, cast.k.cost, 3000).some((o) => want.every((j) => o.includes(j)));
 }
-function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; free?: boolean }) {
+function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; free?: boolean; strike?: boolean }) {
   if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 낼 수가 없어요: " + costText(k.cost));
   selRoll = null;
   cast = { k, name, ...from, ch: {}, pay: [], payDone: !k.cost };
@@ -242,7 +242,7 @@ function finishCast() {
   if (!cast) return;
   const ch: Choice = { ...cast.ch, pay: cast.pay };
   const cast0 = cast;
-  const r = cast.free ? useFree(c, s, ch) : cast.spellUid !== undefined ? playSpell(c, s, cast.spellUid, ch) : useSkill(c, s, cast.unitUid!, ch);
+  const r = cast.free ? useFree(c, s, ch) : cast.spellUid !== undefined ? playSpell(c, s, cast.spellUid, ch) : cast.strike ? useStrike(c, s, cast.unitUid!, ch) : useSkill(c, s, cast.unitUid!, ch);
   cast = null;
   if (typeof r === "string") toast(r);
   else { sfx(ch.target && s.field.some((u) => u.uid === ch.target) ? "skill" : cast0.unitUid ? "skill" : "spell"); addLog(r); }
@@ -267,7 +267,7 @@ function hint(): string {
   const can = vals.some((v) => v > 1 && s.enemies.some((e) => e.def % v === 0));
   if (can) return "② 내 유닛의 <b>네모 숫자</b>(이번 턴에 굴린 수)를 누르고 <b>적</b>을 누르세요. 적 숫자가 그 수로 나눠떨어지면 나눠져요. <b>자동 공격</b>을 눌러도 돼요.";
   if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. 패의 <b>유닛 카드</b>를 눌러 더 출격할 수 있어요.";
-  return "굴린 수로는 더 나눌 수 없어요. <b>산판 일격</b> 같은 주문으로 산판의 수를 써서 공격하거나, <b>턴 종료</b>를 누르세요.";
+  return "굴린 수로는 더 나눌 수 없어요. 유닛의 <b>일격</b>(산판의 수를 바꿔 공격, AP 사용)이나 주문을 쓰거나, <b>턴 종료</b>를 누르세요.";
 }
 
 /** 지금 고른 공격 값 (굴린 수 선택 중이거나, 공격 주문의 대상 고르는 중) */
@@ -275,7 +275,7 @@ function attackValue(): number | undefined {
   if (selRoll) return s.field.find((u) => u.uid === selRoll![0])?.pending[selRoll[1]]?.v;
   if (cast && curStep() === "enemy") {
     const op = cast.k.ops.find((o) => o.op === "atk");
-    if (op && op.op === "atk") return builtValue(op.f, cast.pay.map((i) => s.board[i].n));
+    if (op && op.op === "atk") return builtValue(op.f, cast.pay.map((i) => s.board[i].n), cast.ch.sign ?? 0);
   }
   return undefined;
 }
@@ -329,8 +329,8 @@ function render() {
   h += `<div class="zl">내 진영</div><div class="row">`;
   for (const u of s.field) {
     const d = c.units[u.id];
-    const ap = skillApCost(c, s);
-    const ready = !skillReady(c, s, u);
+    const sready = !strikeReady(c, s, u);
+    const kready = !!d.skill && !skillReady(c, s, u);
     const tgt = st === "ally" ? "can" : "";
     h += `<div class="box ${tgt}" data-u="${u.uid}"><div class="nm">${d.name}</div><div class="def">${u.def}</div><div class="fac">${fac(u.def) ? "= " + fac(u.def) : ""}</div>
       <div class="sm">주사위 ${faces(d.dice).join("·")}</div><div class="rl">${u.pending.length ? "굴린 수 (눌러서 공격)" : ""}</div><div class="rolls">`;
@@ -339,9 +339,9 @@ function render() {
       h += `<button class="${sel ? "sel" : ""}" data-r="${u.uid}:${i}">${p.v}</button>`;
     });
     if (!u.pending.length) h += `<span class="sm">이번 턴 공격 끝</span>`;
-    h += `</div><div class="ubtn"><button data-sk="${u.uid}" ${ready && !cast ? "" : "disabled"}>기술${ap !== null ? ` AP${ap}` : ""}</button>
+    h += `</div><div class="ubtn"><button class="red" data-st="${u.uid}" ${sready && !cast ? "" : "disabled"}>일격 AP${d.strikeAp}</button>${d.skill ? `<button data-sk="${u.uid}" ${kready && !cast ? "" : "disabled"}>기술 AP${d.skillAp ?? 1}</button>` : ""}
       <button class="ghost" data-ret="${u.uid}" ${u.attacked || cast ? "disabled" : ""}>퇴각</button></div>
-      <div class="sm">기술: ${esc(skillDesc(d.skill.cost, d.skillText))}${d.passiveText ? `<br>항상: ${esc(d.passiveText)}` : ""}</div></div>`;
+      <div class="sm"><b>일격</b>: ${esc(skillDesc(d.strike.cost, d.strikeText))}${d.skill ? `<br>기술: ${esc(skillDesc(d.skill.cost, d.skillText!))}` : ""}${d.passiveText ? `<br>항상: ${esc(d.passiveText)}` : ""}</div></div>`;
   }
   for (let i = s.field.length; i < c.rules.fieldSize; i++) h += `<div class="slot0">빈 칸<br>패의 유닛 카드를<br>누르면 출격</div>`;
   h += `</div>`;
@@ -352,7 +352,7 @@ function render() {
     if (u) {
       const off = s.field.length >= c.rules.fieldSize || !!cast || !!s.deployed?.includes(card.uid);
       h += `<button class="card unit ${off ? "off" : ""}" data-h="${card.uid}"><b>${u.name}</b> <span class="sm">유닛</span>
-        <div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${card.def ?? u.def}</div><div class="t">기술: ${esc(skillDesc(u.skill.cost, u.skillText))}</div>${s.deployed?.includes(card.uid) ? `<div class="c">이번 턴엔 다시 출격 불가</div>` : ""}</button>`;
+        <div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${card.def ?? u.def}</div><div class="t">일격: ${esc(skillDesc(u.strike.cost, u.strikeText))}</div>${s.deployed?.includes(card.uid) ? `<div class="c">이번 턴엔 다시 출격 불가</div>` : ""}</button>`;
     } else {
       const sp = c.spells[card.id];
       const off = !!cast || (!!sp.cost && !payOptions(s, sp.cost, 1).length) || (sp.oncePerTurn && s.once.includes(sp.id));
@@ -395,7 +395,15 @@ function promptHTML(st: Step | null): string {
       break;
     }
     case "roll": q = "바꿀 굴린 수(내 유닛의 네모 숫자)를 누르세요"; break;
-    case "sign": q = "더할까요, 뺄까요?"; opts += `<button data-sign="1">+1</button><button data-sign="-1">−1</button>`; break;
+    case "sign": {
+      const pm = k.k.ops.some((o) => o.op === "atk" && o.f === "pm");
+      if (pm) {
+        const v = k.pay.length ? s.board[k.pay[0]].n : 0;
+        q = "그대로 칠까요, ±1 할까요?";
+        opts += `<button data-sign="0">${v} 그대로</button><button data-sign="1">${v + 1} (+1)</button>${v > 2 ? `<button data-sign="-1">${v - 1} (−1)</button>` : ""}`;
+      } else { q = "더할까요, 뺄까요?"; opts += `<button data-sign="1">+1</button><button data-sign="-1">−1</button>`; }
+      break;
+    }
     case "pick": {
       const u = s.field.find((x) => x.uid === k.ch.roll![0])!;
       const v = u.pending[k.ch.roll![1]].v;
@@ -439,7 +447,7 @@ app.addEventListener("click", (ev) => {
   if (d.pc === "cancel") { cast = null; selRoll = null; return render(); }
   if (d.pc === "pay") { if (cast && payValid()) cast.payDone = true; return advance(); }
   if (d.fam && cast) { cast.ch.fam = d.fam as BuildFam; return advance(); }
-  if (d.sign && cast) { cast.ch.sign = +d.sign as 1 | -1; return advance(); }
+  if (d.sign !== undefined && cast) { cast.ch.sign = +d.sign as 1 | -1 | 0; return advance(); }
   if (d.pick && cast) { cast.ch.pick = +d.pick; return advance(); }
   if (d.b !== undefined && cast) {
     const i = +d.b;
@@ -469,13 +477,17 @@ app.addEventListener("click", (ev) => {
     }
     return;
   }
-  if (d.u && !d.sk && !d.ret && !d.r) {
+  if (d.u && !d.sk && !d.st && !d.ret && !d.r) {
     if (cast && st === "ally") { cast.ch.target = d.u; return advance(); }
     return;
   }
+  if (d.st) {
+    const u = s.field.find((x) => x.uid === d.st)!;
+    return startCast(c.units[u.id].strike, c.units[u.id].name + " 일격", { unitUid: u.uid, strike: true });
+  }
   if (d.sk) {
     const u = s.field.find((x) => x.uid === d.sk)!;
-    return startCast(c.units[u.id].skill, c.units[u.id].name + " 기술", { unitUid: u.uid });
+    return startCast(c.units[u.id].skill!, c.units[u.id].name + " 기술", { unitUid: u.uid });
   }
   if (d.ret) {
     const r = retreat(c, s, d.ret);
@@ -544,7 +556,7 @@ app.addEventListener("click", (ev) => {
 // ── 다른 화면 ──
 function cardDesc(id: string): string {
   const u = c.units[id];
-  if (u) return `<b>${u.name}</b> <span class="sm">유닛 · ${u.fam} · 지휘력 ${u.cost}</span><div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${u.def}${fac(u.def) ? " = " + fac(u.def) : ""}</div><div class="t">기술: ${esc(skillDesc(u.skill.cost, u.skillText))}</div>${u.passiveText ? `<div class="t">항상: ${esc(u.passiveText)}</div>` : ""}`;
+  if (u) return `<b>${u.name}</b> <span class="sm">유닛 · ${u.fam} · 지휘력 ${u.cost}</span><div class="t">주사위 ${faces(u.dice).join("·")} · 방어 ${u.def}${fac(u.def) ? " = " + fac(u.def) : ""}</div><div class="t"><b>일격 AP${u.strikeAp}</b>: ${esc(skillDesc(u.strike.cost, u.strikeText))}</div>${u.skill ? `<div class="t">기술 AP${u.skillAp ?? 1}: ${esc(skillDesc(u.skill.cost, u.skillText!))}</div>` : ""}${u.passiveText ? `<div class="t">항상: ${esc(u.passiveText)}</div>` : ""}`;
   const sp = c.spells[id];
   return `<b>${sp.name}</b> <span class="sm">주문</span><div class="t">${esc(sp.text)}</div><div class="c">재료: ${costText(sp.cost)}</div>`;
 }
@@ -666,8 +678,8 @@ const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 �
   <p><b>2. 굴림</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요. 유닛 아래 <b>네모 숫자</b>가 이번 턴에 굴린 수예요.</p>
   <p><b>3. 나누기</b> — 네모 숫자를 누르고 적을 누르면, 적 숫자가 그 수로 <b>나눠떨어질 때만</b> 나눠져요.<br>예) 적 24에 6 → 4, 다시 4 → 1(쓰러짐). 24에 5는 안 나눠져요.<br>적 숫자 밑의 <b>= 2³·3</b>은 어떤 수로 나눠지는지 알려 주는 힌트예요.</p>
   <p><b>4. 산판</b> — 굴린 수는 가운데 산판(8칸)에도 쌓여요. 주문과 기술은 산판의 수를 <b>재료로 써서</b>(쓴 수는 사라짐) 효과를 내요.</p>
-  <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. <b>산판 일격 2</b>로 두 수를 더해 공격하세요(6+7=13). 합치기로 큰 수를 만들어 두면 좋아요.</p>
-  <p><b>6. 기술과 AP</b> — 유닛의 기술 버튼은 AP를 써요. AP는 턴마다 1씩 차고 최대 3. 한 턴에 기술 두 번까지(두 번째는 AP 2).</p>
+  <p><b>5. 큰 소수</b> — 13·17 같은 수는 주사위로 안 나와요. 유닛의 빨간 <b>일격</b> 버튼으로 산판의 수를 바꿔 공격하세요. 유닛마다 바꾸는 방식이 달라요(산가지 12+1=13, 주판알 6+7=13, 쌍둥이 소수 11+2=13 …). 합치기로 큰 수를 만들어 두면 좋아요.</p>
+  <p><b>6. 일격·기술과 AP</b> — 일격과 기술은 유닛마다 턴에 1번씩, 버튼에 적힌 만큼 AP를 써요. AP는 첫 턴 2, 턴마다 +2, 최대 5.</p>
   <p><b>7. 적 턴</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 아무도 못 나누면 그냥 지나가고, 내 진영이 비어 있으면 지휘관(♥${HP})이 맞아요.<br><b>🔥 분노</b>: 적마다 분노 조건이 있어요(카드의 빨간 글씨). 조건이 맞으면 카드에 "이번 턴 끝에 분노"가 뜨고, 적 턴에 분노 주사위(큰 합성수)로 한 번 더 공격해요. 분노 주사위는 그때 내 진영의 유닛을 맞힐 수 있는 것으로 정해져요(진영을 바꾸면 달라질 수 있어요).</p>
   <p><b>8. 원정</b> — 3막. 막마다 구역 3곳을 지나 보스. 구역은 후보 3개 중 골라요(가끔 ⚔정예 구역 = 강한 중간 보스 1전투가 섞여요). 직접 고르는 선택권은 3번(정예를 이기면 +1), 없으면 무작위. 이기면 카드 한 장을 덱에 더해요. 마지막은 메르센 군주(3048 = 127·24). 자동 저장돼요.</p>`;
 function showHelp() {

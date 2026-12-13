@@ -4,7 +4,36 @@
  */
 import type { EnemyDef, SpellDef, UnitDef, V4Content, Zone } from "../../core/v4/types";
 
-const U = (u: UnitDef) => u;
+/** 일격 (12.13): 유닛마다 산판의 수를 다르게 바꿔 공격. drop = 예전 기술이 공격이라 일격으로 옮기고 기술은 없앰 */
+type StrikeDef = { strike: UnitDef["strike"]; strikeText: string; strikeAp: number; drop?: boolean };
+const STRIKES: Record<string, StrikeDef> = {
+  sangaji: { strike: { cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "pm" }] }, strikeText: "수 1개 → 그대로 또는 ±1로 공격", strikeAp: 1 },
+  splitter: { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "합성수 1개 → 가장 작은 소인수와 나머지 몫으로 두 번 공격", strikeAp: 2 },
+  abacus: { strike: { cost: { fam: "any", count: 2 }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 2개 → 합으로 공격", strikeAp: 1 },
+  wall: { strike: { cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 1개 → 그대로 공격", strikeAp: 1 },
+  evenknight: { strike: { cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "double" }] }, strikeText: "수 1개 → ×2로 공격", strikeAp: 1, drop: true },
+  doubler: { strike: { cost: { fam: "pow2", count: 2 }, ops: [{ op: "atk", f: "product" }] }, strikeText: "2ⁿ 2개 → 곱으로 공격", strikeAp: 2 },
+  mersenne: { strike: { cost: { fam: "pow2", count: 1 }, ops: [{ op: "atk", f: "minus1" }] }, strikeText: "2ⁿ 1개 → 2ⁿ−1로 공격", strikeAp: 2, drop: true },
+  sieve: { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atk", f: "maxPF" }] }, strikeText: "합성수 1개 → 가장 큰 소인수로 공격", strikeAp: 1 },
+  twin: { strike: { cost: { fam: "prime", count: 1 }, ops: [{ op: "atk", f: "plus2" }] }, strikeText: "소수 p → p+2로 공격", strikeAp: 1, drop: true },
+  euclid: { strike: { cost: { fam: "prime", count: [1, 4] }, ops: [{ op: "atk", f: "productPlus1" }] }, strikeText: "소수 최대 4개 → 곱 + 1로 공격", strikeAp: 3, drop: true },
+  sqshield: { strike: { cost: { fam: "square", count: 1, min: 4 }, ops: [{ op: "atk", f: "sqrt" }] }, strikeText: "제곱수 1개 → 제곱근으로 공격", strikeAp: 1 },
+  pythagoras: { strike: { cost: { fam: "any", count: 2, max: 12 }, ops: [{ op: "atk", f: "sqSum" }] }, strikeText: "수 2개(≤12) a, b → a²+b²로 공격", strikeAp: 2 },
+  lagrange: { strike: { cost: { fam: "square", count: [1, 4] }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "제곱수 최대 4개 → 합으로 공격", strikeAp: 2, drop: true },
+  surveyor: { strike: { cost: { fam: "any", count: 1, max: 15 }, ops: [{ op: "atk", f: "tri" }] }, strikeText: "수 n(≤15) → 삼각수 T(n)로 공격", strikeAp: 1 },
+  pascal: { strike: { cost: { fam: "tri", count: 2 }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "삼각수 2개 → 합으로 공격", strikeAp: 1 },
+  gauss: { strike: { cost: { fam: "tri", count: [1, 3] }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "삼각수 최대 3개 → 합으로 공격", strikeAp: 2, drop: true },
+  rabbit: { strike: { cost: { fam: "fib", count: 1, min: 2 }, ops: [{ op: "atk", f: "nextFib" }] }, strikeText: "피보나치 수 → 다음 피보나치 수로 공격", strikeAp: 1 },
+  lucas: { strike: { cost: { fam: "any", count: 2 }, ops: [{ op: "atk", f: "sumPlus1" }] }, strikeText: "수 2개 → 합 + 1로 공격", strikeAp: 1 },
+  zeckendorf: { strike: { cost: { fam: "fib", count: [1, 5], rule: "zeck" }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "이웃하지 않은 피보나치 여러 개 → 합으로 공격", strikeAp: 2, drop: true },
+  cube: { strike: { cost: { fam: "any", count: 1, min: 2, max: 5 }, ops: [{ op: "atk", f: "cube" }] }, strikeText: "수 n(2~5) → n³로 공격", strikeAp: 2 },
+};
+const U = (u: Omit<UnitDef, "strike" | "strikeText" | "strikeAp">): UnitDef => {
+  const st = STRIKES[u.id];
+  const out: UnitDef = { ...u, strike: st.strike, strikeText: st.strikeText, strikeAp: st.strikeAp };
+  if (st.drop) { delete out.skill; delete out.skillText; }
+  return out;
+};
 export const UNITS: UnitDef[] = [
   U({ id: "sangaji", name: "산가지", fam: "중립", cost: 1, dice: "k@6", diceLabel: "1d6", def: 36,
     skill: { cost: { fam: "any", count: 1 }, ops: [{ op: "rollStep" }] }, skillText: "아무 수 1 → 굴린 값 하나 ±1" }),
@@ -51,8 +80,6 @@ export const UNITS: UnitDef[] = [
 const S = (s: SpellDef) => s;
 export const SPELLS: SpellDef[] = [
   // 12.10 속도 개선: 기본 공격 카드 (시작 덱에 여러 장)
-  S({ id: "boardstrike1", name: "산판 일격 1", role: "공격", cost: { fam: "any", count: 1 }, ops: [{ op: "atk", f: "sum" }], text: "산판의 수 1개로 공격" }),
-  S({ id: "boardstrike2", name: "산판 일격 2", role: "공격", cost: { fam: "any", count: 2 }, ops: [{ op: "atk", f: "sum" }], text: "산판의 수 2개를 더한 값으로 공격" }),
   S({ id: "merge", name: "합치기", role: "짓기", cost: { fam: "any", count: 2 }, ops: [{ op: "addSum" }], text: "두 수의 합을 산판에" }),
   S({ id: "step", name: "한 걸음", role: "짓기", cost: { fam: "any", count: 1 }, ops: [{ op: "step" }], text: "산판의 수 하나 ±1" }),
   S({ id: "nextterm", name: "다음 항", role: "짓기", cost: { fam: "any", count: 1 }, ops: [{ op: "nextTerm" }], text: "산판의 수 하나를 고른 계열의 다음 항으로" }),
@@ -155,7 +182,7 @@ export const BASE: V4Content = {
   enemies: byId(ENEMIES),
   rules: {
     drawPerTurn: 5, handMax: 10, fieldSize: 3, boardSize: 8,
-    ap: { max: 3, gain: 1, skill: [1, 2], redraw: 2 }, redrawCards: 6, commandStart: 10, commanderHit: "empty",
+    ap: { max: 5, gain: 2, start: 2, skill: [], redraw: 2 }, redrawCards: 6, commandStart: 10, commanderHit: "empty",
   },
   // 분노 주사위 풀: 적이 분노에 들어설 때 지금 진영의 유닛을 맞힐 수 있는 것 중 하나를 받는다
   zones: ZONES,
@@ -174,7 +201,7 @@ export const BASE: V4Content = {
     "[9,15,21,35,45]",
     "[12,14,21,24,42]",
   ],
-  starter: ["sangaji", "sangaji", "splitter", "boardstrike1", "boardstrike2", "boardstrike2", "merge", "step", "gcdshield"],
+  starter: ["sangaji", "sangaji", "splitter", "abacus", "merge", "merge", "step", "gcdshield"],
   // 층별 적 조합: 임시값 (열린 질문 6)
   encounters: [
     { floor: 1, kind: "normal", enemies: ["drifter"] },

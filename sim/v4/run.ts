@@ -169,7 +169,7 @@ export const heuristicPicker: Picker = (c, deck, opts, floor, _rng, command) => 
       const fs = faces(u.dice);
       let e = 0;
       for (const d of foes) for (const f of fs) if (f > 1 && d % f === 0) e += Math.log2(f);
-      sc = e / fs.length / foes.length + (u.skill.ops.some((o) => o.op === "atk") ? 0.4 : 0) + 0.15 * famCount(u.fam.slice(0, 2)) - 0.1 * u.cost;
+      sc = e / fs.length / foes.length + 0.4 / u.strikeAp + 0.15 * famCount(u.fam.slice(0, 2)) - 0.1 * u.cost;
       const nu = deck.filter((x) => c.units[x]).length;
       if (nu >= 7) sc -= 0.5;
     } else {

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 /** 무작위 행동으로 규칙 불변식 검사. npx tsx sim/v4/fuzz.ts [전투=3000] */
 import { BASE } from "../../src/data/v4";
-import { attack, createBattle, endTurn, redraw, retreat, summon, skillReady } from "../../src/core/v4/battle";
+import { attack, createBattle, endTurn, redraw, retreat, summon, skillReady, strikeReady } from "../../src/core/v4/battle";
 import { choices, ctxOf, doAct, type Act } from "./bot";
 import { createRng, nextInt } from "../../src/core/rng";
 import type { V4State } from "../../src/core/v4/types";
@@ -51,10 +51,14 @@ for (let b = 0; b < N; b++) {
       else {
         const acts: Act[] = [];
         for (const h of s.hand) { const k = c.spells[h.id]; if (k) for (const ch of choices(c, s, k, ctx).slice(0, 30)) acts.push({ kind: "spell", uid: h.uid, ch }); }
-        for (const u of s.field) if (!skillReady(c, s, u)) for (const ch of choices(c, s, c.units[u.id].skill, ctx).slice(0, 30)) acts.push({ kind: "skill", uid: u.uid, ch });
+        for (const u of s.field) {
+          const d = c.units[u.id];
+          if (d.skill && !skillReady(c, s, u)) for (const ch of choices(c, s, d.skill, ctx).slice(0, 30)) acts.push({ kind: "skill", uid: u.uid, ch });
+          if (!strikeReady(c, s, u)) for (const ch of choices(c, s, d.strike, ctx).slice(0, 30)) acts.push({ kind: "strike", uid: u.uid, ch });
+        }
         if (!acts.length) continue;
         const a = pick(acts);
-        what = a.kind + ":" + (a.kind === "spell" ? s.hand.find((h) => h.uid === a.uid)!.id : a.kind === "skill" ? s.field.find((u) => u.uid === a.uid)!.id : "free");
+        what = a.kind + ":" + (a.kind === "spell" ? s.hand.find((h) => h.uid === a.uid)!.id : a.kind !== "free" ? s.field.find((u) => u.uid === a.uid)!.id : "free");
         doAct(c, s, a, true);
       }
       check(s, deck.length, what);
