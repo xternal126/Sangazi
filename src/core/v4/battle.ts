@@ -579,7 +579,7 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
     if (t.def <= 1) unitFalls(c, s, t, ev);
     return true;
   }
-  if (c.rules.enemyMiss === "subtract" && v > 1) {
+  if (subtracts(c, e) && v > 1) {
     t.def = Math.max(1, t.def - v);
     ev.push({ t: "hit", src: e.uid, target: t.uid, v: -v, def: t.def });
     if (t.def <= 1) unitFalls(c, s, t, ev);
@@ -588,6 +588,9 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
   ev.push({ t: "miss", src: e.uid, target: t.uid, v });
   return false;
 }
+
+/** 이 적은 못 나누면 빼는가 (적 기믹, 또는 규칙으로 전부) */
+export const subtracts = (c: V4Content, e: V4Enemy) => c.rules.enemyMiss === "subtract" || !!c.enemies[e.id].subtract;
 
 /** 적에게 맞아 유닛이 쓰러짐 */
 function unitFalls(c: V4Content, s: V4State, t: V4Unit, ev: V4Event[]) {

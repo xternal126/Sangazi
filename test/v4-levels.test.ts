@@ -64,3 +64,16 @@ describe("적 공격 빼기·관통", () => {
     expect(s.field[0].def).toBe(9);
   });
 });
+
+describe("빼기 기믹", () => {
+  it("subtract가 붙은 적만 뺀다", () => {
+    const c = JSON.parse(JSON.stringify(BASE));
+    expect(c.enemies.lord.subtract).toBe(true);
+    c.units.sangaji.def = 9;
+    c.enemies.x = { id: "x", name: "x", floor: 1, def: 999999, dice: "[4]", diceLabel: "4", subtract: true };
+    const { s } = createBattle(c, { deck: ["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"], enemies: ["x"], seed: 1, commanderHp: 3 });
+    summon(c, s, s.hand[0].uid);
+    endTurn(c, s);
+    expect(s.field[0].def).toBe(5);
+  });
+});

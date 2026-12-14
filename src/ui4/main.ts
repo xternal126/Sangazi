@@ -185,7 +185,7 @@ function addLog(ev: V4Event[], fx = true) {
     let t = "";
     switch (e.t) {
       case "roll": t = `🎲 ${uname(e.uid)} ${e.v}`; break;
-      case "hit": t = `${uname(e.src)} ${e.v}로 ${uname(e.target)} 나눔 → ${e.def}`; break;
+      case "hit": t = e.v < 0 ? `${uname(e.src)} ${uname(e.target)}에서 ${-e.v} 뺌 → ${e.def}` : `${uname(e.src)} ${e.v}로 ${uname(e.target)} 나눔 → ${e.def}`; break;
       case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
       case "kill": t = `✖ 쓰러짐`; break;
       case "commander": t = `지휘관 −${e.dmg}`; break;

@@ -107,6 +107,8 @@ export interface EnemyDef {
   tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
   /** 예고 공격 주기 (rules.omen.every 대신) */
   omen?: number;
+  /** 기믹: 내 유닛을 못 나누면 굴린 수만큼 뺀다 (특정 보스·정예만) */
+  subtract?: boolean;
 }
 
 export interface V4Rules {

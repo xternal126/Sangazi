@@ -13,7 +13,7 @@ import { enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
-  skillReady, strikeReady, summon, useSkill, useStrike,
+  skillReady, strikeReady, subtracts, summon, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { pickEncounter, rewardOptions, upgradable, upgradeAt } from "../core/v4/run";
@@ -29,7 +29,6 @@ import { ROLE_COLOR, spellIcon } from "./icons";
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
 const c = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
 c.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌아오지 않음
-c.rules.enemyMiss = "subtract"; // 적이 못 나누면 굴린 수만큼 빼기 (reports/v4-enemyatk.md)
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -332,7 +331,7 @@ function unitKillRisk(uid: string): number | null {
     aimed = true;
     const one = (dice: string) => {
       const fs = faces(dice);
-      return fs.filter((f) => f > 1 && (t.def === f || (t.def % f !== 0 && t.def - f <= 1))).length / fs.length;
+      return fs.filter((f) => f > 1 && (t.def === f || (subtracts(c, e) && t.def % f !== 0 && t.def - f <= 1))).length / fs.length;
     };
     live *= 1 - one(c.enemies[e.id].dice);
     if (rageReady(c, s, e)) { const d = rageDice(c, s, e); if (d) live *= 1 - one(d); }
@@ -362,7 +361,7 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
     if (st === "enemy") cls += " can";
     if (rg) bottom = `<div class="intent rage">🔥 분노 · ${t ? c.units[t.id].name : "지휘관"}</div>`;
     else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −1</div>`;
-    else if (t) { const p = hitChance(c, s, e, t); bottom = c.rules.enemyMiss === "subtract" ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
+    else if (t) { const p = hitChance(c, s, e, t); bottom = subtracts(c, e) ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
     else bottom = `<div class="intent safe">—</div>`;
   }
   const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
@@ -385,7 +384,7 @@ function unitTile(u: V4State["field"][number], st: Step | null): string {
   });
   if (!u.pending.length) rolls = `<span class="spent">공격 끝</span>`;
   const risk = unitRisk(u.uid);
-  const sub = c.rules.enemyMiss === "subtract";
+  const sub = s.enemies.some((e) => subtracts(c, e) && enemyTarget(c, s, e)?.uid === u.uid);
   const kr = sub ? unitKillRisk(u.uid) : null;
   const bottom = sub ? (kr === null ? `<div class="intent safe">안전</div>` : `<div class="intent ${kr > 0 ? "risk" : "aim"}">🎯 ${kr > 0 ? `쓰러짐 <span class="pct">${Math.round(kr * 100)}%</span>` : "노림"}</div>`)
     : risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">노림 · 못 맞힘</div>`;
@@ -763,7 +762,7 @@ const HELP = `<h2>규칙</h2><div class="help">
   <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(금색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
   <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓여요. 주문·일격·기술은 산판의 수를 <b>재료로 써서</b> 효과를 내요.</p>
   <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
-  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. <b>못 나누면 굴린 수만큼 빼요</b> (1 이하면 쓰러짐, 이번 전투에서 돌아오지 않음). 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
+  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 쓰러진 유닛은 이번 전투에서 돌아오지 않아요. 몇몇 강적은 <b>못 나누면 굴린 수만큼 빼요</b>. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
 
 /* ═════════════ 클릭 한곳에서 ═════════════ */
 
@@ -777,7 +776,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide" data-ov="sword">스물셋 검객과 싸우기 (빼기 기믹)</button><button class="wide" data-ov="lord">메르센 군주와 싸우기 (빼기 기믹)</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
   if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
   if (d.zone !== undefined) { const z = L.opts[+d.zone]; L.zone = z; return startBattle(z.encounters[0], z.kind === "elite" ? "elite" : "battle", `${z.kind === "elite" ? "☠ " : ""}${z.name}`); }
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
@@ -792,6 +791,12 @@ ov.addEventListener("click", (ev) => {
   ov.style.display = "none";
   if (a === "quit") { battleId++; renderTitle(); }
   if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
+  if ((a === "sword" || a === "lord") && L) {
+    // 3막 강적 미리 보기: 지금 덱을 모든 유닛 최고 단계로 바꿔서
+    for (let i = 0; i < L.deck.length; i++) while (c.units[L.deck[i]]?.next) L.deck[i] = c.units[L.deck[i]].next!;
+    L.step = PLAN.length - 1;
+    startBattle([a === "lord" ? "lord" : "sword23"], a === "lord" ? "boss" : "elite", a === "lord" ? "메르센 군주" : "스물셋 검객");
+  }
 });
 
 renderTitle();

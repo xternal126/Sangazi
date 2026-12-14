@@ -4,7 +4,7 @@
  * V = −(적 방어 수 log₂ + 생존 벌점) + 지어서 공격할 잠재력 − 적 위협 + 아군 + 패·AP + 산판 재료
  */
 import {
-  attack, retreat, useFree, enemyTarget, enemyRollCount, omenDue, rageReady, rageDice, endTurn, strikeReady, useStrike, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
+  subtracts, attack, retreat, useFree, enemyTarget, enemyRollCount, omenDue, rageReady, rageDice, endTurn, strikeReady, useStrike, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
 } from "../../src/core/v4/battle";
 import { inFam, BUILD_FAMS } from "../../src/core/v4/nums";
 import { divisors, primeFactors } from "../../src/core/numtheory";
@@ -129,7 +129,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
       for (const f of fs) {
         if (f <= 1) continue;
         if (tt.def % f === 0) { if (!s.shield.some((g) => g % f === 0)) el += lg(f) + (tt.def === f ? kill : 0); }
-        else if (c.rules.enemyMiss === "subtract") el += lg(tt.def) - lg(Math.max(1, tt.def - f)) + (tt.def - f <= 1 ? kill : 0);
+        else if (subtracts(c, e)) el += lg(tt.def) - lg(Math.max(1, tt.def - f)) + (tt.def - f <= 1 ? kill : 0);
       }
       threat += el / fs.length;
     };
