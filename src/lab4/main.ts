@@ -22,12 +22,12 @@ import { primeFactors } from "../core/numtheory";
 import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
 import { BASE } from "../data/v4";
-import { withLevels } from "../data/v4/levels";
+import { shrinkDefs, withLevels } from "../data/v4/levels";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
-const c = withLevels(BASE);
+const c = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";

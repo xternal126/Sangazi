@@ -49,3 +49,13 @@ export function withLevels(base: V4Content, table: Record<string, StrikeLv[]> = 
   }
   return c;
 }
+
+/** 유닛 방어 수 줄이기 (실험): 가장 작은 소인수로 k번 나눈다 (4 미만이 되면 멈춤) */
+export function shrinkDefs(c: V4Content, k: number): V4Content {
+  for (const u of Object.values(c.units)) for (let i = 0; i < k; i++) {
+    let p = 2;
+    while (u.def % p) p++;
+    if (u.def / p >= 4) u.def /= p;
+  }
+  return c;
+}
