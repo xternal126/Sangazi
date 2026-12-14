@@ -4,7 +4,7 @@
  * V = −(적 방어 수 log₂ + 생존 벌점) + 지어서 공격할 잠재력 − 적 위협 + 아군 + 패·AP + 산판 재료
  */
 import {
-  attack, retreat, useFree, enemyTarget, rageReady, rageDice, endTurn, strikeReady, useStrike, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
+  attack, retreat, useFree, enemyTarget, enemyRollCount, omenDue, rageReady, rageDice, endTurn, strikeReady, useStrike, faces, hitChance, lightClone, needs, payOptions, playSpell, skillReady, summon, useSkill, builtValue, redraw,
 } from "../../src/core/v4/battle";
 import { inFam, BUILD_FAMS } from "../../src/core/v4/nums";
 import { divisors, primeFactors } from "../../src/core/numtheory";
@@ -116,6 +116,8 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
   let threat = 0;
   s.enemies.forEach((e, i) => {
     if (defs[i] <= 1) return;
+    // 예고 공격: 이번 내 턴에 깎지 못하면 지휘관이 맞는다
+    if (omenDue(e) && !(e.turnDef !== undefined && defs[i] < e.turnDef)) threat += (W.commander * c.rules.omen!.dmg) / Math.max(1, s.commander.hp - c.rules.omen!.dmg + 1);
     const t = enemyTarget(c, s, e);
     if (!t) { if (!s.field.length || c.rules.commanderHit === "noTarget") threat += W.commander / Math.max(1, s.commander.hp); return; }
     const strike = (dice: string) => {
@@ -126,7 +128,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
       for (const f of fs) if (f > 1 && tt.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (tt.def === f ? W.allyAlive : 0);
       threat += el / fs.length;
     };
-    strike(c.enemies[e.id].dice);
+    for (let k = 0; k < enemyRollCount(c, e.id); k++) strike(c.enemies[e.id].dice);
     const ee = { ...e, def: defs[i] };
     const rd = rageReady(c, s, ee) ? rageDice(c, s, ee) : null;
     if (rd) strike(rd);

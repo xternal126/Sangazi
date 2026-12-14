@@ -101,6 +101,8 @@ export interface EnemyRage { when: RageWhen; dice?: string }
 export interface EnemyDef {
   id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
   tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
+  /** 예고 공격 주기 (rules.omen.every 대신) */
+  omen?: number;
 }
 
 export interface V4Rules {
@@ -112,6 +114,10 @@ export interface V4Rules {
   commanderHit?: "empty" | "noTarget";
   /** 턴 시작에 유닛마다 굴리는 횟수 (기본 1) */
   rollsPerUnit?: number;
+  /** 예고 공격: 적마다 every 적 차례마다 진영을 무시하고 지휘관 −dmg. 그 내 턴에 그 적의 방어 수를 깎으면 저지 */
+  omen?: { every: number; dmg: number };
+  /** 적 한 마리가 적 차례에 굴리는 횟수 (기본 1). 정예·보스는 따로 */
+  enemyRolls?: { normal: number; elite: number; boss: number };
   /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */
   freeCast?: Castable & { name: string; text: string };
 }
@@ -139,7 +145,7 @@ export interface Zone {
 export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 방어 수 (전투 안에서만) */ def?: number }
 export interface Pending { v: number; ref?: number }
 export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
-export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean; /** 지난 적 턴에 굴린 수 (분노 포함) */ rolled?: number[] }
+export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean; /** 지난 적 턴에 굴린 수 (분노 포함) */ rolled?: number[]; /** 예고 공격까지 남은 적 차례 (1 = 이번 적 차례) */ omen?: number }
 export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean }
 
 export interface V4State {
@@ -161,7 +167,7 @@ export interface V4State {
   shield: number[];      // 이번 턴 공약수 방패
   tauntUid: string | null;
   eraser: number;
-  stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number; rages?: number; unitsLost?: number };
+  stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number; rages?: number; unitsLost?: number; omens?: number; omensBlocked?: number };
   /** 전투 시작 때 적 수 (분노 조건 alone) */
   enemyStart?: number;
 }
@@ -191,4 +197,5 @@ export type V4Event =
   | { t: "info"; text: string }
   | { t: "rage"; src: string }
   | { t: "turn"; n: number }
-  | { t: "eroll"; src: string; v: number; rage?: boolean };
+  | { t: "eroll"; src: string; v: number; rage?: boolean }
+  | { t: "omen"; src: string; blocked: boolean; dmg: number };

@@ -23,7 +23,7 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
     rng, turn: 0, phase: "player",
     commander: { hp: o.commanderHp, maxHp: o.commanderHp },
     draw: shuffle(rng, cards), hand: [], discard: [],
-    field: [], enemies: o.enemies.map((id, i) => ({ uid: "e" + i, id, def: c.enemies[id].def, maxDef: c.enemies[id].def })),
+    field: [], enemies: o.enemies.map((id, i) => ({ uid: "e" + i, id, def: c.enemies[id].def, maxDef: c.enemies[id].def, omen: omenEvery(c, id) ? omenEvery(c, id)! + i : undefined })),
     board: [], nextId: 1, ap: 0, skillsUsed: 0, skillUnits: [], once: [], battleOnce: [], shield: [], tauntUid: null, eraser: 0,
     stats: { built: 0, builtHits: 0, rollHits: 0, rolls: 0, commanderHits: 0 },
   };
@@ -40,6 +40,23 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
   s.enemyStart = s.enemies.length;
   startTurn(c, s, ev);
   return { s, ev };
+}
+
+/** 예고 공격 주기 (없으면 null) */
+export function omenEvery(c: V4Content, id: string): number | null {
+  if (!c.rules.omen) return null;
+  return c.enemies[id].omen ?? c.rules.omen.every;
+}
+/** 이번 적 차례에 예고 공격이 나가는가 (저지 여부는 따로) */
+export const omenDue = (e: V4Enemy) => e.omen === 1;
+/** 이번 내 턴에 그 적의 방어 수를 깎아 저지했는가 */
+export const omenBlocked = (e: V4Enemy) => e.turnDef !== undefined && e.def < e.turnDef;
+/** 적 한 마리의 적 차례 굴림 횟수 */
+export function enemyRollCount(c: V4Content, id: string): number {
+  const r = c.rules.enemyRolls;
+  if (!r) return 1;
+  const t = c.enemies[id].tier;
+  return t === "boss" ? r.boss : t === "elite" ? r.elite : r.normal;
 }
 
 export const clone = (s: V4State): V4State => JSON.parse(JSON.stringify(s));
@@ -648,7 +665,27 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
     enemyGimmick(c, s, e, ev);
     const d = c.enemies[e.id];
     e.rolled = [];
-    e.missed = !enemyStrike(c, s, e, d.dice, ev);
+    // 예고 공격: 진영을 무시하고 지휘관을 친다. 이번 턴에 방어 수를 깎였으면 저지
+    if (e.omen !== undefined) {
+      if (e.omen <= 1) {
+        const blocked = omenBlocked(e);
+        const dmg = c.rules.omen!.dmg;
+        ev.push({ t: "omen", src: e.uid, blocked, dmg });
+        s.stats.omens = (s.stats.omens ?? 0) + 1;
+        if (blocked) s.stats.omensBlocked = (s.stats.omensBlocked ?? 0) + 1;
+        else {
+          s.commander.hp -= dmg;
+          s.stats.commanderHits++;
+          ev.push({ t: "commander", dmg });
+          checkEnd(s);
+          if (s.phase !== "player") break;
+        }
+        e.omen = omenEvery(c, e.id)!;
+      } else e.omen--;
+    }
+    let anyHit = false;
+    for (let k = 0; k < enemyRollCount(c, e.id) && s.phase === "player"; k++) anyHit = enemyStrike(c, s, e, d.dice, ev) || anyHit;
+    e.missed = !anyHit;
     const rd = s.phase === "player" ? rage.get(e.uid) : null;
     if (rd) {
       ev.push({ t: "rage", src: e.uid });
