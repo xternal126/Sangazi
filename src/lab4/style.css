@@ -359,3 +359,20 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .fc.upg .ln.now{color:#fff0cc}
 .fc.upg .ln.now .k{box-shadow:0 0 8px rgba(226,176,74,.5)}
 .intent.aim{background:#2a2218;color:#c9a46a}
+/* 알림 팝업 */
+#pop{position:fixed;inset:0;z-index:60;display:none;justify-content:center;pointer-events:auto}
+#pop.modal{align-items:center;background:rgba(8,6,4,.72)}
+#pop.toastp{align-items:flex-start;inset:auto 0 auto 0;top:64px;pointer-events:auto}
+#pop .pb{width:min(380px,92vw);background:linear-gradient(170deg,#3a1d16,#1f1210);border:1.5px solid var(--red);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:popin .25s ease-out}
+#pop.toastp .pb{border-color:#ff7a3c;background:linear-gradient(170deg,#4a2010,#26120a);box-shadow:0 0 22px rgba(255,110,40,.35)}
+@keyframes popin{from{transform:translateY(-10px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+#pop .pk{font-family:var(--serif);font-weight:900;font-size:18px;color:#ffb3a5;text-align:center;margin-bottom:8px}
+#pop .pe{margin:8px 0;padding:8px 0;border-top:1px solid #fff1}
+#pop .pe:first-of-type{border-top:none}
+#pop .pn{font-weight:900;font-size:15px}
+#pop .pn small{color:var(--dim);font-weight:600;margin-left:4px}
+#pop ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5}
+#pop li.rg{color:#ffb27a}
+#pop .pd{font-size:13px;color:#f5d2b8;margin-top:4px}
+#pop .pt{font-size:11px;color:var(--dim);text-align:right;margin-top:4px}
+#pop button{margin-top:10px}

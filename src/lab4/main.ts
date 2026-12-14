@@ -202,9 +202,85 @@ function startBattle(enemies: string[], k: Kind, name: string) {
   selHand = null;
   document.body.className = k === "battle" ? "" : k;
   addLog(r.ev);
+  popSeen = new Set();
   render();
   scrollTo(0, 0);
 }
+
+/* ── 알림 팝업: 전투 시작 때 기믹, 분노 임박 ── */
+let popSeen = new Set<string>();
+let popTimer = 0;
+const FAM_KO: Record<string, string> = { square: "제곱수", tri: "삼각수", fib: "피보나치 수", pow2: "2ⁿ", prime: "소수" };
+/** 적 기믹을 풀어 쓴 문장들 */
+function gimmickLines(id: string): string[] {
+  const d = c.enemies[id];
+  const out: string[] = [];
+  const g = d.gimmick;
+  if (g?.kind === "growEvery") out.push(`<b>${g.every}턴마다</b> 방어 수 <b>×${g.mul}</b> (원래 값까지) — 그 전에 깎아 두세요`);
+  if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b> 방어 수 × 그 곱만큼 회복 (원래 값까지)`);
+  if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
+  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목해 산판의 그 계열 수를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")})`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (d.subtract) out.push(`<b>못 나누면 굴린 수만큼 뺌</b> — 1 이하가 되면 유닛이 쓰러짐`);
+  return out;
+}
+/** 다음 적 차례(들)에 분노할 적: [적, 이번 차례인가] */
+function rageSoon(): [V4State["enemies"][number], boolean][] {
+  const out: [V4State["enemies"][number], boolean][] = [];
+  for (const e of s.enemies) {
+    const r = c.enemies[e.id].rage;
+    if (!r || e.def <= 1) continue;
+    if (rageReady(c, s, e)) out.push([e, true]);
+    else if (r.when.kind === "every" && (s.turn + 1) % r.when.n === 0) out.push([e, false]);
+    else if (r.when.kind === "full" && s.board.length >= c.rules.boardSize - 1) out.push([e, false]);
+    else if (r.when.kind === "low" && e.def <= e.maxDef * r.when.frac * 4 && e.def > e.maxDef * r.when.frac) out.push([e, false]);
+  }
+  return out;
+}
+function soonWhy(e: V4State["enemies"][number]): string {
+  const w = c.enemies[e.id].rage!.when;
+  if (w.kind === "every") return "<b>다음 턴</b>에 분노해요";
+  if (w.kind === "full") return "산판이 <b>한 칸</b> 남았어요 — 가득 차면 분노";
+  if (w.kind === "low") return `방어 수가 원래의 <b>1/${Math.round(1 / w.frac)}</b>에 가까워요 — 더 깎으면 분노`;
+  return "곧 분노할 것 같아요";
+}
+function schedulePopups() {
+  if (locked || cast || s.phase !== "player") return;
+  clearTimeout(popTimer);
+  const id = battleId;
+  popTimer = window.setTimeout(() => {
+    if (id !== battleId || locked || s.phase !== "player" || ov.style.display === "block") return;
+    // 1) 전투 시작: 기믹 있는 적
+    if (!popSeen.has("intro")) {
+      popSeen.add("intro");
+      const ids = [...new Set(s.enemies.map((e) => e.id))].filter((x) => gimmickLines(x).length);
+      if (ids.length) {
+        openPop(`<div class="pk">⚠ 특수 능력</div>${ids.map((x) => { const d = c.enemies[x];
+          return `<div class="pe"><div class="pn">${esc(d.name)} <small>${d.def}${fac(d.def) ? " = " + fac(d.def) : ""}</small></div><ul>${gimmickLines(x).map((t) => `<li>${t}</li>`).join("")}${d.rage ? `<li class="rg">🔥 ${esc(rageText(d.rage))}</li>` : ""}</ul></div>`; }).join("")}
+          <button class="pri wide" data-pop="close">알겠어요</button>`, true);
+        return;
+      }
+    }
+    // 2) 분노 임박 (적·턴·단계마다 한 번)
+    const soon = rageSoon().filter(([e, now]) => !popSeen.has(`${e.uid}:${s.turn}:${now}`) && !(now ? false : popSeen.has(`${e.uid}:${s.turn}:true`)));
+    if (soon.length) {
+      for (const [e, now] of soon) popSeen.add(`${e.uid}:${s.turn}:${now}`);
+      openPop(soon.map(([e, now]) => { const d = c.enemies[e.id]; const rd = now ? rageDice(c, s, e) : null;
+        return `<div class="pe rage"><div class="pn">🔥 ${esc(d.name)} ${now ? "<b>이번 적 차례에 분노!</b>" : soonWhy(e)}</div><div class="pd">${esc(rageText(d.rage!))}${rd ? ` · 분노 주사위 <b>${faces(rd).join("·")}</b>` : ""}</div></div>`; }).join(""), false);
+    }
+  }, remaining() + 150);
+}
+function openPop(html: string, modal: boolean) {
+  let el = document.getElementById("pop");
+  if (!el) { el = document.createElement("div"); el.id = "pop"; document.body.appendChild(el); el.addEventListener("click", () => closePop()); }
+  el.className = modal ? "modal" : "toastp";
+  el.innerHTML = `<div class="pb">${html}${modal ? "" : '<div class="pt">눌러서 닫기</div>'}</div>`;
+  el.style.display = "flex";
+  sfx(modal ? "turn" : "deny");
+  clearTimeout(popClose);
+  if (!modal) popClose = window.setTimeout(closePop, 3500);
+}
+let popClose = 0;
+function closePop() { const el = document.getElementById("pop"); if (el) el.style.display = "none"; }
 
 function addLog(ev: V4Event[], fx = true) {
   if (fx) enqueue(ev);
@@ -562,6 +638,7 @@ function render() {
   if (h2) h2.scrollLeft = sx;
   flush(mineBanner);
   mineBanner = false;
+  schedulePopups();
 }
 
 /* ═════════════ 입력 ═════════════ */
