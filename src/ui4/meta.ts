@@ -55,9 +55,9 @@ export function freshMeta(c: V4Content): Meta {
   for (const id of c.starter) owned[id] = (owned[id] ?? 0) + 1;
   return { v: META_VERSION, points: 0, owned, deck: [...c.starter], runs: 0, wins: 0, best: 0 };
 }
-export function loadMeta(c: V4Content): Meta {
+export function loadMeta(c: V4Content, key = META_KEY): Meta {
   try {
-    const d = JSON.parse(localStorage.getItem(META_KEY) ?? "null") as Meta | null;
+    const d = JSON.parse(localStorage.getItem(key) ?? "null") as Meta | null;
     if (d && d.v === META_VERSION) {
       // 없어진 카드 정리, 시작 덱이 기본 카드를 잃지 않게
       const known = (id: string) => !!(c.units[id] || c.spells[id]);
@@ -70,8 +70,8 @@ export function loadMeta(c: V4Content): Meta {
   } catch { /* 깨진 저장 */ }
   return freshMeta(c);
 }
-export function saveMeta(m: Meta) {
-  try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch { /* 저장 불가 */ }
+export function saveMeta(m: Meta, key = META_KEY) {
+  try { localStorage.setItem(key, JSON.stringify(m)); } catch { /* 저장 불가 */ }
 }
 
 /** 시작 덱이 쓸 수 없으면 이유 */
@@ -94,10 +94,11 @@ export const RARITY_NAME = ["보통", "고급", "희귀"];
 const RARITY_W = [70, 24, 6];
 
 /** 카드 팩 열기 (Math.random). 포인트가 모자라면 null */
-export function openPack(c: V4Content, m: Meta): string[] | null {
+export function openPack(c: V4Content, m: Meta, key = META_KEY): string[] | null {
   if (m.points < PACK_PRICE) return null;
   m.points -= PACK_PRICE;
-  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  // 강화된 단계 카드(base 있음)는 팩에서 안 나온다
+  const pool = [...Object.keys(c.units).filter((id) => !c.units[id].base), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
   const out: string[] = [];
   for (let i = 0; i < PACK_SIZE; i++) {
     let r = Math.random() * 100;
@@ -108,6 +109,6 @@ export function openPack(c: V4Content, m: Meta): string[] | null {
     out.push(id);
     m.owned[id] = (m.owned[id] ?? 0) + 1;
   }
-  saveMeta(m);
+  saveMeta(m, key);
   return out;
 }

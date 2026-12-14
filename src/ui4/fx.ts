@@ -82,6 +82,10 @@ export function flush(mine = false) {
         t += enemySide ? 380 : 260;
         break;
       }
+      case "evade":
+        at(t, () => { spawn("pop miss", rectOf(e.target), `회피!`, 900); sfx("miss"); bump(e.target, "bump"); });
+        t += 300;
+        break;
       case "miss":
         if (e.src.startsWith("e")) {
           if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }

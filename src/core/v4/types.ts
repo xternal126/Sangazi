@@ -128,6 +128,19 @@ export interface V4Rules {
   enemyMiss?: "none" | "subtract";
   /** 적이 유닛을 쓰러뜨리면 지휘관도 −1 (관통) */
   pierce?: boolean;
+  // ── 공리를 포기하면 켜지는 규칙 (docs/axioms.md) ──
+  /** 등호 성립: 적의 두 번째부터의 굴림은 산판에 쌓이지 않음 */
+  extraRollsOffBoard?: boolean;
+  /** 연속성: 분노 조건이 한 단계 쉬워짐 */
+  rageEasy?: boolean;
+  /** 닫힘: 적 턴이 끝날 때 산판의 무작위 수 1개 삭제 (고정 수 제외) */
+  leak?: boolean;
+  /** 배중률: 나눠떨어져도 이 확률로 빗나감 (내 공격) */
+  evade?: number;
+  /** 항등원: 유닛이 1을 굴리면 산판에 안 쌓이고 버려짐 */
+  dropOnes?: boolean;
+  /** 코시 수렴: 이번 내 턴에 안 맞은 적은 가장 작은 소인수만큼 방어 수 ×(원래 값까지) */
+  regen?: boolean;
   /** 적 한 마리가 적 차례에 굴리는 횟수 (기본 1). 정예·보스는 따로 */
   enemyRolls?: { normal: number; elite: number; boss: number };
   /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */
@@ -199,6 +212,7 @@ export interface Choice {
 export type V4Event =
   | { t: "roll"; uid: string; v: number }
   | { t: "hit"; src: string; target: string; v: number; def: number; built?: boolean }
+  | { t: "evade"; src: string; target: string; v: number }
   | { t: "miss"; src: string; target: string; v: number }
   | { t: "kill"; target: string }
   | { t: "add"; n: number }

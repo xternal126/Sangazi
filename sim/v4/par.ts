@@ -4,11 +4,12 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { BASE, adjusted } from "../../src/data/v4";
 import { withLevels } from "../../src/data/v4/levels";
+import { withRules } from "../../src/data/v4/axioms";
 import type { V4Content } from "../../src/core/v4/types";
 import { heuristicPicker, simRun, type RunLog, type Picker } from "./run";
 import { valuePicker } from "./picker";
 
-export interface Job { set: string; from: number; to: number; hp: number; extra?: string[]; picker?: string; patch?: string; upgrade?: "zone" | "elite" | "none" }
+export interface Job { set: string; from: number; to: number; hp: number; extra?: string[]; picker?: string; patch?: string; upgrade?: "zone" | "elite" | "none"; diff?: string; axioms?: string[] }
 
 export function contentOf(set: string): V4Content {
   const c = set === "adj" ? adjusted() : set === "upg" ? withLevels(BASE) : JSON.parse(JSON.stringify(BASE));
@@ -20,8 +21,9 @@ export function contentOf(set: string): V4Content {
 export type Slim = Pick<RunLog, "won" | "battlesWon" | "floor" | "deck" | "battles">;
 
 export function runJob(j: Job): Slim[] {
-  const c = contentOf(j.set);
+  let c = contentOf(j.set);
   if (j.patch) Function("c", j.patch)(c);
+  if (j.diff || j.axioms) c = withRules(c, j.diff ?? "easy", j.axioms ?? []);
   const picker: Picker = j.picker === "value" ? valuePicker(j.set) : heuristicPicker;
   const metrics = { actions: {}, redraws: 0 };
   const out: Slim[] = [];

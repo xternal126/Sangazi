@@ -2,7 +2,7 @@
  * v4 전투: 나누기 공격. 방어 수가 곧 생명이고 1이 되면 쓰러진다.
  * 턴 시작에 진영 전체를 굴리고(산판에 들어감), 각 굴린 값으로 적 하나를 나눈다.
  */
-import { createRng, nextInt, shuffle } from "../rng";
+import { createRng, nextFloat, nextInt, shuffle } from "../rng";
 import { isPrime, isPow2, isSquare, isCube, isTriangular, isFibonacci, divisors, primeFactors } from "../numtheory";
 import { facesOf, gcdAll, inFam, lcm, lucasSplit, nextPrime, nextTerm, tri, zeckendorfOk, FIB, BUILD_FAMS } from "./nums";
 import type { AtkF, Card, Castable, Choice, Cost, EnemyRage, Num, Op, V4Content, V4Enemy, V4Event, V4State, V4Unit } from "./types";
@@ -98,8 +98,10 @@ function rollUnit(c: V4Content, s: V4State, u: V4Unit, ev: V4Event[]) {
   const fs = faces(c.units[u.id].dice);
   const v = fs[s.rng.dice?.length ? fs.indexOf(s.rng.dice.shift()!) : nextInt(s.rng, fs.length)] ?? fs[0];
   ev.push({ t: "roll", uid: u.uid, v });
-  const ref = place(c, s, v, "ally", ev);
-  u.pending = [{ v, ref }];
+  if (v === 1 && c.rules.dropOnes) {
+    u.pending = [];
+    ev.push({ t: "info", text: "1은 버려짐 (항등원 포기)" });
+  } else u.pending = [{ v, ref: place(c, s, v, "ally", ev) }];
   u.attacked = false;
   s.stats.rolls++;
   const p = c.units[u.id].passive;
@@ -184,6 +186,10 @@ export function retreat(c: V4Content, s: V4State, unitUid: string): string | nul
 
 // ── 공격 판정 ──
 function dealTo(c: V4Content, s: V4State, e: V4Enemy, v: number, src: string, ev: V4Event[], built: boolean, owner?: V4Unit) {
+  if (v > 1 && Number.isInteger(v) && e.def % v === 0 && c.rules.evade && nextFloat(s.rng) < c.rules.evade) {
+    ev.push({ t: "evade", src, target: e.uid, v });
+    return;
+  }
   if (v > 1 && Number.isInteger(v) && e.def % v === 0) {
     e.def /= v;
     ev.push({ t: "hit", src, target: e.uid, v, def: e.def, built });
@@ -519,14 +525,15 @@ export function rageReady(c: V4Content, s: V4State, e: V4Enemy): boolean {
   const r = c.enemies[e.id].rage;
   if (!r || e.def <= 1) return false;
   const w = r.when;
+  const ez = c.rules.rageEasy ? 1 : 0;
   switch (w.kind) {
     case "hit": return e.turnDef !== undefined && e.def < e.turnDef;
     case "miss": return !!e.missed;
-    case "low": return e.def <= e.maxDef * w.frac;
-    case "full": return s.board.length >= c.rules.boardSize;
-    case "every": return s.turn % w.n === 0;
+    case "low": return e.def <= e.maxDef * w.frac * (ez ? 4 : 1);
+    case "full": return s.board.length >= c.rules.boardSize - ez;
+    case "every": return s.turn % Math.max(1, w.n - ez) === 0;
     case "alone": return (s.enemyStart ?? 1) > 1 && s.enemies.length === 1;
-    case "divs": return s.board.filter((b) => b.n > 1 && e.def % b.n === 0).length >= w.n;
+    case "divs": return s.board.filter((b) => b.n > 1 && e.def % b.n === 0).length >= w.n - ez;
   }
 }
 /** 분노 주사위: 적에 정해진 것이 있으면 그것, 없으면 풀에서 지금 진영의 유닛을 맞힐 수 있는 것 중 하나.
@@ -553,13 +560,13 @@ export function rageText(r: EnemyRage): string {
 }
 
 /** 적의 공격 한 번. 맞혔으면 true */
-function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4Event[], rage = false): boolean {
+function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4Event[], rage = false, onBoard = true): boolean {
   const fs = faces(dice);
   const t = enemyTarget(c, s, e, dice);
   const v = fs[nextInt(s.rng, fs.length)];
   (e.rolled ??= []).push(v);
   ev.push({ t: "eroll", src: e.uid, v, rage });
-  place(c, s, v, "enemy", ev);
+  if (onBoard) place(c, s, v, "enemy", ev);
   if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
     ev.push({ t: "info", text: "맞힐 유닛 없음" });
     return false;
@@ -680,6 +687,13 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
   // 적 턴 (분노 여부는 적 턴이 시작될 때 정한다)
   // 분노 주사위도 이때(내 턴 끝 진영 기준) 정한다 → 화면 미리보기와 같음
   const rage = new Map(s.enemies.filter((e) => rageReady(c, s, e)).map((e) => [e.uid, rageDice(c, s, e)]));
+  if (c.rules.regen)
+    for (const e of s.enemies)
+      if (e.turnDef !== undefined && e.def >= e.turnDef && e.def < e.maxDef) {
+        const p = primeFactors(e.def)[0] ?? 2;
+        e.def = Math.min(e.maxDef, e.def * p);
+        ev.push({ t: "heal", target: e.uid, def: e.def });
+      }
   for (const e of [...s.enemies]) {
     if (s.phase !== "player") break;
     enemyGimmick(c, s, e, ev);
@@ -704,7 +718,7 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
       } else e.omen--;
     }
     let anyHit = false;
-    for (let k = 0; k < enemyRollCount(c, e.id) && s.phase === "player"; k++) anyHit = enemyStrike(c, s, e, d.dice, ev) || anyHit;
+    for (let k = 0; k < enemyRollCount(c, e.id) && s.phase === "player"; k++) anyHit = enemyStrike(c, s, e, d.dice, ev, false, k === 0 || !c.rules.extraRollsOffBoard) || anyHit;
     e.missed = !anyHit;
     const rd = s.phase === "player" ? rage.get(e.uid) : null;
     if (rd) {
@@ -712,6 +726,10 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
       s.stats.rages = (s.stats.rages ?? 0) + 1;
       enemyStrike(c, s, e, rd, ev, true);
     }
+  }
+  if (s.phase === "player" && c.rules.leak) {
+    const ix = s.board.map((b, i) => (b.pin ? -1 : i)).filter((i) => i >= 0);
+    if (ix.length) burnIdx(s, [ix[nextInt(s.rng, ix.length)]], ev, "leak");
   }
   if (s.phase === "player") startTurn(c, s, ev);
   return ev;

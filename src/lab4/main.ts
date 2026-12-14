@@ -18,18 +18,24 @@ import {
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { ACT_PLAN, ACTS, pickEncounter, rewardOptions, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../core/v4/run";
-import { createRng, nextInt, type Rng } from "../core/rng";
+import { createRng, nextFloat, nextInt, type Rng } from "../core/rng";
 import { primeFactors } from "../core/numtheory";
 import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
 import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
+import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../data/v4/axioms";
+import { DECK_MAX, DECK_MIN, PACK_PRICE, PACK_SIZE, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
-const c = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
-c.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌아오지 않음
+const LAB_BASE = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
+LAB_BASE.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌아오지 않음
+/** 지금 런의 로스터: 난이도·포기한 공리를 적용한 것 (withRules) */
+let c = LAB_BASE;
+const CARDS_KEY = "sangazi_lab_cards";
+let cards: CardMeta = loadCards(LAB_BASE, CARDS_KEY);
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -49,27 +55,20 @@ interface Lab {
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
   screen: Screen; practice?: boolean;
   /** 난이도 id, 최종 우두머리 적 id */ diff: string; boss: string;
+  /** 포기한 공리 id, 점수 기록 */ axioms: string[]; rec: RunRecord;
 }
+const gave = (id: string) => !!L?.axioms?.includes(id);
 let L: Lab;
-/** 난이도: 지휘관 생명 (reports/v4-bosses.md) */
-const DIFFS = [
-  { id: "easy", name: "쉬움", hp: 9, rolls: [1, 1, 1], text: "지휘관 ♥9" },
-  { id: "normal", name: "보통", hp: 5, rolls: [1, 1, 1], text: "지휘관 ♥5" },
-  { id: "hard", name: "어려움", hp: 3, rolls: [1, 2, 2], text: "지휘관 ♥3 · 정예·우두머리가 두 번 공격" },
-  { id: "hell", name: "지옥", hp: 1, rolls: [2, 2, 2], text: "지휘관 ♥1 · 모든 적이 두 번 공격" },
-];
-const diffOf = (id: string) => DIFFS.find((d) => d.id === id) ?? DIFFS[2];
-/** 난이도 규칙을 로스터에 (적 굴림 횟수) */
-function applyDiff(id: string) {
-  const [normal, elite, boss] = diffOf(id).rolls;
-  c.rules.enemyRolls = { normal, elite, boss };
-}
+const diffOf = (id: string) => DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[1];
+const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` · 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${d.minWeight} 이상 포기`; };
+/** 런의 로스터를 다시 만든다 */
+function useRules(diff: string, axioms: string[]) { c = withRules(LAB_BASE, diff, axioms); }
 
 /* ── 기록: 열린 최종 우두머리, 난이도별로 깬 우두머리 (원정과 따로 저장) ── */
 const META_KEY = "sangazi_lab_meta";
-interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string }
+interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string; axioms: string[] }
 function loadMeta(): Meta {
-  const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0] };
+  const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0], axioms: [] };
   try { const j = JSON.parse(localStorage.getItem(META_KEY) ?? "null"); if (j?.v === 1) return { ...def, ...j }; } catch { /* 없음 */ }
   return def;
 }
@@ -90,8 +89,9 @@ const SAVE_VER = 1;
 function newLab() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
   const hp = diffOf(meta.diff).hp;
-  applyDiff(meta.diff);
-  L = { rng: createRng(seed), deck: [...c.starter], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss };
+  useRules(meta.diff, meta.axioms);
+  cards = loadCards(LAB_BASE, CARDS_KEY);
+  L = { rng: createRng(seed), deck: [...cards.deck], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss, axioms: [...meta.axioms], rec: emptyRecord() };
   showUpgrade();
 }
 const zoneOf = (id?: string) => (id ? c.zones!.find((z) => z.id === id) : undefined);
@@ -133,7 +133,7 @@ function battleWon() {
   if (boss) L.command += 3;
   if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
-  L.opts = rewardOptions(c, L.rng);
+  L.opts = rewardOptions(c, L.rng, gave("peano") ? 2 : 3);
   L.screen = "reward";
   saveLab();
   renderReward();
@@ -149,7 +149,7 @@ function afterReward() {
     L.slot = 0;
     L.act++;
     L.picked = [];
-    const heal = Math.ceil((L.maxHp - L.hp) / 2);
+    const heal = gave("meanvalue") ? 0 : Math.ceil((L.maxHp - L.hp) / 2);
     L.hp += heal;
     if (heal) toast(`${L.act}막으로 · 지휘관 ♥${heal} 회복`);
   }
@@ -184,7 +184,9 @@ function resumeLab() {
   const sv = loadSave();
   if (!sv) return renderTitle();
   L = sv.L;
-  applyDiff(L.diff);
+  L.axioms ??= [];
+  L.rec ??= emptyRecord();
+  useRules(L.diff, L.axioms);
   if (L.screen === "battle" && sv.s) {
     s = sv.s; kind = sv.kind; encName = sv.encName;
     battleId++; log = []; selRoll = null; cast = null; inspect = null; selHand = null; locked = false;
@@ -271,14 +273,15 @@ function renderTitle() {
     <div class="menu">
       ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
       <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
-      <div class="seg diff">${DIFFS.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<small>♥${d.hp}</small></button>`).join("")}</div>
-      <div class="dtx">${diffOf(meta.diff).text}</div>
+      <div class="seg diff">${DIFFICULTIES.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<small>♥${d.hp}</small></button>`).join("")}</div>
+      <div class="dtx">${diffText(meta.diff)}</div>
       <div class="bosses"><div class="bl">최종 우두머리</div>${FINAL_BOSSES.map((id, i) => {
-        const open = i < meta.unlocked, e = c.enemies[id];
-        const marks = DIFFS.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·");
+        const open = i < meta.unlocked, e = LAB_BASE.enemies[id];
+        const marks = DIFFICULTIES.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·");
         return open ? `<button class="bo${meta.boss === id ? " on" : ""}" data-boss="${id}">${lock(e.def, RED, "n")}<span><b>${e.name}</b><small>${marks ? `깬 난이도: ${marks}` : "아직 못 깸"}</small></span></button>`
           : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
       }).join("")}</div>
+      <div class="seg"><button data-go="shop">상점<small>${cards.points}포인트</small></button><button data-go="coll">카드함 · 시작 덱<small>${cards.deck.length}장</small></button></div>
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     </div>
@@ -436,6 +439,7 @@ function addLog(ev: V4Event[], fx = true) {
     switch (e.t) {
       case "hit": t = e.v < 0 ? `<b>${uname(e.src)}</b> ${uname(e.target)}에서 ${-e.v} 뺌 → <b>${e.def}</b>` : `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
       case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
+      case "evade": t = `${uname(e.target)}이(가) ${e.v}를 피함 (배중률 포기)`; break;
       case "kill": t = e.target.startsWith("u") && c.rules.fallen === "gone" ? `✝ 유닛 쓰러짐 — 이번 전투에서 돌아오지 않음` : `✖ 쓰러짐`; break;
       case "commander": t = `<b class="hitc">지휘관 −${e.dmg}</b>`; break;
       case "blocked": t = `방패가 ${e.v}를 막음`; break;
@@ -516,6 +520,20 @@ function afterBattle() {
   battleId++;
   document.querySelector(".fxl")?.replaceChildren(); // 남은 연출 지우기
   locked = false;
+  if (!L.practice) {
+    const r = L.rec;
+    r.battles++; r.turns += s.turn; r.unitsLost += s.stats.unitsLost ?? 0;
+    r.damage += Math.max(0, L.hp - Math.max(0, s.commander.hp));
+    r.kills += (s.enemyStart ?? 0) - s.enemies.length;
+    if (s.phase === "won") { if (kind === "elite") r.elites++; if (kind === "boss") r.bosses++; }
+    // 역원의 존재 포기: 쓰러진 유닛은 덱에서 영구히 빠짐 (카드 uid = 덱 자리 + 1)
+    if (gave("inverse") && s.fallen?.length) {
+      const gone = new Set(s.fallen.map((f) => f.uid - 1));
+      const names = s.fallen.map((f) => c.units[f.id]?.name ?? f.id);
+      L.deck = L.deck.filter((_, i) => !gone.has(i));
+      if (s.phase === "won") toast(`영구히 잃음: ${names.join(", ")}`);
+    }
+  }
   L.hp = Math.max(0, s.commander.hp);
   document.body.className = "";
   if (L.practice) return renderEnd(s.phase === "won");
@@ -960,7 +978,10 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
   };
   rewardHandler = (el) => {
     if (el.dataset.pickU !== undefined) { pick = +el.dataset.pickU; draw(); return; }
-    if (el.dataset.up !== undefined && pick >= 0) { upgradeAt(c, L.deck, ix[pick]); sfx("win"); }
+    if (el.dataset.up !== undefined && pick >= 0) {
+      if (gave("induction") && nextFloat(L.rng) < 0.25) { sfx("lose"); toast("강화 실패 (수학적 귀납법 포기)"); }
+      else { upgradeAt(c, L.deck, ix[pick]); sfx("win"); }
+    }
     if (el.dataset.up !== undefined || el.dataset.skip !== undefined) { rewardHandler = null; done(); }
   };
   draw();
@@ -968,12 +989,94 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
 }
 let rewardHandler: ((el: HTMLElement) => void) | null = null;
 
+/* ═════════════ 공리 고르기 · 상점 · 카드함 ═════════════ */
+
+function renderAxioms() {
+  document.body.className = "";
+  const d = diffOf(meta.diff), w = axiomWeight(meta.axioms), ok = w >= d.minWeight;
+  const y = scrollY;
+  app.innerHTML = `<div class="h2" style="margin-top:14px">공리 포기</div>
+    <div class="sub2">${d.name}: 무게 <b>${d.minWeight}</b> 이상 포기해야 출발 · 포기한 무게마다 포인트 +${WEIGHT_BONUS * 100}%</div>
+    <div class="axbar ${ok ? "ok" : ""}">포기한 무게 <b>${w}</b> / ${d.minWeight} · 포인트 ×${(1 + w * WEIGHT_BONUS).toFixed(2)}</div>
+    ${AXIOMS.map((a) => { const on = meta.axioms.includes(a.id);
+      return `<button class="ax${on ? " on" : ""}" data-ax="${a.id}"><span class="aw">${"●".repeat(a.weight)}</span><span class="ab"><b>${a.name}</b><small>${on ? `<s>${a.keep}</s><br>✖ ${a.lose}` : a.keep}</small></span></button>`; }).join("")}
+    <button class="pri wide" data-go="depart" ${ok ? "" : "disabled"}>${ok ? "출발" : `무게 ${d.minWeight - w} 더 포기해야 해요`}</button>
+    <button class="ghost wide" data-go="title">타이틀</button>`;
+  scrollTo(0, y);
+}
+
+let lastPack: string[] = [];
+function renderShop() {
+  cards = loadCards(LAB_BASE, CARDS_KEY);
+  app.innerHTML = `<div class="h2" style="margin-top:14px">상점</div>
+    <div class="sub2">카드 팩 ${PACK_PRICE}포인트 · 무작위 ${PACK_SIZE}장 (보통 70% · 고급 24% · 희귀 6%)</div>
+    <div class="axbar ok">보유 포인트 <b>${cards.points}</b> · 최고 ${cards.best} · 원정 ${cards.runs}회 (완주 ${cards.wins})</div>
+    <button class="pri wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
+    ${lastPack.length ? `<div class="bl2">방금 나온 카드</div>${lastPack.map((id) => cardTile(id, `${RARITY_NAME[rarity(LAB_BASE, id)]} · 보유 ${cards.owned[id]}장`)).join("")}` : ""}
+    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-go="title">타이틀</button>`;
+  scrollTo(0, 0);
+}
+/** 보상 카드 모양 (상점·카드함) */
+function cardTile(id: string, tag: string, side = "") {
+  const u = LAB_BASE.units[id], sp = LAB_BASE.spells[id];
+  return `<div class="fc ${u ? "unit" : "spell"} r${rarity(LAB_BASE, id)}" style="--rc:${sp ? ROLE_COLOR[sp.role] : ""}"><span class="rtag">${tag}</span><div class="l">${u ? lock(u.def, GOLD, "n") + `<span class="die">${u.diceLabel}</span>` : `<div class="glyph">${spellIcon(id, sp.role, 46)}</div><span class="die" style="color:${ROLE_COLOR[sp.role]}">${sp.role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div>${side}</div>`;
+}
+function editDeck(cmd: string) {
+  cards = loadCards(LAB_BASE, CARDS_KEY);
+  if (cmd === "reset") cards.deck = [...LAB_BASE.starter];
+  else {
+    const id = cmd.slice(1);
+    if (cmd[0] === "+") { if (cards.deck.filter((x) => x === id).length < (cards.owned[id] ?? 0)) cards.deck.push(id); }
+    else { const i = cards.deck.lastIndexOf(id); if (i >= 0) cards.deck.splice(i, 1); }
+  }
+  const order = [...Object.keys(LAB_BASE.units), ...Object.keys(LAB_BASE.spells)];
+  cards.deck.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  saveCards(cards, CARDS_KEY);
+}
+function renderCollection() {
+  cards = loadCards(LAB_BASE, CARDS_KEY);
+  const y = scrollY;
+  const prob = deckProblem(LAB_BASE, cards, cards.deck);
+  const used = unitCostSum(LAB_BASE, cards.deck);
+  const ids = [...Object.keys(LAB_BASE.units), ...Object.keys(LAB_BASE.spells)].filter((id) => (cards.owned[id] ?? 0) > 0);
+  const row = (id: string) => {
+    const n = cards.deck.filter((x) => x === id).length, have = cards.owned[id] ?? 0, u = LAB_BASE.units[id];
+    const full = n >= have || cards.deck.length >= DECK_MAX || (!!u && used + u.cost > LAB_BASE.rules.commandStart);
+    return cardTile(id, `${RARITY_NAME[rarity(LAB_BASE, id)]} · 보유 ${have}`, `<div class="dkb"><button data-md="-${id}" ${n ? "" : "disabled"}>−</button><span>${n}</span><button data-md="+${id}" ${full ? "disabled" : ""}>+</button></div>`);
+  };
+  app.innerHTML = `<div class="h2" style="margin-top:14px">카드함 · 시작 덱</div>
+    <div class="axbar ${prob ? "" : "ok"}">덱 <b>${cards.deck.length}</b>장 · 지휘력 <b>${used}/${LAB_BASE.rules.commandStart}</b> · ${prob ? `⚠ ${prob}` : "✓ 원정에 쓸 수 있어요"}</div>
+    <div class="sub2">${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 들어가고 강화는 원정 안에서.</div>
+    <div class="seg"><button data-md="reset">기본 덱으로</button><button data-go="shop">상점</button><button data-go="title">타이틀</button></div>
+    <div class="bl2">유닛</div>${ids.filter((id) => LAB_BASE.units[id]).map(row).join("")}
+    <div class="bl2">주문</div>${ids.filter((id) => LAB_BASE.spells[id]).map(row).join("")}`;
+  scrollTo(0, y);
+}
+
 function renderEnd(win: boolean, opened: string | null = null) {
   document.body.className = "";
+  let score = "";
+  const wasPractice = !!L.practice;
+  if (!wasPractice) {
+    L.rec.won = win;
+    L.rec.hpLeft = L.hp;
+    const items = scoreOf(L.rec);
+    const base = total(items);
+    const w = axiomWeight(L.axioms);
+    const pts = Math.round(base * (1 + w * WEIGHT_BONUS));
+    cards = loadCards(LAB_BASE, CARDS_KEY);
+    cards.points += pts; cards.runs++; if (win) cards.wins++; cards.best = Math.max(cards.best, pts);
+    saveCards(cards, CARDS_KEY);
+    L.practice = true; // 다시 그려도 두 번 더하지 않게
+    score = `<div class="panel score">${items.map(([k, v]) => `<div class="sc"><span>${esc(k)}</span><b>+${v}</b></div>`).join("")}
+      ${w ? `<div class="sc"><span>포기한 공리 무게 ${w} (×${(1 + w * WEIGHT_BONUS).toFixed(2)})</span><b>+${pts - base}</b></div>` : ""}
+      <div class="sc tot"><span>포인트</span><b>${pts}</b></div><div class="sc"><span>보유 포인트</span><b>${cards.points}</b></div></div>
+      <button class="wide" data-go="shop">상점 (카드 팩 ${PACK_PRICE}포인트)</button>`;
+  }
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
-    <div class="sub2">${L.practice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
+    <div class="sub2">${wasPractice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
     ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].text ?? "")}</small></div>` : ""}
-    <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>
+    <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>${score}
     <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
 }
 
@@ -997,13 +1100,19 @@ app.addEventListener("click", (ev) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   if (el.matches("button")) sfx("tap");
   const d = el.dataset;
-  if (d.go === "start") return newLab();
+  if (d.go === "start") return renderAxioms();
+  if (d.go === "depart") { if (axiomWeight(meta.axioms) >= diffOf(meta.diff).minWeight) newLab(); return; }
+  if (d.ax) { const i = meta.axioms.indexOf(d.ax); if (i >= 0) meta.axioms.splice(i, 1); else meta.axioms.push(d.ax); saveMeta(); return renderAxioms(); }
+  if (d.go === "shop") { lastPack = []; return renderShop(); }
+  if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; if (lastPack.length) sfx("win"); return renderShop(); }
+  if (d.go === "coll") return renderCollection();
+  if (d.md) { editDeck(d.md); return renderCollection(); }
   if (d.go === "resume") return resumeLab();
   if (d.go === "title") return renderTitle();
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.diff) { meta.diff = d.diff; saveMeta(); return renderTitle(); }
   if (d.boss) { meta.boss = d.boss; saveMeta(); return renderTitle(); }
   if (d.zone !== undefined) return chooseZone(+d.zone);
@@ -1024,10 +1133,10 @@ ov.addEventListener("click", (ev) => {
     const pid = a === "sword" ? "sword23" : a.slice(2);
     // 3막 강적 연습: 저장과 상관없이, 지금 덱(없으면 시작 덱)의 유닛을 모두 최고 단계로
     saveLab();
-    applyDiff(L && !L.practice ? L.diff : meta.diff);
+    useRules(L && !L.practice ? L.diff : meta.diff, L && !L.practice ? L.axioms : meta.axioms);
     const deck = [...(L?.deck ?? c.starter)];
     for (let i = 0; i < deck.length; i++) while (c.units[deck[i]]?.next) deck[i] = c.units[deck[i]].next!;
-    L = { ...(L ?? { rng: createRng(1), hp: 3, maxHp: 3, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen, diff: meta.diff, boss: meta.boss }), deck, act: 3, slot: 3, zone: undefined, practice: true };
+    L = { ...(L ?? { rng: createRng(1), hp: 3, maxHp: 3, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen, diff: meta.diff, boss: meta.boss, axioms: meta.axioms, rec: emptyRecord() }), deck, act: 3, slot: 3, zone: undefined, practice: true };
     startBattle([pid], a === "sword" ? "elite" : "boss", c.enemies[pid].name);
   }
 });
