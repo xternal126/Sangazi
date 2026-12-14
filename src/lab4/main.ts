@@ -23,6 +23,7 @@ import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
 import { BASE } from "../data/v4";
 import { emblemSVG } from "../ui/svg";
+import { ROLE_COLOR, spellIcon } from "./icons";
 
 const c = BASE;
 const app = document.getElementById("app")!;
@@ -380,9 +381,8 @@ function miniCard(id: string, uid: number): string {
   }
   const sp = c.spells[id];
   const off = (!!sp.cost && !payOptions(s, sp.cost, 1).length) || (sp.oncePerTurn && s.once.includes(sp.id));
-  const glyph: Record<string, string> = { 짓기: "算", "굴린 값": "⚄", 공격: "✷", 방어: "◈", 운영: "❖" };
-  return `<div class="mc spell${sp.role === "공격" ? " t-enemy" : ""}${sel}${off ? " off" : ""}" data-h="${uid}"><div class="kind">${sp.role}</div>
-    <div class="glyph">${glyph[sp.role] ?? "✦"}</div><div class="nm">${sp.name}</div><div class="pay${sp.cost ? "" : " free"}">${sp.cost ? costText(sp.cost) : "비용 없음"}</div></div>`;
+  return `<div class="mc spell${sel}${off ? " off" : ""}" style="--rc:${ROLE_COLOR[sp.role] ?? "#888"}" data-h="${uid}"><div class="kind">${sp.role}</div>
+    <div class="glyph">${spellIcon(sp.id, sp.role)}</div><div class="nm">${sp.name}</div><div class="pay${sp.cost ? "" : " free"}">${sp.cost ? costText(sp.cost) : "비용 없음"}</div></div>`;
 }
 
 /** 카드 전문 (보상·살펴보기) */
@@ -675,7 +675,7 @@ function renderReward() {
   const title = kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
   const draw = () => {
     app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요</div>
-      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" data-pick-r="${i}"><div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${{ 짓기: "算", "굴린 값": "⚄", 공격: "✷", 방어: "◈", 운영: "❖" }[c.spells[id].role] ?? "✦"}</div>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
+      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}"><div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
       <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };

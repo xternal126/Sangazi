@@ -310,7 +310,7 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .k.st{background:#6a2219;color:#ffc5b9}.k.sk{background:#1f3f80;color:#d6e4ff}.k.pa{background:#24583f;color:#c9ffe2}.k.rg{background:var(--red);color:#fff}.k.gm{background:#5a4514;color:#ffe2a0}
 .mc .fam{font-size:9.5px;color:var(--soft);margin-top:auto}
 .mc .facesm{font-size:9.5px;color:var(--gold);font-weight:800;text-align:center;line-height:1.2;margin-top:2px}
-.mc.off{filter:grayscale(.8) brightness(.5)}
+.mc.off{filter:saturate(.45) brightness(.6)}
 .foot button small{display:block;font-size:10px;opacity:.75;font-weight:600}
 .help{line-height:1.65;font-size:13px}
 .help p{margin:6px 0}
@@ -346,3 +346,10 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .edrop{position:fixed;z-index:80;pointer-events:none;width:58px;height:58px;border-radius:12px;background:linear-gradient(#f6c9bd,#d98f7e);color:#5a120a;font:900 28px/58px var(--serif);text-align:center;transform:translate(-50%,-50%);box-shadow:0 4px 10px #000a;animation:edrop 1.4s ease-out forwards}
 .edrop.rage{background:linear-gradient(#ff8a70,#c33a28);color:#fff;width:66px;height:66px;line-height:66px;font-size:32px}
 @keyframes edrop{0%{opacity:0;transform:translate(-50%,-140%) rotate(-200deg) scale(.6)}30%{opacity:1;transform:translate(-50%,-50%) rotate(8deg) scale(1.1)}40%{transform:translate(-50%,-50%) rotate(0) scale(1)}85%{opacity:1}100%{opacity:0}}
+
+/* 주문 아이콘·역할 색 */
+.mc.spell,.fc.spell{border-color:color-mix(in srgb,var(--rc) 55%,#000);background:linear-gradient(170deg,color-mix(in srgb,var(--rc) 16%,#1d1914),#151210)}
+.mc.spell .kind{color:var(--rc)}
+.mc .glyph{height:38px;display:flex;align-items:center;justify-content:center;margin:4px 0 0}
+.sico{display:block;filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 35%,transparent))}
+.fc .l .glyph{margin-top:4px}
