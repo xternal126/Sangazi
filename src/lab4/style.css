@@ -362,7 +362,7 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 /* 알림 팝업 */
 #pop{position:fixed;inset:0;z-index:60;display:none;justify-content:center;pointer-events:auto}
 #pop.modal{align-items:center;background:rgba(8,6,4,.72)}
-#pop.toastp{align-items:flex-start;inset:auto 0 auto 0;top:64px;pointer-events:auto}
+#pop.toastp{align-items:flex-start;inset:auto 0 auto 0;top:6px;pointer-events:auto}
 #pop .pb{width:min(380px,92vw);background:linear-gradient(170deg,#3a1d16,#1f1210);border:1.5px solid var(--red);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.6);animation:popin .25s ease-out}
 #pop.toastp .pb{border-color:#ff7a3c;background:linear-gradient(170deg,#4a2010,#26120a);box-shadow:0 0 22px rgba(255,110,40,.35)}
 @keyframes popin{from{transform:translateY(-10px) scale(.96);opacity:0}to{transform:none;opacity:1}}
@@ -376,3 +376,7 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 #pop .pd{font-size:13px;color:#f5d2b8;margin-top:4px}
 #pop .pt{font-size:11px;color:var(--dim);text-align:right;margin-top:4px}
 #pop button{margin-top:10px}
+#pop.toastp .pb{width:auto;max-width:92vw;padding:6px 12px;border-radius:20px}
+#pop .rw{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:1.5;white-space:nowrap}
+#pop .rw+.rw{border-top:1px solid #fff1}
+#pop .rw small{color:#f5d2b8;font-size:11.5px}

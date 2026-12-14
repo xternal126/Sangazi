@@ -238,11 +238,14 @@ function rageSoon(): [V4State["enemies"][number], boolean][] {
 }
 function soonWhy(e: V4State["enemies"][number]): string {
   const w = c.enemies[e.id].rage!.when;
-  if (w.kind === "every") return "<b>다음 턴</b>에 분노해요";
-  if (w.kind === "full") return "산판이 <b>한 칸</b> 남았어요 — 가득 차면 분노";
-  if (w.kind === "low") return `방어 수가 원래의 <b>1/${Math.round(1 / w.frac)}</b>에 가까워요 — 더 깎으면 분노`;
-  return "곧 분노할 것 같아요";
+  if (w.kind === "every") return "다음 턴";
+  if (w.kind === "full") return "산판 한 칸 남음";
+  if (w.kind === "low") return "더 깎으면";
+  return "곧";
 }
+/** 분노 경고 켜기/끄기 (기기에 저장) */
+let rageWarn = localStorage.getItem("sangazi_lab_ragewarn") !== "off";
+function setRageWarn(on: boolean) { rageWarn = on; localStorage.setItem("sangazi_lab_ragewarn", on ? "on" : "off"); }
 function schedulePopups() {
   if (locked || cast || s.phase !== "player") return;
   clearTimeout(popTimer);
@@ -264,8 +267,9 @@ function schedulePopups() {
     const soon = rageSoon().filter(([e, now]) => !popSeen.has(`${e.uid}:${s.turn}:${now}`) && !(now ? false : popSeen.has(`${e.uid}:${s.turn}:true`)));
     if (soon.length) {
       for (const [e, now] of soon) popSeen.add(`${e.uid}:${s.turn}:${now}`);
-      openPop(soon.map(([e, now]) => { const d = c.enemies[e.id]; const rd = now ? rageDice(c, s, e) : null;
-        return `<div class="pe rage"><div class="pn">🔥 ${esc(d.name)} ${now ? "<b>이번 적 차례에 분노!</b>" : soonWhy(e)}</div><div class="pd">${esc(rageText(d.rage!))}${rd ? ` · 분노 주사위 <b>${faces(rd).join("·")}</b>` : ""}</div></div>`; }).join(""), false);
+      if (!rageWarn) return;
+      openPop(soon.map(([e, now]) => { const d = c.enemies[e.id];
+        return `<div class="rw"><b>🔥 분노 경고: ${esc(d.name)}</b><small>${now ? "이번 적 차례" : soonWhy(e)}</small></div>`; }).join(""), false);
     }
   }, remaining() + 150);
 }
@@ -273,11 +277,11 @@ function openPop(html: string, modal: boolean) {
   let el = document.getElementById("pop");
   if (!el) { el = document.createElement("div"); el.id = "pop"; document.body.appendChild(el); el.addEventListener("click", () => closePop()); }
   el.className = modal ? "modal" : "toastp";
-  el.innerHTML = `<div class="pb">${html}${modal ? "" : '<div class="pt">눌러서 닫기</div>'}</div>`;
+  el.innerHTML = `<div class="pb">${html}</div>`;
   el.style.display = "flex";
   sfx(modal ? "turn" : "deny");
   clearTimeout(popClose);
-  if (!modal) popClose = window.setTimeout(closePop, 3500);
+  if (!modal) popClose = window.setTimeout(closePop, 2200);
 }
 let popClose = 0;
 function closePop() { const el = document.getElementById("pop"); if (el) el.style.display = "none"; }
@@ -853,7 +857,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide" data-ov="sword">스물셋 검객과 싸우기 (빼기 기믹)</button><button class="wide" data-ov="lord">메르센 군주와 싸우기 (빼기 기믹)</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide" data-ov="sword">스물셋 검객과 싸우기 (빼기 기믹)</button><button class="wide" data-ov="lord">메르센 군주와 싸우기 (빼기 기믹)</button><button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
   if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
   if (d.zone !== undefined) { const z = L.opts[+d.zone]; L.zone = z; return startBattle(z.encounters[0], z.kind === "elite" ? "elite" : "battle", `${z.kind === "elite" ? "☠ " : ""}${z.name}`); }
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
@@ -867,6 +871,7 @@ ov.addEventListener("click", (ev) => {
   const a = el?.dataset.ov ?? "close";
   ov.style.display = "none";
   if (a === "quit") { battleId++; renderTitle(); }
+  if (a === "ragewarn") { setRageWarn(!rageWarn); toast(`분노 경고 ${rageWarn ? "켬" : "끔"}`); }
   if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
   if ((a === "sword" || a === "lord") && L) {
     // 3막 강적 미리 보기: 지금 덱을 모든 유닛 최고 단계로 바꿔서
