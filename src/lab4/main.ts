@@ -8,6 +8,7 @@
  * - 손패는 작은 카드. 탭하면 살펴보기 칸에 전문과 [출격]/[사용].
  * - 주문·기술의 단계 안내도 살펴보기 칸에서 (화면 아래를 가리는 띠 대신).
  */
+import "./fonts.css";
 import "./style.css";
 import { enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";

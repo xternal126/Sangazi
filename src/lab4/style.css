@@ -3,11 +3,11 @@
   --bg:#14110d;--bg2:#1d1914;--pan:#262019;--pan2:#2f281f;--edge:#43392c;--edge2:#5a4c3a;
   --txt:#f1e8d6;--soft:#a99c84;--dim:#6f6555;
   --red:#e0503c;--red2:#8e2a20;--gold:#e2b04a;--gold2:#8a6a24;--jade:#5fbf8f;--jade2:#24583f;--blue:#6fa8e0;--blue2:#28466a;--violet:#b48be6;
-  --serif:"Noto Serif KR","Nanum Myeongjo","Batang",serif;
+  --serif:"LevelUp","Noto Serif KR","Nanum Myeongjo","Batang",serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%;background:var(--bg)}
-body{color:var(--txt);font-family:system-ui,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+body{color:var(--txt);font-family:"LevelUp",system-ui,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:manipulation;
   background:
     radial-gradient(ellipse at 50% -10%,rgba(226,176,74,.10),transparent 60%),
     repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 22px),
@@ -135,7 +135,7 @@ button.wide{display:block;width:100%;min-height:50px;font-size:16px;margin:8px 0
 .insp-p.spell{border-color:var(--blue2)}
 .insp-p.enemy{border-color:var(--red2)}
 .insp-p h3{margin:0 0 2px;font-size:15px;font-family:var(--serif);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.insp-p h3 .sub{font-family:system-ui,sans-serif;font-size:11px;color:var(--soft);font-weight:600}
+.insp-p h3 .sub{font-family:"LevelUp",system-ui,sans-serif;font-size:11px;color:var(--soft);font-weight:600}
 .insp-p .row{display:flex;gap:6px;margin-top:6px}
 .insp-p .row button{flex:1;min-height:42px}
 .insp-p .hint{color:var(--soft);font-size:12px}
