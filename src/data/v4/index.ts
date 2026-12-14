@@ -119,6 +119,13 @@ export const ENEMIES: EnemyDef[] = [
   E({ id: "monk31", name: "서른하나 수도사", floor: 3, def: 930, dice: "2*k+1@4", diceLabel: "2×1d4+1", tier: "elite", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움" , rage: { when: { kind: "miss" } } }),
   E({ id: "lord", name: "메르센 군주", floor: 3, def: 3048, dice: "k@6", diceLabel: "1d6", tier: "boss", subtract: true,
     gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열 지목·5턴마다 ×24 · 못 나누면 뺌" , rage: { when: { kind: "every", n: 3 } } }),
+  // ── 12.14 최종 우두머리 (하나를 깨면 다음이 열림, FINAL_BOSSES) ──
+  E({ id: "fermat", name: "페르마 제왕", floor: 3, def: 15420, dice: "2^k@8", diceLabel: "2^(1d8)", tier: "boss",
+    gimmick: { kind: "boss", shell: 257, every: 3, order: ["pow2", "prime", "square"] }, text: "15420 = 2²·3·5·257 · 257 = 2⁸+1 · 계열 지목·3턴마다 ×257", rage: { when: { kind: "full" } } }),
+  E({ id: "fibdragon", name: "피보나치 용", floor: 3, def: 12816, dice: "fib(k+2)@5", diceLabel: "피보[1d5+2]", tier: "boss",
+    gimmick: { kind: "growEvery", every: 3, mul: 8 }, text: "12816 = 2⁴·3²·89 · 89는 피보나치 수 · 3턴마다 ×8 (원래 값까지)", rage: { when: { kind: "hit" } } }),
+  E({ id: "perfect", name: "완전수 여왕", floor: 3, def: 8128, dice: "k@8", diceLabel: "1d8", tier: "boss", subtract: true,
+    gimmick: { kind: "boss", shell: 8, every: 3, order: ["tri", "square", "fib", "pow2", "prime"] }, text: "8128 = 2⁶·127 (완전수) · 계열 지목·3턴마다 ×8 · 못 나누면 뺌", rage: { when: { kind: "every", n: 2 } } }),
   // ── 12.13 구역 확장으로 추가 ──
   // 1막
   E({ id: "evenarcher", name: "짝수 궁수", floor: 1, def: 48, dice: "2*k@4", diceLabel: "2×1d4", rage: { when: { kind: "miss" } } }),
@@ -173,6 +180,9 @@ export const ZONES: Zone[] = [
   { id: "e_sword23", name: "스물셋 검객", act: 3, kind: "elite", battles: 1, text: "1932 = 2²·3·7·23 · 산판의 1을 없앰 · 못 나누면 베어 냄(뺌)", encounters: [["sword23"]] },
   { id: "e_knight29", name: "스물아홉 기사", act: 3, kind: "elite", battles: 1, text: "696 = 2³·3·29 · 가장 큰 수를 없앰", encounters: [["knight29"]] },
 ];
+
+/** 최종 우두머리 해금 순서: 하나를 깨면 다음이 열린다 */
+export const FINAL_BOSSES = ["fibdragon", "lord", "fermat", "perfect"];
 
 const byId = <T extends { id: string }>(a: T[]) => Object.fromEntries(a.map((x) => [x.id, x]));
 

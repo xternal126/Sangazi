@@ -14,7 +14,7 @@ import { enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
-  skillReady, strikeReady, subtracts, summon, useSkill, useStrike,
+  skillReady, strikeReady, subtracts, summon, enemyRollCount, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { ACT_PLAN, ACTS, pickEncounter, rewardOptions, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../core/v4/run";
@@ -22,7 +22,7 @@ import { createRng, nextInt, type Rng } from "../core/rng";
 import { primeFactors } from "../core/numtheory";
 import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
-import { BASE } from "../data/v4";
+import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
@@ -48,15 +48,50 @@ interface Lab {
   /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
   screen: Screen; practice?: boolean;
+  /** 난이도 id, 최종 우두머리 적 id */ diff: string; boss: string;
 }
 let L: Lab;
-let hpChoice = 3;
+/** 난이도: 지휘관 생명 (reports/v4-bosses.md) */
+const DIFFS = [
+  { id: "easy", name: "쉬움", hp: 9, rolls: [1, 1, 1], text: "지휘관 ♥9" },
+  { id: "normal", name: "보통", hp: 5, rolls: [1, 1, 1], text: "지휘관 ♥5" },
+  { id: "hard", name: "어려움", hp: 3, rolls: [1, 2, 2], text: "지휘관 ♥3 · 정예·우두머리가 두 번 공격" },
+  { id: "hell", name: "지옥", hp: 1, rolls: [2, 2, 2], text: "지휘관 ♥1 · 모든 적이 두 번 공격" },
+];
+const diffOf = (id: string) => DIFFS.find((d) => d.id === id) ?? DIFFS[2];
+/** 난이도 규칙을 로스터에 (적 굴림 횟수) */
+function applyDiff(id: string) {
+  const [normal, elite, boss] = diffOf(id).rolls;
+  c.rules.enemyRolls = { normal, elite, boss };
+}
+
+/* ── 기록: 열린 최종 우두머리, 난이도별로 깬 우두머리 (원정과 따로 저장) ── */
+const META_KEY = "sangazi_lab_meta";
+interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string }
+function loadMeta(): Meta {
+  const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0] };
+  try { const j = JSON.parse(localStorage.getItem(META_KEY) ?? "null"); if (j?.v === 1) return { ...def, ...j }; } catch { /* 없음 */ }
+  return def;
+}
+let meta = loadMeta();
+function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 저장 못 함 */ } }
+/** 최종 우두머리를 깼을 때: 기록하고 다음 우두머리를 연다. 새로 열린 우두머리 id */
+function recordClear(): string | null {
+  (meta.clears[L.diff] ??= []).includes(L.boss) || meta.clears[L.diff].push(L.boss);
+  const i = FINAL_BOSSES.indexOf(L.boss);
+  let opened: string | null = null;
+  if (i >= 0 && i + 1 >= meta.unlocked && i + 1 < FINAL_BOSSES.length) { meta.unlocked = i + 2; opened = FINAL_BOSSES[i + 1]; meta.boss = opened; }
+  saveMeta();
+  return opened;
+}
 const SAVE_KEY = "sangazi_lab_run";
 const SAVE_VER = 1;
 
 function newLab() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  L = { rng: createRng(seed), deck: [...c.starter], hp: hpChoice, maxHp: hpChoice, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade" };
+  const hp = diffOf(meta.diff).hp;
+  applyDiff(meta.diff);
+  L = { rng: createRng(seed), deck: [...c.starter], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss };
   showUpgrade();
 }
 const zoneOf = (id?: string) => (id ? c.zones!.find((z) => z.id === id) : undefined);
@@ -85,8 +120,8 @@ function beginBattle() {
     const k: Kind = z.kind === "elite" ? "elite" : "battle";
     return startBattle(z.encounters[L.zb], k, `${L.act}막 · ${k === "elite" ? "☠ " : ""}${z.name}${z.encounters.length > 1 ? ` ${L.zb + 1}/${z.encounters.length}` : ""}`);
   }
-  const enc = pickEncounter(c, L.rng, L.act, "boss");
-  startBattle(enc.enemies, "boss", L.act === ACTS ? `${L.act}막 · 최종 우두머리` : `${L.act}막 · 우두머리`);
+  if (L.act === ACTS) return startBattle([L.boss], "boss", `${L.act}막 · ${c.enemies[L.boss].name}`);
+  startBattle(pickEncounter(c, L.rng, L.act, "boss").enemies, "boss", `${L.act}막 · 우두머리`);
 }
 /** 이긴 뒤: 지휘력·강화를 쌓고 카드 보상 */
 function battleWon() {
@@ -97,7 +132,7 @@ function battleWon() {
   if (z?.kind === "elite") L.command += 1;
   if (boss) L.command += 3;
   if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
-  if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true); }
+  if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
   L.opts = rewardOptions(c, L.rng);
   L.screen = "reward";
   saveLab();
@@ -139,6 +174,9 @@ function loadSave(): { L: Lab; s?: V4State; kind: Kind; encName: string } | null
   try {
     const j = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null");
     if (!j || j.v !== SAVE_VER || !j.L?.deck?.every((id: string) => c.units[id] || c.spells[id])) return null;
+    // 난이도·최종 우두머리가 생기기 전 저장: 어려움(♥3)·메르센 군주
+    j.L.diff ??= "hard";
+    if (!c.enemies[j.L.boss]) j.L.boss = "lord";
     return j;
   } catch { return null; }
 }
@@ -146,6 +184,7 @@ function resumeLab() {
   const sv = loadSave();
   if (!sv) return renderTitle();
   L = sv.L;
+  applyDiff(L.diff);
   if (L.screen === "battle" && sv.s) {
     s = sv.s; kind = sv.kind; encName = sv.encName;
     battleId++; log = []; selRoll = null; cast = null; inspect = null; selHand = null; locked = false;
@@ -232,7 +271,14 @@ function renderTitle() {
     <div class="menu">
       ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
       <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
-      <div class="seg"><button data-hp="3" class="${hpChoice === 3 ? "on" : ""}">♥ 3 원래대로</button><button data-hp="9" class="${hpChoice === 9 ? "on" : ""}">♥ 9 넉넉히</button></div>
+      <div class="seg diff">${DIFFS.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<small>♥${d.hp}</small></button>`).join("")}</div>
+      <div class="dtx">${diffOf(meta.diff).text}</div>
+      <div class="bosses"><div class="bl">최종 우두머리</div>${FINAL_BOSSES.map((id, i) => {
+        const open = i < meta.unlocked, e = c.enemies[id];
+        const marks = DIFFS.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·");
+        return open ? `<button class="bo${meta.boss === id ? " on" : ""}" data-boss="${id}">${lock(e.def, RED, "n")}<span><b>${e.name}</b><small>${marks ? `깬 난이도: ${marks}` : "아직 못 깸"}</small></span></button>`
+          : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
+      }).join("")}</div>
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     </div>
@@ -494,7 +540,7 @@ function unitRisk(uid: string): number | null {
     const t = enemyTarget(c, s, e);
     if (t?.uid !== uid) continue;
     aimed = true;
-    miss *= 1 - hitChance(c, s, e, t);
+    miss *= (1 - hitChance(c, s, e, t)) ** enemyRollCount(c, e.id);
     if (rageReady(c, s, e)) { const d = rageDice(c, s, e); if (d) miss *= 1 - hitChance(c, s, e, t, d); }
   }
   return aimed ? 1 - miss : null;
@@ -510,7 +556,7 @@ function unitKillRisk(uid: string): number | null {
       const fs = faces(dice);
       return fs.filter((f) => f > 1 && (t.def === f || (subtracts(c, e) && t.def % f !== 0 && t.def - f <= 1))).length / fs.length;
     };
-    live *= 1 - one(c.enemies[e.id].dice);
+    live *= (1 - one(c.enemies[e.id].dice)) ** enemyRollCount(c, e.id);
     if (rageReady(c, s, e)) { const d = rageDice(c, s, e); if (d) live *= 1 - one(d); }
   }
   return aimed ? 1 - live : null;
@@ -518,7 +564,7 @@ function unitKillRisk(uid: string): number | null {
 /** 진영이 비었을 때 지휘관이 받을 피해 */
 function commanderThreat(): number {
   if (s.field.length) return 0;
-  return s.enemies.reduce((a, e) => a + 1 + (rageReady(c, s, e) ? 1 : 0), 0);
+  return s.enemies.reduce((a, e) => a + enemyRollCount(c, e.id) + (rageReady(c, s, e) ? 1 : 0), 0);
 }
 
 /* ── 그리기 ── */
@@ -537,12 +583,12 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
   } else {
     if (st === "enemy") cls += " can";
     if (rg) bottom = `<div class="intent rage">🔥 분노 · ${t ? c.units[t.id].name : "지휘관"}</div>`;
-    else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −1</div>`;
+    else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −${enemyRollCount(c, e.id)}</div>`;
     else if (t) { const p = hitChance(c, s, e, t); bottom = subtracts(c, e) ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
     else bottom = `<div class="intent safe">—</div>`;
   }
   const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
-  const marks = (d.text ? "ⓘ" : "") + (bossFam(c, s, e) ? " ✂" : "");
+  const marks = (d.text ? "ⓘ" : "") + (bossFam(c, s, e) ? " ✂" : "") + (enemyRollCount(c, e.id) > 1 ? ` ⚔×${enemyRollCount(c, e.id)}` : "");
   return `<div class="${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " ☠" : ""}${marks ? ` <span style="opacity:.6">${marks}</span>` : ""}</div>
     ${lock(e.def, RED)}<div class="fac">${fac(e.def) ? "= " + fac(e.def) : "&nbsp;"}</div>${facesHTML(d.dice)}
     <div class="erl">${rolled}</div>${bottom}</div>`;
@@ -922,10 +968,11 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
 }
 let rewardHandler: ((el: HTMLElement) => void) | null = null;
 
-function renderEnd(win: boolean) {
+function renderEnd(win: boolean, opened: string | null = null) {
   document.body.className = "";
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
-    <div class="sub2">${L.practice ? esc(encName) + " 연습 끝" : win ? "최종 우두머리를 쓰러뜨렸습니다" : `${esc(encName)}에서 쓰러졌습니다`}</div>${towerHTML()}
+    <div class="sub2">${L.practice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
+    ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].text ?? "")}</small></div>` : ""}
     <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>
     <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
 }
@@ -956,8 +1003,9 @@ app.addEventListener("click", (ev) => {
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="lord">연습: 메르센 군주 (빼기 기믹)</button><button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
-  if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
+  if (d.diff) { meta.diff = d.diff; saveMeta(); return renderTitle(); }
+  if (d.boss) { meta.boss = d.boss; saveMeta(); return renderTitle(); }
   if (d.zone !== undefined) return chooseZone(+d.zone);
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
   if (!s || s.phase !== "player" || locked) return;
@@ -972,13 +1020,15 @@ ov.addEventListener("click", (ev) => {
   if (a === "quit") { saveLab(); battleId++; renderTitle(); }
   if (a === "ragewarn") { setRageWarn(!rageWarn); toast(`분노 경고 ${rageWarn ? "켬" : "끔"}`); }
   if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
-  if (a === "sword" || a === "lord") {
+  if (a === "sword" || a.startsWith("p:")) {
+    const pid = a === "sword" ? "sword23" : a.slice(2);
     // 3막 강적 연습: 저장과 상관없이, 지금 덱(없으면 시작 덱)의 유닛을 모두 최고 단계로
     saveLab();
+    applyDiff(L && !L.practice ? L.diff : meta.diff);
     const deck = [...(L?.deck ?? c.starter)];
     for (let i = 0; i < deck.length; i++) while (c.units[deck[i]]?.next) deck[i] = c.units[deck[i]].next!;
-    L = { ...(L ?? { rng: createRng(1), hp: hpChoice, maxHp: hpChoice, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen }), deck, act: 3, slot: 3, zone: undefined, practice: true };
-    startBattle([a === "lord" ? "lord" : "sword23"], a === "lord" ? "boss" : "elite", a === "lord" ? "메르센 군주" : "스물셋 검객");
+    L = { ...(L ?? { rng: createRng(1), hp: 3, maxHp: 3, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen, diff: meta.diff, boss: meta.boss }), deck, act: 3, slot: 3, zone: undefined, practice: true };
+    startBattle([pid], a === "sword" ? "elite" : "boss", c.enemies[pid].name);
   }
 });
 
