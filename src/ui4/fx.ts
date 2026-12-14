@@ -70,9 +70,9 @@ export function flush(mine = false) {
           at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); });
           t += 450;
         }
-        const big = e.v >= 8;
+        const big = Math.abs(e.v) >= 8;
         at(t, () => {
-          spawn(`pop ${enemySide ? "bad" : "good"}${big ? " big" : ""}`, rectOf(e.target), `÷${e.v}`, 1000);
+          spawn(`pop ${enemySide ? "bad" : "good"}${big ? " big" : ""}`, rectOf(e.target), e.v < 0 ? `−${-e.v}` : `÷${e.v}`, 1000);
           bump(e.target, big ? "shake" : "bump");
           const dv = document.querySelector(`${sel(e.target)} .def`);
           if (dv) dv.textContent = String(e.def);

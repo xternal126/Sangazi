@@ -125,7 +125,12 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
       if (!tt) return;
       const fs = faces(dice);
       let el = 0;
-      for (const f of fs) if (f > 1 && tt.def % f === 0 && !s.shield.some((g) => g % f === 0)) el += lg(f) + (tt.def === f ? W.allyAlive : 0);
+      const kill = W.allyAlive + (c.rules.pierce ? W.commander / Math.max(1, s.commander.hp) : 0);
+      for (const f of fs) {
+        if (f <= 1) continue;
+        if (tt.def % f === 0) { if (!s.shield.some((g) => g % f === 0)) el += lg(f) + (tt.def === f ? kill : 0); }
+        else if (c.rules.enemyMiss === "subtract") el += lg(tt.def) - lg(Math.max(1, tt.def - f)) + (tt.def - f <= 1 ? kill : 0);
+      }
       threat += el / fs.length;
     };
     for (let k = 0; k < enemyRollCount(c, e.id); k++) strike(c.enemies[e.id].dice);

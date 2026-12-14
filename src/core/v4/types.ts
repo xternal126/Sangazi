@@ -122,6 +122,10 @@ export interface V4Rules {
   omen?: { every: number; dmg: number };
   /** 쓰러진 유닛 카드: discard = 버린 더미로 (기본), gone = 이번 전투에서 사라짐 */
   fallen?: "discard" | "gone";
+  /** 적이 유닛을 못 나눴을 때: none = 빗나감 (기본), subtract = 굴린 수만큼 빼기 (1 이하가 되면 쓰러짐) */
+  enemyMiss?: "none" | "subtract";
+  /** 적이 유닛을 쓰러뜨리면 지휘관도 −1 (관통) */
+  pierce?: boolean;
   /** 적 한 마리가 적 차례에 굴리는 횟수 (기본 1). 정예·보스는 따로 */
   enemyRolls?: { normal: number; elite: number; boss: number };
   /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */

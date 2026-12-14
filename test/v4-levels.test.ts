@@ -39,3 +39,28 @@ describe("쓰러진 유닛 사라짐", () => {
     expect(s.discard.some((x) => x.uid === h.uid)).toBe(false);
   });
 });
+
+describe("적 공격 빼기·관통", () => {
+  const setup = (rules: object) => {
+    const c = JSON.parse(JSON.stringify(BASE));
+    Object.assign(c.rules, rules);
+    c.units.sangaji.def = 9;
+    c.enemies.x = { id: "x", name: "x", floor: 1, def: 999999, dice: "[4]", diceLabel: "4" };
+    const { s } = createBattle(c, { deck: ["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"], enemies: ["x"], seed: 1, commanderHp: 3 });
+    summon(c, s, s.hand[0].uid);
+    return { c, s };
+  };
+  it("못 나누면 빼기: 9 − 4 = 5, 다음 턴 5 − 4 = 1 → 쓰러짐, 관통이면 지휘관 −1", () => {
+    const { c, s } = setup({ enemyMiss: "subtract", pierce: true });
+    endTurn(c, s);
+    expect(s.field[0].def).toBe(5);
+    endTurn(c, s);
+    expect(s.field.length).toBe(0);
+    expect(s.commander.hp).toBe(2);
+  });
+  it("기본은 빗나감", () => {
+    const { c, s } = setup({});
+    endTurn(c, s);
+    expect(s.field[0].def).toBe(9);
+  });
+});

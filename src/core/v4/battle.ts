@@ -576,17 +576,32 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
     const div = c.units[t.id].passive === "squareShield" && isSquare(v) ? Math.round(Math.sqrt(v)) : v;
     t.def /= div;
     ev.push({ t: "hit", src: e.uid, target: t.uid, v, def: t.def });
-    if (t.def <= 1) {
-      s.field = s.field.filter((x) => x !== t);
-      if (c.rules.fallen === "gone") (s.fallen ??= []).push({ uid: t.card.uid, id: t.card.id });
-      else s.discard.push({ uid: t.card.uid, id: t.card.id });
-      ev.push({ t: "kill", target: t.uid });
-      s.stats.unitsLost = (s.stats.unitsLost ?? 0) + 1;
-    }
+    if (t.def <= 1) unitFalls(c, s, t, ev);
+    return true;
+  }
+  if (c.rules.enemyMiss === "subtract" && v > 1) {
+    t.def = Math.max(1, t.def - v);
+    ev.push({ t: "hit", src: e.uid, target: t.uid, v: -v, def: t.def });
+    if (t.def <= 1) unitFalls(c, s, t, ev);
     return true;
   }
   ev.push({ t: "miss", src: e.uid, target: t.uid, v });
   return false;
+}
+
+/** 적에게 맞아 유닛이 쓰러짐 */
+function unitFalls(c: V4Content, s: V4State, t: V4Unit, ev: V4Event[]) {
+  s.field = s.field.filter((x) => x !== t);
+  if (c.rules.fallen === "gone") (s.fallen ??= []).push({ uid: t.card.uid, id: t.card.id });
+  else s.discard.push({ uid: t.card.uid, id: t.card.id });
+  ev.push({ t: "kill", target: t.uid });
+  s.stats.unitsLost = (s.stats.unitsLost ?? 0) + 1;
+  if (c.rules.pierce) {
+    s.commander.hp -= 1;
+    s.stats.commanderHits++;
+    ev.push({ t: "commander", dmg: 1 });
+    checkEnd(s);
+  }
 }
 
 function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {

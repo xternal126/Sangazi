@@ -29,6 +29,7 @@ import { ROLE_COLOR, spellIcon } from "./icons";
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
 const c = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
 c.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌아오지 않음
+c.rules.enemyMiss = "subtract"; // 적이 못 나누면 굴린 수만큼 빼기 (reports/v4-enemyatk.md)
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -211,7 +212,7 @@ function addLog(ev: V4Event[], fx = true) {
   for (const e of ev) {
     let t = "";
     switch (e.t) {
-      case "hit": t = `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
+      case "hit": t = e.v < 0 ? `<b>${uname(e.src)}</b> ${uname(e.target)}에서 ${-e.v} 뺌 → <b>${e.def}</b>` : `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
       case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
       case "kill": t = e.target.startsWith("u") && c.rules.fallen === "gone" ? `✝ 유닛 쓰러짐 — 이번 전투에서 돌아오지 않음` : `✖ 쓰러짐`; break;
       case "commander": t = `<b class="hitc">지휘관 −${e.dmg}</b>`; break;
@@ -322,6 +323,22 @@ function unitRisk(uid: string): number | null {
   }
   return aimed ? 1 - miss : null;
 }
+/** 빼기 규칙: 이번 적 턴에 쓰러질 확률 (적 굴림마다 독립, 지금 방어 수 기준 근사) */
+function unitKillRisk(uid: string): number | null {
+  let live = 1, aimed = false;
+  for (const e of s.enemies) {
+    const t = enemyTarget(c, s, e);
+    if (t?.uid !== uid) continue;
+    aimed = true;
+    const one = (dice: string) => {
+      const fs = faces(dice);
+      return fs.filter((f) => f > 1 && (t.def === f || (t.def % f !== 0 && t.def - f <= 1))).length / fs.length;
+    };
+    live *= 1 - one(c.enemies[e.id].dice);
+    if (rageReady(c, s, e)) { const d = rageDice(c, s, e); if (d) live *= 1 - one(d); }
+  }
+  return aimed ? 1 - live : null;
+}
 /** 진영이 비었을 때 지휘관이 받을 피해 */
 function commanderThreat(): number {
   if (s.field.length) return 0;
@@ -345,7 +362,7 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
     if (st === "enemy") cls += " can";
     if (rg) bottom = `<div class="intent rage">🔥 분노 · ${t ? c.units[t.id].name : "지휘관"}</div>`;
     else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −1</div>`;
-    else if (t) { const p = hitChance(c, s, e, t); bottom = p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
+    else if (t) { const p = hitChance(c, s, e, t); bottom = c.rules.enemyMiss === "subtract" ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
     else bottom = `<div class="intent safe">—</div>`;
   }
   const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
@@ -368,7 +385,10 @@ function unitTile(u: V4State["field"][number], st: Step | null): string {
   });
   if (!u.pending.length) rolls = `<span class="spent">공격 끝</span>`;
   const risk = unitRisk(u.uid);
-  const bottom = risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">노림 · 못 맞힘</div>`;
+  const sub = c.rules.enemyMiss === "subtract";
+  const kr = sub ? unitKillRisk(u.uid) : null;
+  const bottom = sub ? (kr === null ? `<div class="intent safe">안전</div>` : `<div class="intent ${kr > 0 ? "risk" : "aim"}">🎯 ${kr > 0 ? `쓰러짐 <span class="pct">${Math.round(kr * 100)}%</span>` : "노림"}</div>`)
+    : risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">노림 · 못 맞힘</div>`;
   return `<div class="${cls}" data-u="${u.uid}"><div class="nm">${d.name}</div>${lock(u.def, GOLD)}<div class="fac">${fac(u.def) ? "= " + fac(u.def) : "&nbsp;"}</div>
     <div class="rolls">${rolls}</div>
     <div class="acts"><b class="${sready ? "on" : "off"}">⚡일격</b>${d.skill ? `<b class="${kready ? "sk" : "off"}">⚙기술</b>` : ""}</div>${bottom}</div>`;
@@ -743,7 +763,7 @@ const HELP = `<h2>규칙</h2><div class="help">
   <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(금색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
   <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓여요. 주문·일격·기술은 산판의 수를 <b>재료로 써서</b> 효과를 내요.</p>
   <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
-  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
+  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. <b>못 나누면 굴린 수만큼 빼요</b> (1 이하면 쓰러짐, 이번 전투에서 돌아오지 않음). 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
 
 /* ═════════════ 클릭 한곳에서 ═════════════ */
 

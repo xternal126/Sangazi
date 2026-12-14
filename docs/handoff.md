@@ -100,3 +100,4 @@
 - sim: `contentOf("upg")`, `RunOpts.upgrade` (zone/elite/none), `botUpgrade`(주판알 먼저). `sim/v4/levels.ts` → `reports/v4-levels.md`, `sim/v4/strikevalue.ts` → `reports/v4-strike.md`.
 - 실험판(`dist/sangaji-ui.html`)은 withLevels 로스터: 시작 강화 1번 + 매 전투 승리 뒤 강화 1번.
 - 결과: 0단계 일격 가치 ≈0 또는 음수. 시작 덱은 주판알의 "합" 일격이 엔진 (막으면 1막 통과 100%→60%).
+- 12.14 추가: 유닛 방어 수 인수 −2(`shrinkDefs`), 쓰러진 유닛 이번 전투에서 사라짐(`rules.fallen`), 적이 못 나누면 빼기(`rules.enemyMiss = "subtract"`), 관통(`rules.pierce`, 너무 셈). 실험판에 앞의 셋 적용. 결과 `reports/v4-unitdef.md`, `reports/v4-enemyatk.md`.
