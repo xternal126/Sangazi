@@ -101,3 +101,4 @@
 - 실험판(`dist/sangaji-ui.html`)은 withLevels 로스터: 시작 강화 1번 + 매 전투 승리 뒤 강화 1번.
 - 결과: 0단계 일격 가치 ≈0 또는 음수. 시작 덱은 주판알의 "합" 일격이 엔진 (막으면 1막 통과 100%→60%).
 - 12.14 추가: 유닛 방어 수 인수 −2(`shrinkDefs`), 쓰러진 유닛 이번 전투에서 사라짐(`rules.fallen`) → 실험판 적용. 빼기는 사용자 결정으로 **적 기믹**(`EnemyDef.subtract`: 메르센 군주·스물셋 검객)만, 전체 규칙(`rules.enemyMiss`)은 실험용. 관통(`rules.pierce`)은 너무 셈. 실험판 메뉴에서 두 적과 바로 싸워 볼 수 있음. 결과 `reports/v4-unitdef.md`, `reports/v4-enemyatk.md`.
+- 실험판 링크(claude.ai 아티팩트, 비공개): slug `b287e0c5-96ea-42d0-ba3b-8de9c6b09a78`. 빌드 뒤 `publish_files`로 `dist/sangaji-ui.html`을 index.html로 같은 slug에 다시 올린다 (base_version은 get_artifact로).

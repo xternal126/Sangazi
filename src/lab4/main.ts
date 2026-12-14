@@ -244,8 +244,8 @@ function soonWhy(e: V4State["enemies"][number]): string {
   return "곧";
 }
 /** 분노 경고 켜기/끄기 (기기에 저장) */
-let rageWarn = localStorage.getItem("sangazi_lab_ragewarn") !== "off";
-function setRageWarn(on: boolean) { rageWarn = on; localStorage.setItem("sangazi_lab_ragewarn", on ? "on" : "off"); }
+let rageWarn = (() => { try { return localStorage.getItem("sangazi_lab_ragewarn") !== "off"; } catch { return true; } })();
+function setRageWarn(on: boolean) { rageWarn = on; try { localStorage.setItem("sangazi_lab_ragewarn", on ? "on" : "off"); } catch { /* 저장 못 함 */ } }
 function schedulePopups() {
   if (locked || cast || s.phase !== "player") return;
   clearTimeout(popTimer);
