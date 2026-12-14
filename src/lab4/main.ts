@@ -1,0 +1,742 @@
+/**
+ * v4 UI 실험판: 화면이 어떻게 움직이는지만 보는 짧은 원정 (저장 없음).
+ * 타이틀 → 구역 고르기 → 전투 → 카드 보상 → 구역 고르기(정예 포함) → 전투 → 보상 → 1막 보스 → 결과.
+ * 규칙은 src/core/v4, 로스터는 src/data/v4 그대로. 주문·기술 진행(curStep 등)은 src/ui4/main.ts에서 옮겨 왔다.
+ *
+ * 화면 원칙
+ * - 진영 타일에는 방어 수(약수 문양 위 큰 숫자)·굴린 수·노림만 크게. 자세한 글은 '살펴보기' 칸에.
+ * - 손패는 작은 카드. 탭하면 살펴보기 칸에 전문과 [출격]/[사용].
+ * - 주문·기술의 단계 안내도 살펴보기 칸에서 (화면 아래를 가리는 띠 대신).
+ */
+import "./style.css";
+import { enqueue, flush, remaining, snapshot } from "../ui4/fx";
+import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
+import {
+  attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
+  skillReady, strikeReady, summon, useSkill, useStrike,
+} from "../core/v4/battle";
+import { planAttacks } from "../core/v4/plan";
+import { pickEncounter, rewardOptions } from "../core/v4/run";
+import { createRng, nextInt, type Rng } from "../core/rng";
+import { primeFactors } from "../core/numtheory";
+import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
+import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
+import { BASE } from "../data/v4";
+import { emblemSVG } from "../ui/svg";
+
+const c = BASE;
+const app = document.getElementById("app")!;
+const ov = document.getElementById("ov")!;
+const GOLD = "#e2b04a", RED = "#e0503c";
+
+for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener(ev, unlockAudio, true);
+
+/* ═════════════ 짧은 원정 ═════════════ */
+
+type Kind = "battle" | "elite" | "boss";
+const PLAN: ("zone" | "zoneElite" | "boss")[] = ["zone", "zoneElite", "boss"];
+interface Lab { rng: Rng; deck: string[]; hp: number; maxHp: number; step: number; won: number; zone?: Zone; picked: Kind[]; opts: Zone[] }
+let L: Lab;
+let hpChoice = 3;
+
+function newLab() {
+  const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+  L = { rng: createRng(seed), deck: [...c.starter], hp: hpChoice, maxHp: hpChoice, step: 0, won: 0, picked: [], opts: [] };
+  enterStep();
+}
+function shuffle<T>(a: T[]): T[] {
+  const b = [...a];
+  for (let i = b.length - 1; i > 0; i--) { const j = nextInt(L.rng, i + 1); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
+}
+function enterStep() {
+  if (L.step >= PLAN.length) return renderEnd(true);
+  const slot = PLAN[L.step];
+  if (slot === "boss") return startBattle(pickEncounter(c, L.rng, 1, "boss").enemies, "boss", "1막 우두머리");
+  const used = L.picked.length ? [L.zone?.id] : [];
+  const normal = shuffle((c.zones ?? []).filter((z) => z.act === 1 && z.kind === "zone" && !used.includes(z.id)));
+  const elite = shuffle((c.zones ?? []).filter((z) => z.act === 1 && z.kind === "elite"));
+  L.opts = slot === "zoneElite" ? shuffle([normal[0], normal[1], elite[0]]) : normal.slice(0, 3);
+  renderZonePick();
+}
+
+/* ═════════════ 표기 ═════════════ */
+
+const SUP: Record<string, string> = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+function fac(n: number): string {
+  if (n < 4) return "";
+  const f = primeFactors(n);
+  if (f.length === 1) return "소수";
+  const m = new Map<number, number>();
+  for (const p of f) m.set(p, (m.get(p) ?? 0) + 1);
+  return [...m].map(([p, e]) => p + (e > 1 ? String(e).split("").map((d) => SUP[d]).join("") : "")).join("·");
+}
+const FAM: Record<string, string> = {
+  any: "아무", odd: "홀수", even: "짝수", prime: "소수", composite: "합성수", nonprime: "소수 아닌 수", square: "제곱수", tri: "삼각수",
+  fib: "피보나치 수", pow2: "2ⁿ", lucas: "루카스 수", cube: "세제곱수", one: "1", enemy: "적이 굴린 수",
+};
+const BF: Record<BuildFam, string> = { square: "제곱수", tri: "삼각수", fib: "피보나치", pow2: "2ⁿ", prime: "소수" };
+function costText(k: Cost | null): string {
+  if (!k) return "비용 없음";
+  if (k.rule === "allNonPrime") return "소수 아닌 수 전부";
+  if (k.rule === "run3") return "연속한 수 3개";
+  if (k.rule === "twin") return "쌍둥이 소수 2개";
+  const [lo, hi] = costRange(k);
+  const cnt = lo === hi ? `${lo}개` : lo <= 1 ? `최대 ${hi}개` : `${lo}~${hi}개`;
+  if (k.fam === "one") return `1을 ${cnt}`;
+  const rng = k.min !== undefined || k.max !== undefined ? `(${k.min ?? 1}~${k.max ?? ""})` : "";
+  return `${k.fam === "any" ? "아무 " : FAM[k.fam] + " "}수${rng} ${cnt}${k.rule === "zeck" ? " (이웃하지 않게)" : ""}`;
+}
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/태워/g, "써서").replace(/태움/g, "없앰").replace(/태우는/g, "없애는");
+function effText(cost: Cost | null, text: string) {
+  const eff = text.includes("→") ? text.split("→").pop()!.trim() : text;
+  return cost ? `<b>${costText(cost)}</b> → ${esc(eff)}` : esc(eff);
+}
+function lock(n: number, col: string, cls = "def"): string {
+  const len = String(n).length;
+  return `<div class="lock">${emblemSVG(n, col)}<div class="${cls}${len >= 5 ? " l5" : len >= 4 ? " l4" : ""}">${n}</div></div>`;
+}
+const facesHTML = (dice: string) => `<div class="faces">${faces(dice).map((f) => `<i>${f}</i>`).join("")}</div>`;
+const uname = (uid: string) => {
+  const u = s.field.find((x) => x.uid === uid);
+  if (u) return c.units[u.id].name;
+  const e = s.enemies.find((x) => x.uid === uid);
+  if (e) return c.enemies[e.id].name;
+  return uid.startsWith("e") ? "적" : uid.startsWith("skill:") ? c.units[uid.slice(6)]?.name ?? "기술" : uid.startsWith("strike:") ? (c.units[uid.slice(7)]?.name ?? "") + " 일격" : c.spells[uid]?.name ?? "아군";
+};
+
+let toastT = 0;
+function toast(t: string) {
+  sfx("deny");
+  const el = document.getElementById("toast")!;
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(toastT);
+  toastT = window.setTimeout(() => el.classList.remove("on"), 1600);
+}
+
+/* ═════════════ 타이틀 ═════════════ */
+
+function rodsArt(): string {
+  const r: string[] = [];
+  [40, 62, 84, 106].forEach((x, i) => r.push(`<line x1="${x}" y1="40" x2="${x}" y2="120" style="animation-delay:${0.1 + i * 0.12}s"/>`));
+  r.push(`<line class="r" x1="28" y1="30" x2="118" y2="30" style="animation-delay:.65s"/>`);
+  [60, 85, 110].forEach((y, i) => r.push(`<line x1="140" y1="${y}" x2="185" y2="${y}" style="animation-delay:${0.8 + i * 0.12}s"/>`));
+  return `<svg class="rodsart" viewBox="0 0 200 150">${r.join("")}</svg>`;
+}
+function renderTitle() {
+  document.body.className = "";
+  ov.style.display = "none";
+  app.innerHTML = `<div class="title">${rodsArt()}
+    <h1>산가지결투</h1><div class="tag">나누어 1로 만드는 덱빌딩</div>
+    <div class="menu">
+      <button class="pri wide" data-go="start">원정 시작</button>
+      <div class="seg"><button data-hp="3" class="${hpChoice === 3 ? "on" : ""}">♥ 3 원래대로</button><button data-hp="9" class="${hpChoice === 9 ? "on" : ""}">♥ 9 넉넉히</button></div>
+      <button class="wide ghost" data-go="help">규칙</button>
+      <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
+    </div>
+    <div class="lab">v4 UI 실험판 · 구역 2곳 + 1막 우두머리 (저장 안 됨)<br>규칙·카드는 v4 체험판과 같음 · 구역마다 첫 전투만<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
+}
+
+/* ═════════════ 구역 고르기 ═════════════ */
+
+function towerHTML(): string {
+  const ic: Record<Kind, string> = { battle: "⚔", elite: "☠", boss: "👑" };
+  return `<div class="tower">${PLAN.map((p, i) => {
+    const cls = i < L.step ? "done" : i === L.step ? "now" : "";
+    const t = i < L.step ? ic[L.picked[i]] : p === "boss" ? "👑" : String(i + 1);
+    return (i ? `<span class="ln ${i <= L.step ? "done" : ""}"></span>` : "") + `<span class="fl ${cls}">${t}</span>`;
+  }).join("")}</div>`;
+}
+const hudLite = (mid: string) =>
+  `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="mid"><b>${mid}</b>v4 실험판</span>
+  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="title">☰</button></div>`;
+
+function renderZonePick() {
+  document.body.className = "";
+  const zoneHTML = (z: Zone, i: number) => {
+    const elite = z.kind === "elite";
+    const enc = z.encounters[0];
+    const ems = enc.map((id) => `<span class="em">${lock(c.enemies[id].def, RED, "n")}${c.enemies[id].name}</span>`).join("");
+    return `<button class="door ${elite ? "elite" : ""}" data-zone="${i}"><span class="ic">${elite ? "☠" : "⚔"}<small>${elite ? "정예" : "구역"}</small></span>
+      <span class="bd"><span class="ttl">${z.name}</span><div class="ems">${ems}</div><div class="rw">${esc(z.text)}${elite ? " · <b>이기면 고급 카드</b>" : ""}</div></span></button>`;
+  };
+  app.innerHTML = `${hudLite(`1막 · ${L.step + 1}번째 구역`)}${towerHTML()}
+    <div class="h2">어디로 갈까</div><div class="sub2">큰 숫자는 적의 방어 수 · 1로 나누어 떨어뜨리면 쓰러짐</div>
+    ${L.opts.map(zoneHTML).join("")}`;
+  scrollTo(0, 0);
+}
+
+/* ═════════════ 전투 ═════════════ */
+
+let s: V4State;
+let kind: Kind = "battle";
+let encName = "";
+let log: string[] = [];
+let selRoll: [string, number] | null = null;
+type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; strike?: boolean; ch: Choice; pay: number[]; payDone: boolean };
+let cast: Cast | null = null;
+let inspect: string | null = null;
+let selHand: number | null = null;
+let locked = false;
+let mineBanner = false;
+/** 전투를 떠나면 바뀐다: 늦게 도착한 연출 타이머가 다른 화면을 덮어쓰지 않게 */
+let battleId = 0;
+
+function startBattle(enemies: string[], k: Kind, name: string) {
+  kind = k;
+  encName = name;
+  battleId++;
+  L.picked[L.step] = k;
+  const r = createBattle(c, { deck: L.deck, enemies, seed: nextInt(L.rng, 1e9), commanderHp: L.hp });
+  s = r.s;
+  log = [];
+  selRoll = null;
+  cast = null;
+  inspect = null;
+  selHand = null;
+  document.body.className = k === "battle" ? "" : k;
+  addLog(r.ev);
+  render();
+  scrollTo(0, 0);
+}
+
+function addLog(ev: V4Event[], fx = true) {
+  if (fx) enqueue(ev);
+  for (const e of ev) {
+    let t = "";
+    switch (e.t) {
+      case "hit": t = `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
+      case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
+      case "kill": t = `✖ 쓰러짐`; break;
+      case "commander": t = `<b class="hitc">지휘관 −${e.dmg}</b>`; break;
+      case "blocked": t = `방패가 ${e.v}를 막음`; break;
+      case "heal": t = `방어 수 → ${e.def}`; break;
+      case "info": t = e.text; break;
+      case "eroll": t = `🎲 ${uname(e.src)} ${e.rage ? "분노 " : ""}${e.v}`; break;
+      case "rage": t = `🔥 ${uname(e.src)} 분노!`; break;
+      case "burn": if (e.by?.startsWith("e")) t = `${uname(e.by)}가 ${e.n}을 없앰`; break;
+    }
+    if (t) log.push(t);
+  }
+  log = log.slice(-40);
+}
+
+/* ── 주문·기술 진행 (ui4에서 옮김) ── */
+type Step = "pay" | "x" | "fam" | "roll" | "sign" | "pick" | "enemy" | "ally";
+function curStep(): Step | null {
+  if (!cast) return null;
+  const n = needs(cast.k);
+  const ch = cast.ch;
+  if (cast.k.cost && !cast.payDone) return "pay";
+  if (n.x && ch.x === undefined) return "x";
+  if (n.fam && !ch.fam) return "fam";
+  if (n.roll && !ch.roll) return "roll";
+  if (n.sign && ch.sign === undefined) return "sign";
+  if (n.pick && !ch.pick) return "pick";
+  if (n.enemy && !ch.target) return "enemy";
+  if (n.ally && !ch.target) return "ally";
+  return null;
+}
+function payValid(): boolean {
+  if (!cast) return false;
+  return payOptions(s, cast.k.cost, 3000).some((o) => o.length === cast!.pay.length && o.every((i) => cast!.pay.includes(i)));
+}
+function payPossible(i: number): boolean {
+  if (!cast) return false;
+  const want = [...cast.pay, i];
+  return payOptions(s, cast.k.cost, 3000).some((o) => want.every((j) => o.includes(j)));
+}
+function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; strike?: boolean }) {
+  if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 낼 수가 없어요: " + costText(k.cost));
+  selRoll = null;
+  selHand = null;
+  inspect = null;
+  cast = { k, name, ...from, ch: {}, pay: [], payDone: !k.cost };
+  if (k.cost?.rule === "allNonPrime") cast.pay = payOptions(s, k.cost)[0];
+  advance();
+}
+function advance() {
+  if (!cast) return render();
+  if (curStep() === "pay" && cast.k.cost) {
+    const [lo, hi] = costRange(cast.k.cost);
+    if (lo === hi && cast.pay.length === lo && payValid()) cast.payDone = true;
+  }
+  if (curStep() === null) return finishCast();
+  render();
+}
+function finishCast() {
+  if (!cast) return;
+  const ch: Choice = { ...cast.ch, pay: cast.pay };
+  const k = cast;
+  const r = k.spellUid !== undefined ? playSpell(c, s, k.spellUid, ch) : k.strike ? useStrike(c, s, k.unitUid!, ch) : useSkill(c, s, k.unitUid!, ch);
+  cast = null;
+  if (typeof r === "string") toast(r);
+  else { sfx(k.unitUid ? "skill" : "spell"); addLog(r); }
+  check();
+}
+function check() {
+  render();
+  if (s.phase !== "player") {
+    const won = s.phase === "won";
+    const id = battleId;
+    setTimeout(() => sfx(won ? "win" : "lose"), remaining());
+    setTimeout(() => id === battleId && afterBattle(), remaining() + 900);
+  }
+}
+function afterBattle() {
+  battleId++;
+  document.querySelector(".fxl")?.replaceChildren(); // 남은 연출 지우기
+  locked = false;
+  L.hp = Math.max(0, s.commander.hp);
+  document.body.className = "";
+  if (s.phase !== "won") return renderEnd(false);
+  L.won++;
+  renderReward();
+}
+
+/** 지금 고른 공격 값 */
+function attackValue(): number | undefined {
+  if (selRoll) return s.field.find((u) => u.uid === selRoll![0])?.pending[selRoll[1]]?.v;
+  if (cast && curStep() === "enemy") {
+    const op = cast.k.ops.find((o) => o.op === "atk");
+    if (op && op.op === "atk") return builtValue(op.f, cast.pay.map((i) => s.board[i].n), cast.ch.sign ?? 0);
+  }
+  return undefined;
+}
+
+/** 내 유닛이 이번 적 차례에 맞을 확률 (노리는 적들 합산) */
+function unitRisk(uid: string): number | null {
+  let miss = 1, aimed = false;
+  for (const e of s.enemies) {
+    const t = enemyTarget(c, s, e);
+    if (t?.uid !== uid) continue;
+    aimed = true;
+    miss *= 1 - hitChance(c, s, e, t);
+    if (rageReady(c, s, e)) { const d = rageDice(c, s, e); if (d) miss *= 1 - hitChance(c, s, e, t, d); }
+  }
+  return aimed ? 1 - miss : null;
+}
+/** 진영이 비었을 때 지휘관이 받을 피해 */
+function commanderThreat(): number {
+  if (s.field.length) return 0;
+  return s.enemies.reduce((a, e) => a + 1 + (rageReady(c, s, e) ? 1 : 0), 0);
+}
+
+/* ── 그리기 ── */
+
+function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: Step | null): string {
+  const d = c.enemies[e.id];
+  const t = enemyTarget(c, s, e);
+  const rg = rageReady(c, s, e);
+  let cls = "t e" + (d.tier === "boss" ? " boss" : "") + (rg ? " raging" : "") + (inspect === e.uid ? " insp" : "");
+  let bottom: string;
+  if (av !== undefined) {
+    const ok = av > 1 && e.def % av === 0;
+    cls += ok ? " hit" : " dim";
+    const q = e.def / av;
+    bottom = ok ? `<div class="pv ${q === 1 ? "kill" : "ok"}">÷${av} → ${q}${q === 1 ? " 처치!" : ""}</div>` : `<div class="pv no">${av}로 안 나눠짐</div>`;
+  } else {
+    if (st === "enemy") cls += " can";
+    if (rg) bottom = `<div class="intent rage">🔥 분노 · ${t ? c.units[t.id].name : "지휘관"}</div>`;
+    else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −1</div>`;
+    else if (t) { const p = hitChance(c, s, e, t); bottom = p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
+    else bottom = `<div class="intent safe">—</div>`;
+  }
+  const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
+  const marks = (d.text ? "ⓘ" : "") + (bossFam(c, s, e) ? " ✂" : "");
+  return `<div class="${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " ☠" : ""}${marks ? ` <span style="opacity:.6">${marks}</span>` : ""}</div>
+    ${lock(e.def, RED)}<div class="fac">${fac(e.def) ? "= " + fac(e.def) : "&nbsp;"}</div>${facesHTML(d.dice)}
+    <div class="erl">${rolled}</div>${bottom}</div>`;
+}
+
+function unitTile(u: V4State["field"][number], st: Step | null): string {
+  const d = c.units[u.id];
+  const sready = !strikeReady(c, s, u);
+  const kready = !!d.skill && !skillReady(c, s, u);
+  let cls = "t p" + (inspect === u.uid ? " insp" : "") + (st === "ally" ? " can" : "");
+  if (!u.pending.length && !sready && !kready) cls += " done";
+  let rolls = "";
+  u.pending.forEach((p, i) => {
+    const sel = (selRoll && selRoll[0] === u.uid && selRoll[1] === i) || (cast?.ch.roll?.[0] === u.uid && cast.ch.roll[1] === i);
+    rolls += `<button class="${sel ? "sel" : ""}" data-r="${u.uid}:${i}">${p.v}</button>`;
+  });
+  if (!u.pending.length) rolls = `<span class="spent">공격 끝</span>`;
+  const risk = unitRisk(u.uid);
+  const bottom = risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">노림 · 못 맞힘</div>`;
+  return `<div class="${cls}" data-u="${u.uid}"><div class="nm">${d.name}</div>${lock(u.def, GOLD)}<div class="fac">${fac(u.def) ? "= " + fac(u.def) : "&nbsp;"}</div>
+    <div class="rolls">${rolls}</div>
+    <div class="acts"><b class="${sready ? "on" : "off"}">⚡일격</b>${d.skill ? `<b class="${kready ? "sk" : "off"}">⚙기술</b>` : ""}</div>${bottom}</div>`;
+}
+
+function miniCard(id: string, uid: number): string {
+  const u = c.units[id];
+  const sel = selHand === uid ? " sel" : "";
+  if (u) {
+    const off = s.field.length >= c.rules.fieldSize || !!s.deployed?.includes(uid);
+    const card = s.hand.find((h) => h.uid === uid);
+    return `<div class="mc unit${sel}${off ? " off" : ""}" data-h="${uid}"><div class="cost">${u.cost}</div>${lock(card?.def ?? u.def, GOLD, "n")}<div class="nm">${u.name}</div>
+      <div class="facesm">${faces(u.dice).join("·")}</div><div class="fam">${u.fam}</div></div>`;
+  }
+  const sp = c.spells[id];
+  const off = (!!sp.cost && !payOptions(s, sp.cost, 1).length) || (sp.oncePerTurn && s.once.includes(sp.id));
+  const glyph: Record<string, string> = { 짓기: "算", "굴린 값": "⚄", 공격: "✷", 방어: "◈", 운영: "❖" };
+  return `<div class="mc spell${sp.role === "공격" ? " t-enemy" : ""}${sel}${off ? " off" : ""}" data-h="${uid}"><div class="kind">${sp.role}</div>
+    <div class="glyph">${glyph[sp.role] ?? "✦"}</div><div class="nm">${sp.name}</div><div class="pay${sp.cost ? "" : " free"}">${sp.cost ? costText(sp.cost) : "비용 없음"}</div></div>`;
+}
+
+/** 카드 전문 (보상·살펴보기) */
+function cardBody(id: string, def?: number): string {
+  const u = c.units[id];
+  if (u) {
+    return `<h3>${u.name}<span class="sub">유닛 · ${u.fam} · 지휘력 ${u.cost}</span></h3>
+      <div class="ln">방어 <b>${def ?? u.def}</b>${fac(def ?? u.def) ? ` = ${fac(def ?? u.def)}` : ""} · 주사위 ${u.diceLabel} → <b>${faces(u.dice).join(" · ")}</b></div>
+      <div class="ln"><span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}</div>
+      ${u.skill ? `<div class="ln"><span class="k sk">기술 AP${u.skillAp ?? 1}</span>${effText(u.skill.cost, u.skillText!)}</div>` : ""}
+      ${u.passiveText ? `<div class="ln"><span class="k pa">항상</span>${esc(u.passiveText)}</div>` : ""}`;
+  }
+  const sp = c.spells[id];
+  return `<h3>${sp.name}<span class="sub">주문 · ${sp.role}</span></h3><div class="ln"><span class="payline${sp.cost ? "" : " free"}">${sp.cost ? "재료: " + costText(sp.cost) : "비용 없음"}</span></div><div class="ln">${esc(sp.text)}</div>`;
+}
+
+function hint(): string {
+  const units = s.hand.filter((h) => c.units[h.id] && !s.deployed?.includes(h.uid));
+  if (!s.field.length) return units.length ? "진영이 비었어요! 아래 <b>유닛 카드</b>를 눌러 출격하세요. 비어 있으면 <b>지휘관</b>이 맞아요." : "진영이 비었어요. 다음 턴까지 버티세요 (<b>턴 종료</b>).";
+  const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
+  if (vals.some((v) => v > 1 && s.enemies.some((e) => e.def % v === 0))) return "내 유닛의 <b>금색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
+  if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. <b>유닛 카드</b>로 더 출격할 수 있어요.";
+  return "굴린 수로는 더 못 나눠요. 유닛을 눌러 <b>일격</b>(산판의 수로 공격)을 쓰거나 <b>턴 종료</b>.";
+}
+
+function inspectorHTML(st: Step | null): string {
+  if (s.phase !== "player") return `<div class="insp-p"><div class="q">전투 끝</div></div>`;
+  if (cast) return `<div class="insp-p prompt">${promptHTML(st)}</div>`;
+  if (selRoll) {
+    const v = attackValue();
+    return `<div class="insp-p prompt"><div class="q"><b>${v}</b>로 나눌 적을 누르세요 · 초록 테두리가 나눠떨어지는 적</div><div class="opts"><button class="ghost" data-pc="cancel">취소</button></div></div>`;
+  }
+  if (selHand !== null) {
+    const card = s.hand.find((h) => h.uid === selHand);
+    if (card) {
+      const u = c.units[card.id];
+      let btn: string;
+      if (u) {
+        const why = s.field.length >= c.rules.fieldSize ? "진영이 가득 참" : s.deployed?.includes(card.uid) ? "이번 턴엔 다시 출격 불가" : "";
+        btn = `<button class="pri" data-do="deploy" ${why ? "disabled" : ""}>${why || "출격"}</button>`;
+      } else {
+        const sp = c.spells[card.id];
+        const why = sp.oncePerTurn && s.once.includes(sp.id) ? "턴당 1회" : sp.cost && !payOptions(s, sp.cost, 1).length ? "산판에 재료 없음" : "";
+        btn = `<button class="pri" data-do="cast" ${why ? "disabled" : ""}>${why || "사용"}</button>`;
+      }
+      return `<div class="insp-p ${u ? "card" : "spell"}">${cardBody(card.id, card.def)}<div class="row">${btn}<button class="ghost" data-pc="cancel">닫기</button></div></div>`;
+    }
+  }
+  const iu = inspect ? s.field.find((x) => x.uid === inspect) : undefined;
+  if (iu) {
+    const d = c.units[iu.id];
+    const sw = strikeReady(c, s, iu), kw = d.skill ? skillReady(c, s, iu) : "없음";
+    return `<div class="insp-p card">${cardBody(iu.id, iu.def).replace(/방어 <b>\d+<\/b>/, `방어 <b>${iu.def}</b>/${iu.maxDef}`)}
+      <div class="row"><button class="dan" data-st="${iu.uid}" ${sw ? "disabled" : ""}>⚡ 일격 AP${d.strikeAp}</button>${d.skill ? `<button data-sk="${iu.uid}" ${kw ? "disabled" : ""} style="border-color:var(--blue2)">⚙ 기술 AP${d.skillAp ?? 1}</button>` : ""}
+      <button class="ghost" data-ret="${iu.uid}" ${iu.attacked ? "disabled" : ""}>퇴각</button></div></div>`;
+  }
+  const ie = inspect ? s.enemies.find((x) => x.uid === inspect) : undefined;
+  if (ie) {
+    const d = c.enemies[ie.id];
+    const bf = bossFam(c, s, ie);
+    const rg = rageReady(c, s, ie);
+    return `<div class="insp-p enemy"><h3>${d.name}<span class="sub">${d.tier === "elite" ? "정예 · " : d.tier === "boss" ? "우두머리 · " : ""}방어 ${ie.def}/${ie.maxDef}${fac(ie.def) ? " = " + fac(ie.def) : ""}</span></h3>
+      <div class="ln">주사위 ${d.diceLabel} → <b>${faces(d.dice).join(" · ")}</b></div>
+      ${d.text ? `<div class="ln"><span class="k gm">기믹</span>${esc(d.text)}</div>` : ""}
+      ${d.rage ? `<div class="ln"><span class="k rg">분노</span>${esc(rageText(d.rage))}${rg ? ` · <b class="hitc">이번 적 차례!</b> 분노 주사위 ${faces(rageDice(c, s, ie) ?? "[1]").join("·")}` : ""}</div>` : ""}
+      ${bf ? `<div class="ln"><span class="k gm">지목</span>이번 턴 끝에 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
+      <div class="row"><button class="ghost" data-pc="cancel">닫기</button></div></div>`;
+  }
+  return `<div class="insp-p"><div class="q">${hint()}</div><div class="hint" style="margin-top:4px">적·유닛을 누르면 자세히 · 유닛을 누르면 일격/기술</div></div>`;
+}
+
+function promptHTML(st: Step | null): string {
+  const k = cast!;
+  let q = "", opts = "";
+  switch (st) {
+    case "pay": {
+      const [lo, hi] = costRange(k.k.cost!);
+      const got = k.pay.map((i) => s.board[i].n);
+      q = `산판에서 재료를 누르세요: <b>${costText(k.k.cost)}</b> (쓴 수는 사라져요)${got.length ? ` · 고른 수 ${got.join(", ")}` : ""}`;
+      if (lo !== hi || k.k.cost!.rule === "allNonPrime") opts += `<button class="pri" data-pc="pay" ${payValid() ? "" : "disabled"}>확인</button>`;
+      break;
+    }
+    case "x": q = "바꿀 산판의 수를 누르세요 (재료로 쓴 수는 제외)"; break;
+    case "fam": {
+      const b = s.board.find((x) => x.id === k.ch.x)!;
+      q = `<b>${b.n}</b>을 어느 계열의 다음 항으로?`;
+      opts += BUILD_FAMS.filter((f) => inFam(f, b.n)).map((f) => `<button data-fam="${f}">${BF[f]}</button>`).join("");
+      break;
+    }
+    case "roll": q = "바꿀 굴린 수(내 유닛의 금색 숫자)를 누르세요"; break;
+    case "sign": {
+      if (k.k.ops.some((o) => o.op === "atk" && o.f === "pm")) {
+        const v = k.pay.length ? s.board[k.pay[0]].n : 0;
+        q = "그대로 칠까요, ±1 할까요?";
+        opts += `<button data-sign="0">${v} 그대로</button><button data-sign="1">${v + 1} (+1)</button>${v > 2 ? `<button data-sign="-1">${v - 1} (−1)</button>` : ""}`;
+      } else { q = "더할까요, 뺄까요?"; opts += `<button data-sign="1">+1</button><button data-sign="-1">−1</button>`; }
+      break;
+    }
+    case "pick": {
+      const u = s.field.find((x) => x.uid === k.ch.roll![0])!;
+      const v = u.pending[k.ch.roll![1]].v;
+      const ds: number[] = [];
+      for (let d = 2; d < v; d++) if (v % d === 0) ds.push(d);
+      const split = k.k.ops.some((o) => o.op === "rollSplit");
+      q = split ? `<b>${v}</b>를 어떻게 쪼갤까요?` : `<b>${v}</b>를 어느 약수로?`;
+      opts += (split ? ds.filter((d) => d * d <= v) : ds).map((d) => `<button data-pick="${d}">${split ? `${d}×${v / d}` : d}</button>`).join("") || "<span>쪼갤 수 없음</span>";
+      break;
+    }
+    case "enemy": { const v = attackValue(); q = v !== undefined ? `<b>${v}</b>로 공격할 적을 누르세요 · 초록 테두리가 나눠떨어지는 적` : "공격할 적을 누르세요"; break; }
+    case "ally": q = "대상이 될 내 유닛을 누르세요"; break;
+  }
+  return `<div class="q">【${esc(k.name)}】 ${q}</div><div class="opts">${opts}<button class="ghost" data-pc="cancel">취소</button></div>`;
+}
+
+function render() {
+  const st = curStep();
+  const av = attackValue();
+  const apDots = Array.from({ length: c.rules.ap.max }, (_, i) => `<i class="${i < s.ap ? "on" : ""}"></i>`).join("");
+  const cmd = commanderThreat();
+  const lethal = cmd >= s.commander.hp && cmd > 0;
+  const badge = cmd ? `<span class="threat${lethal ? " lethal" : ""}">${lethal ? "☠ 치명 " : "지휘관 "}−${cmd}</span>` : `<span class="threat zero">진영이 막는 중</span>`;
+  const ribbon = kind === "elite" ? `<div class="ribbon elite">精銳 · 정 예</div>` : kind === "boss" ? `<div class="ribbon boss">首 · 우 두 머 리</div>` : "";
+  // 산판
+  let board = "";
+  for (let i = 0; i < c.rules.boardSize; i++) {
+    const b = s.board[i];
+    if (!b) { board += `<div class="bn empty"></div>`; continue; }
+    let cls = "bn" + (b.from === "enemy" ? " en" : "");
+    if (cast && cast.pay.includes(i)) cls += " pay";
+    if (cast && cast.ch.x === b.id) cls += " x";
+    if (st === "pay" && !cast!.pay.includes(i) && !payPossible(i)) cls += " no";
+    if (st === "x" && cast!.pay.includes(i)) cls += " no";
+    if (b.pin) cls += " pinned";
+    board += `<button class="${cls}" data-b="${i}">${b.n}</button>`;
+  }
+  const handEl = app.querySelector(".hand");
+  const sx = handEl ? handEl.scrollLeft : 0;
+  app.innerHTML = `
+  <div class="hud"><span class="hp" data-cmd><span class="heart">♥</span>${Math.max(0, s.commander.hp)}<small>/${s.commander.maxHp}</small></span>${badge}
+    <span class="mid"><b>${s.turn}턴</b>${esc(encName)}</span><button class="ghost" data-go="help">?</button><button class="ghost" data-go="menu">☰</button></div>
+  ${ribbon}
+  <div class="zone en">적 진영</div>
+  <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => enemyTile(e, av, st)).join("")}</div>
+  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" style="grid-template-columns:repeat(${c.rules.boardSize},1fr)">${board}</div></div>
+  <div class="last">${log.length ? log[log.length - 1] : "&nbsp;"}</div>
+  <div class="zone me" style="justify-content:space-between">내 진영 ${s.field.length}/${c.rules.fieldSize}<span class="ap">AP ${apDots}</span></div>
+  <div class="field">${s.field.map((u) => unitTile(u, st)).join("")}${'<div class="slot">빈 칸</div>'.repeat(Math.max(0, c.rules.fieldSize - s.field.length))}</div>
+  ${inspectorHTML(st)}
+  <div class="hand">${s.hand.map((h) => miniCard(h.id, h.uid)).join("") || '<span class="hint">손패 없음</span>'}</div>
+  <div class="foot"><button class="ghost" data-do="auto" ${cast ? "disabled" : ""}>자동 공격</button>
+    <button class="ghost" data-do="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>새로 뽑기<small>AP ${c.rules.ap.redraw} · 덱 ${s.draw.length}</small></button>
+    <button class="dan grow" data-do="end" ${cast ? "disabled" : ""}>턴 종료</button></div>`;
+  const h2 = app.querySelector(".hand");
+  if (h2) h2.scrollLeft = sx;
+  flush(mineBanner);
+  mineBanner = false;
+}
+
+/* ═════════════ 입력 ═════════════ */
+
+function battleClick(el: HTMLElement) {
+  const d = el.dataset;
+  const st = curStep();
+  if (d.pc === "cancel") { cast = null; selRoll = null; selHand = null; inspect = null; return render(); }
+  if (d.pc === "pay") { if (cast && payValid()) cast.payDone = true; return advance(); }
+  if (d.fam && cast) { cast.ch.fam = d.fam as BuildFam; return advance(); }
+  if (d.sign !== undefined && cast) { cast.ch.sign = +d.sign as 1 | -1 | 0; return advance(); }
+  if (d.pick && cast) { cast.ch.pick = +d.pick; return advance(); }
+  if (d.b !== undefined) {
+    const i = +d.b;
+    if (!cast) { const n = s.board[i]?.n; if (n) toast(`${n}${fac(n) ? " = " + fac(n) : ""} · ${BUILD_FAMS.filter((f) => inFam(f, n)).map((f) => BF[f]).join("·") || "특별한 계열 없음"}`); return; }
+    if (st === "pay") {
+      if (cast.k.cost?.rule === "allNonPrime") return;
+      if (cast.pay.includes(i)) cast.pay = cast.pay.filter((x) => x !== i);
+      else if (payPossible(i)) cast.pay.push(i);
+      else return toast("이 수는 재료로 못 써요");
+      return advance();
+    }
+    if (st === "x" && !cast.pay.includes(i)) { cast.ch.x = s.board[i].id; return advance(); }
+    return;
+  }
+  if (d.r) {
+    const [uid, pi] = d.r.split(":");
+    if (cast && st === "roll") { cast.ch.roll = [uid, +pi]; return advance(); }
+    if (cast) return;
+    selHand = null;
+    inspect = null;
+    selRoll = selRoll && selRoll[0] === uid && selRoll[1] === +pi ? null : [uid, +pi];
+    return render();
+  }
+  if (d.e) {
+    if (cast && st === "enemy") { cast.ch.target = d.e; return advance(); }
+    if (cast) return;
+    if (selRoll) {
+      const r = attack(c, s, selRoll[0], selRoll[1], d.e);
+      selRoll = null;
+      if (typeof r === "string") toast(r); else addLog(r);
+      return check();
+    }
+    selHand = null;
+    inspect = inspect === d.e ? null : d.e;
+    return render();
+  }
+  if (d.u) {
+    if (cast && st === "ally") { cast.ch.target = d.u; return advance(); }
+    if (cast) return;
+    selRoll = null;
+    selHand = null;
+    inspect = inspect === d.u ? null : d.u;
+    return render();
+  }
+  if (d.st) { const u = s.field.find((x) => x.uid === d.st)!; return startCast(c.units[u.id].strike, c.units[u.id].name + " 일격", { unitUid: u.uid, strike: true }); }
+  if (d.sk) { const u = s.field.find((x) => x.uid === d.sk)!; return startCast(c.units[u.id].skill!, c.units[u.id].name + " 기술", { unitUid: u.uid }); }
+  if (d.ret) {
+    const r = retreat(c, s, d.ret);
+    if (r) toast(r);
+    inspect = null;
+    return render();
+  }
+  if (d.h) {
+    if (cast) return;
+    const uid = +d.h;
+    if (selHand === uid) return useHand(uid); // 두 번 누르면 바로
+    selRoll = null;
+    inspect = null;
+    selHand = uid;
+    return render();
+  }
+  if (d.do === "deploy" || d.do === "cast") return selHand !== null ? useHand(selHand) : undefined;
+  if (d.do === "auto") {
+    const plan = planAttacks(s);
+    if (!plan.length) return toast("나눠떨어지는 공격이 없어요");
+    for (const [uid, v, eid] of plan) {
+      const u = s.field.find((x) => x.uid === uid);
+      const pi = u ? u.pending.findIndex((p) => p.v === v) : -1;
+      if (pi >= 0 && s.enemies.some((e) => e.uid === eid)) { const r = attack(c, s, uid, pi, eid); if (typeof r !== "string") addLog(r); }
+    }
+    selRoll = null;
+    return check();
+  }
+  if (d.do === "redraw") {
+    const r = redraw(c, s);
+    if (typeof r === "string") toast(r); else addLog(r);
+    selHand = null;
+    return render();
+  }
+  if (d.do === "end") {
+    selRoll = null; selHand = null; inspect = null;
+    const ev = endTurn(c, s);
+    const k = ev.findIndex((e) => e.t === "turn");
+    addLog(k < 0 ? ev : ev.slice(0, k));
+    if (k >= 0) addLog(ev.slice(k), false);
+    // 적 턴 연출은 지금 화면 위에서, 끝나면 새 턴을 그린다
+    locked = true;
+    flush();
+    const rest = k < 0 ? [] : ev.slice(k);
+    const id = battleId;
+    setTimeout(() => {
+      if (id !== battleId) return;
+      locked = false;
+      snapshot();
+      enqueue(rest);
+      mineBanner = rest.length > 0;
+      check();
+    }, remaining() + 250);
+  }
+}
+
+function useHand(uid: number) {
+  const card = s.hand.find((h) => h.uid === uid);
+  if (!card) return;
+  if (c.units[card.id]) {
+    const r = summon(c, s, uid);
+    if (typeof r === "string") return toast(r === "진영이 가득 참" ? "진영이 가득 찼어요. 유닛을 퇴각시키세요" : r);
+    sfx("deploy");
+    addLog(r);
+    selHand = null;
+    return render();
+  }
+  const sp = c.spells[card.id];
+  if (sp.oncePerTurn && s.once.includes(sp.id)) return toast("턴당 1회");
+  startCast(sp, sp.name, { spellUid: uid });
+}
+
+/* ═════════════ 보상·결과·오버레이 ═════════════ */
+
+function renderReward() {
+  const opts = rewardOptions(c, L.rng);
+  let pick = -1;
+  const title = kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
+  const draw = () => {
+    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요</div>
+      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" data-pick-r="${i}"><div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${{ 짓기: "算", "굴린 값": "⚄", 공격: "✷", 방어: "◈", 운영: "❖" }[c.spells[id].role] ?? "✦"}</div>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
+      <button class="ghost wide" data-skip>건너뛰기</button>`;
+  };
+  rewardHandler = (el) => {
+    if (el.dataset.pickR !== undefined) { pick = +el.dataset.pickR; draw(); return; }
+    if (el.dataset.take !== undefined && pick >= 0) L.deck.push(opts[pick]);
+    if (el.dataset.take !== undefined || el.dataset.skip !== undefined) { rewardHandler = null; L.step++; enterStep(); }
+  };
+  draw();
+  scrollTo(0, 0);
+}
+let rewardHandler: ((el: HTMLElement) => void) | null = null;
+
+function renderEnd(win: boolean) {
+  document.body.className = "";
+  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
+    <div class="sub2">${win ? "1막 우두머리를 쓰러뜨렸습니다" : `${esc(encName)}에서 쓰러졌습니다`}</div>${towerHTML()}
+    <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>
+    <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
+}
+
+function openOv(html: string) {
+  ov.innerHTML = `<div class="box">${html}<button class="wide ghost" data-ov="close">닫기</button></div>`;
+  ov.style.display = "block";
+  ov.scrollTop = 0;
+}
+const HELP = `<h2>규칙</h2><div class="help">
+  <p><b>목표</b> — 적의 숫자(방어 수)를 <b>1</b>로 만들면 쓰러져요. 방어 수가 곧 생명이에요.</p>
+  <p><b>출격</b> — 손패의 유닛 카드를 눌러 [출격]. 진영은 3칸.</p>
+  <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(금색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
+  <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓여요. 주문·일격·기술은 산판의 수를 <b>재료로 써서</b> 효과를 내요.</p>
+  <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
+  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
+
+/* ═════════════ 클릭 한곳에서 ═════════════ */
+
+app.addEventListener("click", (ev) => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("button,[data-e],[data-u],[data-h]");
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  if (el.matches("button")) sfx("tap");
+  const d = el.dataset;
+  if (d.go === "start") return newLab();
+  if (d.go === "title") { if (!L || confirm("타이틀로 돌아갈까요?")) renderTitle(); return; }
+  if (d.go === "help") return openOv(HELP);
+  if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
+  if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
+  if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
+  if (d.zone !== undefined) { const z = L.opts[+d.zone]; L.zone = z; return startBattle(z.encounters[0], z.kind === "elite" ? "elite" : "battle", `${z.kind === "elite" ? "☠ " : ""}${z.name}`); }
+  if (rewardHandler && (d.pickR !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
+  if (!s || s.phase !== "player" || locked) return;
+  snapshot();
+  battleClick(el);
+});
+ov.addEventListener("click", (ev) => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-ov]");
+  if (!el && ev.target !== ov) return;
+  const a = el?.dataset.ov ?? "close";
+  ov.style.display = "none";
+  if (a === "quit") { battleId++; renderTitle(); }
+  if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
+});
+
+renderTitle();
