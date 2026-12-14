@@ -5,7 +5,7 @@
 import { createBattle, faces } from "../../src/core/v4/battle";
 import { createRng, nextInt, type Rng } from "../../src/core/rng";
 import type { V4Content, V4Event, V4State } from "../../src/core/v4/types";
-import { ACT_PLAN, ACTS, FLOOR_PLAN, pickEncounter, unitCostSum, zoneOptions } from "../../src/core/v4/run";
+import { ACT_PLAN, ACTS, FLOOR_PLAN, pickEncounter, poolIds, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../../src/core/v4/run";
 export { FLOOR_PLAN, unitCostSum };
 import { botTurn, ctxOf, type BotMetrics } from "./bot";
 
@@ -80,7 +80,19 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
 }
 
 
-export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number }
+export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number;
+  /** 고유 강화 기회: zone = 구역을 마칠 때마다(정예 구역은 2번), elite = 정예 구역·보스 뒤에만, none */
+  upgrade?: "zone" | "elite" | "none" }
+
+/** 봇 강화 순서: 단계가 가장 낮은 유닛, 같으면 이 순서 (합으로 공격하는 주판알이 먼저) */
+const UP_ORDER = ["abacus", "sangaji", "wall", "splitter"];
+export function botUpgrade(c: V4Content, deck: string[]) {
+  const ix = upgradable(c, deck);
+  if (!ix.length) return;
+  const pri = (i: number) => { const k = UP_ORDER.indexOf(c.units[deck[i]].base ?? deck[i]); return k < 0 ? 9 : k; };
+  ix.sort((a, b) => (c.units[deck[a]].lv ?? 0) - (c.units[deck[b]].lv ?? 0) || pri(a) - pri(b) || a - b);
+  upgradeAt(c, deck, ix[0]);
+}
 
 export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
   if (c.zones?.length) return simZoneRun(c, seed, o);
@@ -90,7 +102,7 @@ export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
   let command = c.rules.commandStart;
   const battles: BattleLog[] = [];
   let won = 0;
-  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  const pool = poolIds(c);
   for (let floor = 1; floor <= 3; floor++) {
     for (const kind of FLOOR_PLAN) {
       const enc = pickEncounter(c, rng, floor, kind);
@@ -121,7 +133,7 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
   const battles: BattleLog[] = [];
   let won = 0;
   const used: string[] = [];
-  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  const pool = poolIds(c);
   for (let act = 1; act <= ACTS; act++) {
     for (const slot of ACT_PLAN) {
       let encs: string[][];
@@ -149,6 +161,10 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
         const pick = o.picker(c, deck, opts, act, rng, command);
         if (pick) deck.push(pick);
       }
+      const up = o.upgrade ?? "none";
+      const isElite = slot !== "boss" && c.zones!.find((x) => x.id === zone)!.kind === "elite";
+      const n = up === "zone" ? (slot === "boss" ? 1 : isElite ? 2 : 1) : up === "elite" ? (slot === "boss" || isElite ? 1 : 0) : 0;
+      for (let k = 0; k < n; k++) botUpgrade(c, deck);
     }
     hp = Math.min(o.hp, hp + Math.ceil((o.hp - hp) * (o.floorHeal ?? 0.5)));
   }

@@ -69,7 +69,7 @@ export type Passive =
   | "surveyor" | "pascal" | "rabbit" | "cube" | "zeckStart" | "taunt";
 
 /** 지어서 공격하는 값: 재료(태운 수) → 공격 값. pm은 고른 부호(−1·0·+1)를 더한다 */
-export type AtkF = "sum" | "product" | "productPlus1" | "lcm" | "minus1" | "double" | "sqrt" | "tri" | "nextFib" | "plus2" | "maxPF" | "sqSum" | "cube" | "sumPlus1" | "pm";
+export type AtkF = "sum" | "product" | "productPlus1" | "lcm" | "minus1" | "double" | "sqrt" | "tri" | "nextFib" | "plus2" | "maxPF" | "sqSum" | "cube" | "sumPlus1" | "pm" | "min";
 export interface UnitDef {
   id: string; name: string; fam: string; cost: number;
   dice: string; diceLabel: string; def: number;
@@ -78,6 +78,10 @@ export interface UnitDef {
   strike: Castable; strikeText: string; strikeAp: number;
   /** 보조 기술 (없을 수 있음, AP skillAp 기본 1) */
   skill?: Castable; skillText?: string; skillAp?: number;
+  /** 고유 강화: 강화된 카드면 원래 카드 id와 단계 (원래 카드는 0, 보상 후보에서 빠짐) */
+  base?: string; lv?: number;
+  /** 다음 단계 카드 id */
+  next?: string;
 }
 export interface SpellDef extends Castable {
   id: string; name: string; role: string; text: string;

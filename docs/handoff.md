@@ -92,3 +92,11 @@
 - `reports/card-value.md` 카드 가치, 비용 2 재측정, 제곱 방패병 변형
 - `reports/tension-enemy.md` 적 패턴·난이도·지우개
 - `reports/tension.md`, `reports/unit-value.md`, `reports/decks-family.md`
+
+## v4 고유 강화 실험 (12.14)
+- 사용자 방향: 초반 유닛 일격은 강화 전엔 가치 ≤0 (자원 과소비·특화), 카드별 고유 강화로 키운다. 보스 예고 공격은 미정.
+- `src/data/v4/levels.ts`: `LEVELS`(산가지·주판알·분해공·성벽 0/1/2단계), `withLevels(BASE)` → `<id>+1`, `<id>+2` 카드 생성 (`UnitDef.base/lv/next`). BASE 자체는 그대로.
+- core: `AtkF "min"`, `run.ts`의 `poolIds`(강화 카드 제외 보상 풀)·`upgradable`·`upgradeAt`.
+- sim: `contentOf("upg")`, `RunOpts.upgrade` (zone/elite/none), `botUpgrade`(주판알 먼저). `sim/v4/levels.ts` → `reports/v4-levels.md`, `sim/v4/strikevalue.ts` → `reports/v4-strike.md`.
+- 실험판(`dist/sangaji-ui.html`)은 withLevels 로스터: 시작 강화 1번 + 매 전투 승리 뒤 강화 1번.
+- 결과: 0단계 일격 가치 ≈0 또는 음수. 시작 덱은 주판알의 "합" 일격이 엔진 (막으면 1막 통과 100%→60%).

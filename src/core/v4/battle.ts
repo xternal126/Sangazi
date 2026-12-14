@@ -285,6 +285,7 @@ export function builtValue(f: AtkF, v: number[], sign = 0): number {
     case "cube": return v[0] ** 3;
     case "sumPlus1": return v.reduce((a, b) => a + b, 0) + 1;
     case "pm": return v.reduce((a, b) => a + b, 0) + sign;
+    case "min": return Math.min(...v);
   }
 }
 

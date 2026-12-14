@@ -50,9 +50,30 @@ export function unitCostSum(c: V4Content, deck: string[]) {
   return deck.reduce((a, id) => a + (c.units[id]?.cost ?? 0), 0);
 }
 
+/** 보상으로 나올 수 있는 카드 (강화된 단계·대조군 제외) */
+export function poolIds(c: V4Content): string[] {
+  return [...Object.keys(c.units).filter((id) => !c.units[id].base), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+}
+
+/** 덱에서 강화할 수 있는 카드의 자리들 (같은 카드는 첫 자리 하나만) */
+export function upgradable(c: V4Content, deck: string[]): number[] {
+  const seen = new Set<string>();
+  const out: number[] = [];
+  deck.forEach((id, i) => { if (c.units[id]?.next && !seen.has(id)) { seen.add(id); out.push(i); } });
+  return out;
+}
+
+/** 덱 i번째 카드를 다음 단계로 */
+export function upgradeAt(c: V4Content, deck: string[], i: number): boolean {
+  const nx = c.units[deck[i]]?.next;
+  if (!nx) return false;
+  deck[i] = nx;
+  return true;
+}
+
 /** 보상 후보 3장 (유닛·주문 전체에서) */
 export function rewardOptions(c: V4Content, rng: Rng, n = 3): string[] {
-  const pool = [...Object.keys(c.units), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
+  const pool = poolIds(c);
   const opts: string[] = [];
   while (opts.length < n) {
     const id = pool[nextInt(rng, pool.length)];

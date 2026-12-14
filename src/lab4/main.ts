@@ -16,16 +16,18 @@ import {
   skillReady, strikeReady, summon, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
-import { pickEncounter, rewardOptions } from "../core/v4/run";
+import { pickEncounter, rewardOptions, upgradable, upgradeAt } from "../core/v4/run";
 import { createRng, nextInt, type Rng } from "../core/rng";
 import { primeFactors } from "../core/numtheory";
 import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
 import { BASE } from "../data/v4";
+import { withLevels } from "../data/v4/levels";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 
-const c = BASE;
+/** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
+const c = withLevels(BASE);
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -43,7 +45,7 @@ let hpChoice = 3;
 function newLab() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
   L = { rng: createRng(seed), deck: [...c.starter], hp: hpChoice, maxHp: hpChoice, step: 0, won: 0, picked: [], opts: [] };
-  enterStep();
+  renderUpgrade("시작 강화", "유닛 하나의 일격을 강화하고 출발하세요", enterStep);
 }
 function shuffle<T>(a: T[]): T[] {
   const b = [...a];
@@ -82,6 +84,7 @@ function costText(k: Cost | null): string {
   if (k.rule === "allNonPrime") return "소수 아닌 수 전부";
   if (k.rule === "run3") return "연속한 수 3개";
   if (k.rule === "twin") return "쌍둥이 소수 2개";
+  if (k.rule === "sameTwo") return "같은 수 2개";
   const [lo, hi] = costRange(k);
   const cnt = lo === hi ? `${lo}개` : lo <= 1 ? `최대 ${hi}개` : `${lo}~${hi}개`;
   if (k.fam === "one") return `1을 ${cnt}`;
@@ -682,7 +685,38 @@ function renderReward() {
   rewardHandler = (el) => {
     if (el.dataset.pickR !== undefined) { pick = +el.dataset.pickR; draw(); return; }
     if (el.dataset.take !== undefined && pick >= 0) L.deck.push(opts[pick]);
-    if (el.dataset.take !== undefined || el.dataset.skip !== undefined) { rewardHandler = null; L.step++; enterStep(); }
+    if (el.dataset.take !== undefined || el.dataset.skip !== undefined) {
+      rewardHandler = null;
+      L.step++;
+      if (L.step >= PLAN.length) return enterStep();
+      renderUpgrade("강화", "유닛 하나의 일격을 한 단계 강화", enterStep);
+    }
+  };
+  draw();
+  scrollTo(0, 0);
+}
+
+/** 고유 강화: 덱의 유닛 하나를 다음 단계로 (같은 카드 여러 장이면 한 장만) */
+function renderUpgrade(title: string, sub: string, done: () => void) {
+  const ix = upgradable(c, L.deck);
+  if (!ix.length) return done();
+  let pick = -1;
+  const stars = (lv: number, max: number) => `<span class="lvst">${"●".repeat(lv)}${"○".repeat(max - lv)}</span>`;
+  const maxLv = (id: string) => { let n = 0, u = c.units[id]; while (u.next) { n++; u = c.units[u.next]; } return (u.lv ?? 0); };
+  const strikeLn = (id: string) => { const u = c.units[id]; return `<span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}`; };
+  const draw = () => {
+    app.innerHTML = `<div class="h2" style="margin-top:14px">⚒ ${title}</div><div class="sub2">${sub}</div>
+      ${ix.map((i, k) => { const id = L.deck[i], u = c.units[id], nx = c.units[u.next!];
+        return `<button class="fc unit upg${pick === k ? " picked" : ""}" data-pick-u="${k}"><div class="l">${lock(u.def, GOLD, "n")}<span class="die">${u.diceLabel}</span></div>
+          <div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0"><h3>${u.name} → ${nx.name} ${stars(nx.lv ?? 0, maxLv(id))}</h3>
+          <div class="ln was">${strikeLn(id)}</div><div class="ln now">▼ ${strikeLn(nx.id)}</div></div></button>`; }).join("")}
+      <button class="pri wide" data-up ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유닛을 고르세요" : `「${c.units[L.deck[ix[pick]]].name}」 강화`}</button>
+      <button class="ghost wide" data-skip>건너뛰기</button>`;
+  };
+  rewardHandler = (el) => {
+    if (el.dataset.pickU !== undefined) { pick = +el.dataset.pickU; draw(); return; }
+    if (el.dataset.up !== undefined && pick >= 0) { upgradeAt(c, L.deck, ix[pick]); sfx("win"); }
+    if (el.dataset.up !== undefined || el.dataset.skip !== undefined) { rewardHandler = null; done(); }
   };
   draw();
   scrollTo(0, 0);
@@ -725,7 +759,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
   if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
   if (d.zone !== undefined) { const z = L.opts[+d.zone]; L.zone = z; return startBattle(z.encounters[0], z.kind === "elite" ? "elite" : "battle", `${z.kind === "elite" ? "☠ " : ""}${z.name}`); }
-  if (rewardHandler && (d.pickR !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
+  if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
   if (!s || s.phase !== "player" || locked) return;
   snapshot();
   battleClick(el);
