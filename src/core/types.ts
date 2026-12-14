@@ -148,6 +148,7 @@ export type SpellOp =
   | { op: "pin" } // 낸 수를 고정 (keep 비용과 함께)
   | { op: "boardPlus" } // 이번 전투 산판 +1칸
   | { op: "draw"; n: number }
+  | { op: "gainAp"; n: number } // AP +n (rules.ap, 최대치까지)
   | { op: "erase" } // 효과 없음: 낸 수를 지우는 것 자체가 목적
   | { op: "damageAll"; n: number; stunPrime?: boolean }
   | { op: "placeFibPair" } // 낸 이웃 피보나치 두 수의 다음 두 항
@@ -304,6 +305,21 @@ export interface Rules {
   maxDef: number; // 배가 상한
   /** 기술 방식: free = 공격과 별개 (기본), replace = 그 턴 공격 대신 */
   skillMode?: "free" | "replace" | "one";
+  /** 패 돌리기: 턴당 한 번, 그 턴의 기술 대신 손패를 모두 덱에 섞고 이만큼 뽑는다 (없거나 0이면 끔) */
+  redraw?: number;
+  /** AP: 턴마다 gain씩 쌓여 max에서 멈춤 (첫 턴 0, 전투마다 초기화). 있으면 skillMode 대신 이것으로 기술·패 돌리기를 제한 */
+  ap?: ApRules;
+}
+
+export interface ApRules {
+  max: number;
+  gain: number;
+  /** 첫 턴 AP (기본 0) */
+  start?: number;
+  /** 이번 턴 n번째 기술의 AP 비용 (길이 = 턴당 최대 기술 수, 같은 유닛은 턴당 한 번) */
+  skill: number[];
+  /** 패 돌리기 비용 (턴당 한 번) */
+  redraw: number;
 }
 
 /** 전투 묶음 (지도 칸의 적 구성) */
@@ -451,6 +467,10 @@ export interface BattleState {
   nextEnemyUid: number;
   /** 이번 턴 쓴 기술 수 (skillMode one) */
   skillsUsed?: number;
+  /** 쌓인 AP (rules.ap) */
+  ap?: number;
+  /** 이번 턴 패 돌리기를 했나 */
+  redrawn?: boolean;
   /** 다음 턴 추가로 뽑을 장 수 */
   bonusDraw?: number;
   /** 이번 턴 밀려난 수 */
@@ -481,6 +501,8 @@ export interface EnemyScale {
 export type BattleEvent =
   | { type: "turnStart"; turn: number }
   | { type: "draw"; count: number }
+  | { type: "redraw"; returned: number; count: number }
+  | { type: "ap"; n: number }
   | { type: "deploy"; unit: string; cardId: string }
   | { type: "retreat"; unit: string }
   | { type: "spell"; cardId: string; target?: string }

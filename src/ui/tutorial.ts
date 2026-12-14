@@ -139,7 +139,7 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
             done: () => last === "unit",
           },
           {
-            text: "산가지의 기술: <b>6 이상인 수 1개</b>를 연소해 이번 턴 피해 +1.<br><b>기술</b> 버튼을 누르고, 한 번 더 눌러 사용하세요. (기술은 진영 전체에서 턴당 한 번)",
+            text: `산가지의 기술: <b>6 이상인 수 1개</b>를 연소해 이번 턴 피해 +1.<br><b>기술</b> 버튼을 누르고, 한 번 더 눌러 사용하세요. ${c.rules.ap ? "<br>기술에는 <b>AP</b>(내 진영 옆 ⚡)가 듭니다. 턴마다 AP +1 (최대 3, 첫 턴은 0)." : "(기술은 진영 전체에서 턴당 한 번)"}`,
             hl: '[data-a="skill"]',
             allow: is("skill"),
             done: () => !!unit()?.skillUsed,
@@ -235,6 +235,7 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
         · 주사위 합이 방어 수의 <b>약수</b>면 명중. 약수가 많은 방어 수일수록 맞히기 쉽습니다.<br>
         · 굴린 수는 <b>산판</b>에 쌓이고, 주문·기술은 산판의 수를 <b>연소</b>해 씁니다.<br>
         · 적 아래 줄에서 적이 무엇을 할지 미리 볼 수 있습니다. 🔥 기술은 필요한 수를 먼저 써 버리면 막힙니다.<br>
+        ${c.rules.ap ? `· <b>AP</b>: 턴마다 +1 (최대 3, 전투 시작 0). 그 턴 첫 기술 ${c.rules.ap.skill[0]}AP·두 번째 기술(다른 유닛) ${c.rules.ap.skill[1]}AP. <b>패 돌리기</b> ${c.rules.ap.redraw}AP: 손패를 덱에 섞고 ${c.rules.redraw}장 뽑기.<br>` : ""}
         · 원정: 지도를 따라 전투·상점·휴식을 거쳐 ${c.floors.length}층 보스를 쓰러뜨리세요. 지휘관 생명은 원정 내내 이어집니다.<br>
         자세한 내용은 타이틀의 <b>규칙</b>에 있습니다.</div>
         <button class="big" data-a="out">타이틀로</button>`;

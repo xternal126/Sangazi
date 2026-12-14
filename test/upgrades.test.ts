@@ -9,14 +9,16 @@ import { buildContent, P_OPTS } from "../src/data/tension";
 import { UPGRADES } from "../src/data/upgrades";
 import { arena } from "./helpers";
 
-const C = buildContent(P_OPTS);
+// 강화 효과 시험은 AP 없이 (첫 턴 AP 0이라 기술을 못 씀). 로스터 검사는 AP 포함 전체로.
+const FULL = buildContent(P_OPTS);
+const C = { ...FULL, rules: { ...FULL.rules, ap: undefined } };
 const setBoard = (s: BattleState, vals: number[]) => {
   s.board = vals.map((n) => ({ n, from: "ally" as const }));
 };
 
 describe("고유 강화 로스터", () => {
   it("검사 통과, 5코스트는 강화 없음, 나머지는 모두 1~2단계", () => {
-    expect(validateContent(C)).toEqual([]);
+    expect(validateContent(FULL)).toEqual([]);
     for (const d of Object.values(C.cards)) {
       if (d.base) continue;
       const five = d.type === "unit" && d.cost === 5;

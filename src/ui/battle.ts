@@ -2,7 +2,7 @@
  * 전투 화면. core 상태를 그리고, 입력을 core 행동으로 넘기고, 돌려받은 이벤트로 연출한다.
  */
 import {
-  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, enemySkillPay, rageDue, findEnemy, findUnit, playCard, retreat, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, enemySkillPay, rageDue, findEnemy, findUnit, playCard, redraw, redrawReady, retreat, skillApCost, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../core/battle";
 import { boardSize, canPay, CLASS_NAME, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
@@ -40,6 +40,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   let prefer: number[] = []; // 지불에 꼭 쓸 산판 인덱스
   const hasSkills = Object.values(c.cards).some((d) => d.type === "unit" && d.skill);
   let busy = false;
+  let armRedraw = false; // 패 돌리기 확인 대기 (한 번 더 누르면 실행)
   let last = "";
   const log: string[] = [];
   const names = new Map<string, string>();
@@ -181,19 +182,25 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     else hint = "유닛을 내고, 내 유닛을 탭해 공격 → 주사윗값이 산판에 추가됨";
     const payIdx = scDef && scDef.type === "spell" ? previewPay(scDef) : skillU && skillD && unitSkill(c, skillU)!.target === "self" ? previewPay(skillD, skillU) : skillD && skillD.target === "none" ? previewPay(skillD) : [];
     const skBtn = atk && unitSkill(c, atk) ? skillReady(c, s, atk) : "없음";
+    const ap = c.rules.ap;
+    const apCost = ap ? skillApCost(c, s) : null;
+    const apHTML = ap ? ` <span class="ap" data-uid="ap">⚡AP ${"●".repeat(s.ap ?? 0)}${"○".repeat(Math.max(0, ap.max - (s.ap ?? 0)))}</span>` : "";
+    const rdOn = !!c.rules.redraw;
+    if (armRedraw && !busy) hint = `🔄 패 돌리기 (${ap ? ap.redraw + "AP" : "이번 턴 기술 대신"}): 손패 ${s.hand.length}장을 덱에 섞고 ${c.rules.redraw}장 뽑기 — 한 번 더 누르면 실행`;
     const empties = Math.max(0, c.rules.fieldSize - s.field.length);
     app.innerHTML = `
     <div class="bar"><span data-uid="cmd">지휘관 ❤ ${Math.max(0, s.commander.hp)}/${s.commander.maxHp}</span><span>${o.title} · ${s.turn}턴</span><span><button class="ghost snd" data-a="sound">${soundOn() ? "🔊" : "🔇"}</button> <button class="ghost" data-a="menu">메뉴</button></span></div>
     <div class="zl">적 진영</div>
     <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => unitHTML(e, atk, spellTarget)).join("")}</div>
     <div class="mid">${boardHTML(payIdx)}<div class="hint">${hint}</div><div class="last">${last || "&nbsp;"}</div></div>
-    <div class="zl">내 진영 (${s.field.length}/${c.rules.fieldSize})</div>
+    <div class="zl">내 진영 (${s.field.length}/${c.rules.fieldSize})${apHTML}</div>
     <div class="field">${s.field.map((u) => unitHTML(u, atk, spellTarget)).join("")}${'<div class="slot0">빈 칸</div>'.repeat(empties)}</div>
     <div class="hand">${s.hand.map((k) => cardHTML(k)).join("") || '<span class="hint">손패 없음</span>'}</div>
-    <div class="btns${hasSkills ? " five" : ""}">
-      ${hasSkills ? `<button data-a="skill" class="skill" ${atk && !skBtn && !busy ? "" : "disabled"}>${selSkill && selSkill === sel ? "기술 사용" : "기술"}</button>` : ""}
+    <div class="btns${hasSkills ? (rdOn ? " six" : " five") : ""}">
+      ${hasSkills ? `<button data-a="skill" class="skill" ${atk && !skBtn && !busy ? "" : "disabled"}>${selSkill && selSkill === sel ? "기술 사용" : "기술"}${apCost != null ? `<small>${apCost}AP</small>` : ""}</button>` : ""}
+      ${rdOn ? `<button data-a="redraw" class="redraw${armRedraw ? " armed" : ""}" ${!redrawReady(c, s) && !busy ? "" : "disabled"}>${armRedraw ? "돌리기!" : "패 돌리기"}${ap ? `<small>${ap.redraw}AP</small>` : ""}</button>` : ""}
       <button data-a="retreat" ${atk && !atk.attacked && !busy ? "" : "disabled"}>퇴각</button>
-      <button data-a="cancel" class="ghost" ${atk || sc || selSkill ? "" : "disabled"}>취소</button>
+      <button data-a="cancel" class="ghost" ${atk || sc || selSkill || armRedraw ? "" : "disabled"}>취소</button>
       <button data-a="pile" class="ghost">덱${s.drawPile.length}·버림${s.discard.length}</button>
       <button data-a="endturn" class="end" ${busy || s.phase !== "player" ? "disabled" : ""}>턴 종료</button>
     </div>
@@ -476,7 +483,17 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       prefer = [];
       render();
     },
+    redraw() {
+      if (!armRedraw) {
+        const why = redrawReady(c, s);
+        if (why) return toast(why);
+        armRedraw = true;
+        return render();
+      }
+      void doRedraw();
+    },
     cancel() {
+      armRedraw = false;
       selSkill = null;
       sel = null;
       selCard = null;
@@ -537,6 +554,20 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     if (uid) popAt(uid, "✦", "good");
   }
 
+  async function doRedraw() {
+    armRedraw = false;
+    selSkill = null;
+    sel = null;
+    selCard = null;
+    prefer = [];
+    const r = redraw(c, s);
+    if (!r.ok) return toast(r.reason);
+    sfx("skill");
+    record(r.events);
+    render();
+    popAt("ap", "🔄", "good");
+  }
+
   async function castSkill(target: string | undefined) {
     const u = selSkill ? findUnit(s, selSkill) : undefined;
     if (!u) return;
@@ -570,6 +601,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     const a = el.dataset.a!;
     if (busy && a !== "closeOv") return;
     if (o.allow && !["closeOv", "sound", "menu", "pile"].includes(a) && !o.allow(a, el)) return toast("안내를 따라 해 보세요");
+    if (a !== "redraw" && armRedraw) armRedraw = false;
     act[a]?.(el);
   };
   window.onresize = () => drawArrows();

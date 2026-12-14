@@ -37,12 +37,14 @@ export interface TensionOpts {
   /** 지우개(무료, 수 최대 n개 지움): off=빼기, pool=보상에만, start=시작 덱에 1장 */
   eraser?: { mode: "off" | "pool" | "start"; n?: number };
   enemyBuff?: { hp?: number; dmg3?: number; charge?: "boss" | "strong" | "all"; every?: number };
+  /** AP 시스템 (applyAp): 기술·패 돌리기에 AP, 잘 안 쓰이던 기술에 AP +1, AP 주문 */
+  ap?: boolean;
 }
 
 export const BASE_OPTS: TensionOpts = { skills: "off", skillMode: "free", turnEnd: false, onPush: false, enemies: false, narrow: false, boardSize: 8 };
 export const FULL_OPTS: TensionOpts = { skills: "all", skillMode: "free", turnEnd: true, onPush: true, enemies: true, narrow: true, boardSize: 8 };
 /** 체험판에 쓰는 안 (P안: 진영 전체 기술 턴당 1회 + 주문 비용 좁히기) */
-export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", narrowMore: true, moreCards: true, rework: true, upgrades: true, family: true, patterns: true, eraser: { mode: "pool", n: 3 }, enemyBuff: { charge: "strong", every: 5 } };
+export const P_OPTS: TensionOpts = { ...FULL_OPTS, skillMode: "one", ap: true, narrowMore: true, moreCards: true, rework: true, upgrades: true, family: true, patterns: true, eraser: { mode: "pool", n: 3 }, enemyBuff: { charge: "strong", every: 5 } };
 
 /** 체험판 연습 전투용 덱: 기술·턴 종료·밀려날 때를 고루 만나는 구성 */
 export const TENSION_TEST_DECK = ["sangaji", "jupan", "odd", "square", "factor", "mersenne", "brahma", "sanhak", "euclid", "pledge", "recall", "law"];
@@ -272,6 +274,7 @@ export function buildContent(o: TensionOpts): GameContent {
   }
   // 강화는 비용 조정이 끝난 뒤에 만든다 (강화판이 조정된 원본을 이어받게)
   if (o.upgrades) addUpgrades(c, { ...UPGRADES, ...(o.rework ? REWORK_UPGRADES : {}), ...(o.family ? FAMILY_UPGRADES : {}) });
+  if (o.ap) applyAp(c, !!o.upgrades);
   return c;
 }
 
@@ -398,4 +401,36 @@ export function applyPatterns(c: GameContent) {
   rg("f3_boss_g", { at: half, dmg: 1, text: "피해 +1" });
   sk("f3_boss_m", { pay: { kind: "class", cls: "mersenne", count: 2, min: 3 }, acts: [{ act: "hitUnits", n: 1 }], cd: 3, text: "메르센 수(3 이상) 2개 → 진영 유닛 모두 피해 1" });
   rg("f3_boss_m", { at: half, attacks: 1, text: "매 턴 두 번 공격" });
+}
+
+/* ---------------- AP 시스템 (12.8) ----------------
+ * AP: 첫 턴 0, 턴마다 +1, 최대 3, 전투마다 초기화. 기술 1번째 1AP·2번째 2AP(다른 유닛), 패 돌리기 2AP(손패를 덱에 섞고 6장).
+ * 사용률이 낮던 기술(어려움, 낼 수 있을 때 쓴 비율 20% 미만)에 AP +1 → 첫 기술로 쓰면 AP가 줄지 않는다.
+ * AP 주문은 산판의 수를 넉넉히 태운다 (비움: 아무 수 3개 → 1장과 비슷한 무게). */
+export const AP_SKILL_UNITS = ["perfect", "euler", "fermat", "divider", "euclid", "sanhak"];
+
+export const AP_CARDS: SpellCardDef[] = [
+  { type: "spell", id: "breath", name: "숨 고르기", rarity: 0, target: "none", pay: { kind: "class", cls: "any", count: 3 }, ops: [{ op: "gainAp", n: 2 }], text: "AP +2" },
+  { type: "spell", id: "focus", name: "몰입", rarity: 1, target: "none", pay: { kind: "sum", min: 30 }, ops: [{ op: "gainAp", n: 2 }, { op: "draw", n: 1 }], text: "AP +2, 1장 뽑기" },
+  { type: "spell", id: "steady", name: "차근차근", rarity: 1, target: "none", pay: { kind: "run", len: 3 }, ops: [{ op: "gainAp", n: 1 }, { op: "draw", n: 1 }], text: "AP +1, 1장 뽑기" },
+];
+
+/** AP 주문 강화: 비용은 그대로 두고 뽑기를 더한다 */
+export const AP_UPGRADES: Record<string, UpPatch[]> = {
+  breath: [{ ops: [{ op: "gainAp", n: 2 }, { op: "draw", n: 1 }], text: "AP +2, 1장 뽑기" }],
+  focus: [{ ops: [{ op: "gainAp", n: 3 }, { op: "draw", n: 1 }], text: "AP +3, 1장 뽑기" }],
+  steady: [{ ops: [{ op: "gainAp", n: 1 }, { op: "draw", n: 2 }], text: "AP +1, 2장 뽑기" }],
+};
+
+export function applyAp(c: GameContent, upgrades = true) {
+  c.rules.ap = { max: 3, gain: 1, skill: [1, 2], redraw: 2 };
+  c.rules.redraw = 6;
+  for (const d of AP_CARDS) c.cards[d.id] = clone(d);
+  if (upgrades) addUpgrades(c, AP_UPGRADES);
+  // 강화판까지 (강화가 ops를 통째로 바꿔도 AP +1이 남게 마지막에)
+  for (const d of Object.values(c.cards)) {
+    if (d.type !== "unit" || !d.skill || !AP_SKILL_UNITS.includes(d.base ?? d.id)) continue;
+    if (d.skill.ops.some((o) => o.op === "gainAp")) continue;
+    d.skill = { ...d.skill, ops: [...d.skill.ops, { op: "gainAp", n: 1 }], text: d.skill.text + ". AP +1" };
+  }
 }

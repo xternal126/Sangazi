@@ -52,6 +52,13 @@ button.end{background:var(--seal)}
 .chip.t-skill{font-weight:800}
 .chip.t-skill.used{opacity:.45;text-decoration:line-through}
 .btns.five{grid-template-columns:1fr 1fr 1fr 1fr 1.3fr}
+.btns.six{grid-template-columns:1fr 1fr .8fr .8fr 1fr 1.2fr;gap:4px}
+.btns.six button{font-size:12px;padding:5px 2px}
+.btns button small{display:block;font-size:10px;opacity:.85;font-weight:400}
+.btns button.redraw{background:#5a3d8a;color:#fff;border-color:#5a3d8a}
+.btns button.redraw.armed{background:#b3261e;border-color:#b3261e}
+.btns button.redraw:disabled{background:var(--paper2);color:var(--soft);border-color:var(--soft)}
+.ap{color:#1f4aa0;font-weight:700;letter-spacing:0;margin-left:6px}
 .btns button.skill{background:#1f4aa0;color:#fff;border-color:#1f4aa0}
 .btns button.skill:disabled{background:var(--paper2);color:var(--soft);border-color:var(--soft)}
 .chip.t-pas,.chip.t-atk,.chip.t-hit,.chip.t-start{font-weight:700}
