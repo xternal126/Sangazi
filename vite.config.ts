@@ -8,8 +8,10 @@ import { renameSync, existsSync } from "node:fs";
 const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
 
 export default defineConfig(({ mode }) => {
-  const variant = mode === "tension" ? "tension" : "";
+  // --mode lab: UI 실험판 (dist/sangaji-ui.html, lab.html → src/lab/)
+  const variant = mode === "tension" ? "tension" : mode === "lab" ? "ui" : "";
   const out = variant ? `dist/sangaji-${variant}.html` : "dist/sangaji.html";
+  const src = mode === "lab" ? "dist/lab.html" : "dist/index.html";
   return {
     base: "./",
     define: { __BUILD__: JSON.stringify(stamp), __VARIANT__: JSON.stringify(variant) },
@@ -18,11 +20,11 @@ export default defineConfig(({ mode }) => {
       {
         name: "rename-output",
         closeBundle() {
-          if (existsSync("dist/index.html")) renameSync("dist/index.html", out);
+          if (existsSync(src)) renameSync(src, out);
         },
       },
     ],
-    build: { outDir: "dist", emptyOutDir: !variant, assetsInlineLimit: 100_000_000 },
+    build: { outDir: "dist", emptyOutDir: !variant, assetsInlineLimit: 100_000_000, rollupOptions: mode === "lab" ? { input: "lab.html" } : undefined },
     test: { include: ["test/**/*.test.ts"] },
   };
 });
