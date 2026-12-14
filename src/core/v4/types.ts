@@ -120,6 +120,8 @@ export interface V4Rules {
   rollsPerUnit?: number;
   /** 예고 공격: 적마다 every 적 차례마다 진영을 무시하고 지휘관 −dmg. 그 내 턴에 그 적의 방어 수를 깎으면 저지 */
   omen?: { every: number; dmg: number };
+  /** 쓰러진 유닛 카드: discard = 버린 더미로 (기본), gone = 이번 전투에서 사라짐 */
+  fallen?: "discard" | "gone";
   /** 적 한 마리가 적 차례에 굴리는 횟수 (기본 1). 정예·보스는 따로 */
   enemyRolls?: { normal: number; elite: number; boss: number };
   /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */
@@ -158,6 +160,8 @@ export interface V4State {
   phase: "player" | "won" | "lost";
   commander: { hp: number; maxHp: number };
   draw: Card[]; hand: Card[]; discard: Card[];
+  /** 이번 전투에서 쓰러져 사라진 유닛 카드 (rules.fallen = "gone") */
+  fallen?: Card[];
   field: V4Unit[];
   enemies: V4Enemy[];
   board: Num[];

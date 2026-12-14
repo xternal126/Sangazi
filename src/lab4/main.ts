@@ -28,6 +28,7 @@ import { ROLE_COLOR, spellIcon } from "./icons";
 
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
 const c = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
+c.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌아오지 않음
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -212,7 +213,7 @@ function addLog(ev: V4Event[], fx = true) {
     switch (e.t) {
       case "hit": t = `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
       case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
-      case "kill": t = `✖ 쓰러짐`; break;
+      case "kill": t = e.target.startsWith("u") && c.rules.fallen === "gone" ? `✝ 유닛 쓰러짐 — 이번 전투에서 돌아오지 않음` : `✖ 쓰러짐`; break;
       case "commander": t = `<b class="hitc">지휘관 −${e.dmg}</b>`; break;
       case "blocked": t = `방패가 ${e.v}를 막음`; break;
       case "heal": t = `방어 수 → ${e.def}`; break;
@@ -536,7 +537,7 @@ function render() {
   ${inspectorHTML(st)}
   <div class="hand">${s.hand.map((h) => miniCard(h.id, h.uid)).join("") || '<span class="hint">손패 없음</span>'}</div>
   <div class="foot"><button class="ghost" data-do="auto" ${cast ? "disabled" : ""}>자동 공격</button>
-    <button class="ghost" data-do="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>새로 뽑기<small>AP ${c.rules.ap.redraw} · 덱 ${s.draw.length}</small></button>
+    <button class="ghost" data-do="redraw" ${cast || s.ap < c.rules.ap.redraw ? "disabled" : ""}>새로 뽑기<small>AP ${c.rules.ap.redraw} · 덱 ${s.draw.length}${s.fallen?.length ? ` · ✝${s.fallen.length}` : ""}</small></button>
     <button class="dan grow" data-do="end" ${cast ? "disabled" : ""}>턴 종료</button></div>`;
   const h2 = app.querySelector(".hand");
   if (h2) h2.scrollLeft = sx;

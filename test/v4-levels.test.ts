@@ -23,3 +23,19 @@ describe("v4 고유 강화", () => {
   });
   it("min", () => expect(builtValue("min", [9, 4])).toBe(4));
 });
+
+import { createBattle, endTurn, summon } from "../src/core/v4/battle";
+describe("쓰러진 유닛 사라짐", () => {
+  it("rules.fallen = gone 이면 버린 더미로 가지 않는다", () => {
+    const c = JSON.parse(JSON.stringify(BASE));
+    c.rules.fallen = "gone";
+    c.units.sangaji.def = 2;
+    c.enemies.x = { id: "x", name: "x", floor: 1, def: 999999, dice: "[2]", diceLabel: "2" };
+    const { s } = createBattle(c, { deck: ["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"], enemies: ["x"], seed: 1 });
+    const h = s.hand.find((x) => x.id === "sangaji")!;
+    summon(c, s, h.uid);
+    endTurn(c, s);
+    expect(s.fallen?.length).toBe(1);
+    expect(s.discard.some((x) => x.uid === h.uid)).toBe(false);
+  });
+});

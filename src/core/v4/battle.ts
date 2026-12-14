@@ -66,7 +66,7 @@ export function lightClone(s: V4State): V4State {
     ...s,
     rng: { ...s.rng },
     commander: { ...s.commander },
-    draw: s.draw.slice(), hand: s.hand.slice(), discard: s.discard.slice(),
+    draw: s.draw.slice(), hand: s.hand.slice(), discard: s.discard.slice(), fallen: s.fallen?.slice(),
     field: s.field.map((u) => ({ ...u, pending: u.pending.map((p) => ({ ...p })) })),
     enemies: s.enemies.map((e) => ({ ...e })),
     board: s.board.map((b) => ({ ...b })),
@@ -578,7 +578,8 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
     ev.push({ t: "hit", src: e.uid, target: t.uid, v, def: t.def });
     if (t.def <= 1) {
       s.field = s.field.filter((x) => x !== t);
-      s.discard.push({ uid: t.card.uid, id: t.card.id });
+      if (c.rules.fallen === "gone") (s.fallen ??= []).push({ uid: t.card.uid, id: t.card.id });
+      else s.discard.push({ uid: t.card.uid, id: t.card.id });
       ev.push({ t: "kill", target: t.uid });
       s.stats.unitsLost = (s.stats.unitsLost ?? 0) + 1;
     }

@@ -10,12 +10,16 @@ import { runPar, type Job } from "./par";
 const RUNS = +(process.argv[2] ?? 200);
 const HP = +(process.argv[3] ?? 3);
 const START = "c.starter = c.starter.map((x, i) => (i === 3 ? 'abacus+1' : x));";
+const GONE = "c.rules.fallen = 'gone';";
 const cut = (k: number) => `for (const u of Object.values(c.units)) for (let i = 0; i < ${k}; i++) { let p = 2; while (u.def % p) p++; if (u.def / p >= 4) u.def /= p; }`;
 const ROWS: [string, Partial<Job>][] = [
   ["지금 (실험판 설정)", { patch: START }],
   ["인수 −1", { patch: START + cut(1) }],
   ["인수 −2", { patch: START + cut(2) }],
   ["인수 −3", { patch: START + cut(3) }],
+  ["쓰러지면 사라짐", { patch: START + GONE }],
+  ["쓰러지면 사라짐 + 인수 −1", { patch: START + GONE + cut(1) }],
+  ["쓰러지면 사라짐 + 인수 −2", { patch: START + GONE + cut(2) }],
 ];
 
 async function main() {
