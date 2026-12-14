@@ -17,7 +17,7 @@ import {
   skillReady, strikeReady, subtracts, summon, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
-import { pickEncounter, rewardOptions, upgradable, upgradeAt } from "../core/v4/run";
+import { ACT_PLAN, ACTS, pickEncounter, rewardOptions, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../core/v4/run";
 import { createRng, nextInt, type Rng } from "../core/rng";
 import { primeFactors } from "../core/numtheory";
 import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
@@ -36,33 +36,127 @@ const GOLD = "#e2b04a", RED = "#e0503c";
 
 for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener(ev, unlockAudio, true);
 
-/* ═════════════ 짧은 원정 ═════════════ */
+/* ═════════════ 원정: 3막 × [구역, 구역, 구역, 우두머리] ═════════════ */
 
 type Kind = "battle" | "elite" | "boss";
-const PLAN: ("zone" | "zoneElite" | "boss")[] = ["zone", "zoneElite", "boss"];
-interface Lab { rng: Rng; deck: string[]; hp: number; maxHp: number; step: number; won: number; zone?: Zone; picked: Kind[]; opts: Zone[] }
+type Screen = "zone" | "battle" | "reward" | "upgrade" | "end";
+interface Lab {
+  rng: Rng; deck: string[]; hp: number; maxHp: number; won: number;
+  /** 막(1~3)과 막 안의 자리(ACT_PLAN 번호) */ act: number; slot: number;
+  /** 지금 구역과 그 안의 전투 번호, 간 구역 */ zone?: string; zb: number; used: string[];
+  /** 자리마다 간 곳 (지도 표시) */ picked: Kind[];
+  /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
+  /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
+  screen: Screen; practice?: boolean;
+}
 let L: Lab;
 let hpChoice = 3;
+const SAVE_KEY = "sangazi_lab_run";
+const SAVE_VER = 1;
 
 function newLab() {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  L = { rng: createRng(seed), deck: [...c.starter], hp: hpChoice, maxHp: hpChoice, step: 0, won: 0, picked: [], opts: [] };
-  renderUpgrade("시작 강화", "유닛 하나의 일격을 강화하고 출발하세요", enterStep);
+  L = { rng: createRng(seed), deck: [...c.starter], hp: hpChoice, maxHp: hpChoice, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade" };
+  showUpgrade();
 }
-function shuffle<T>(a: T[]): T[] {
-  const b = [...a];
-  for (let i = b.length - 1; i > 0; i--) { const j = nextInt(L.rng, i + 1); [b[i], b[j]] = [b[j], b[i]]; }
-  return b;
-}
-function enterStep() {
-  if (L.step >= PLAN.length) return renderEnd(true);
-  const slot = PLAN[L.step];
-  if (slot === "boss") return startBattle(pickEncounter(c, L.rng, 1, "boss").enemies, "boss", "1막 우두머리");
-  const used = L.picked.length ? [L.zone?.id] : [];
-  const normal = shuffle((c.zones ?? []).filter((z) => z.act === 1 && z.kind === "zone" && !used.includes(z.id)));
-  const elite = shuffle((c.zones ?? []).filter((z) => z.act === 1 && z.kind === "elite"));
-  L.opts = slot === "zoneElite" ? shuffle([normal[0], normal[1], elite[0]]) : normal.slice(0, 3);
+const zoneOf = (id?: string) => (id ? c.zones!.find((z) => z.id === id) : undefined);
+
+/** 막 안의 다음 자리: 우두머리면 바로 전투, 아니면 구역 고르기 */
+function enterSlot() {
+  L.zone = undefined;
+  L.zb = 0;
+  if (ACT_PLAN[L.slot] === "boss") return beginBattle();
+  L.opts = zoneOptions(c, L.rng, L.act, L.used).map((z) => z.id);
+  L.screen = "zone";
+  saveLab();
   renderZonePick();
+}
+function chooseZone(i: number) {
+  const z = zoneOf(L.opts[i])!;
+  L.zone = z.id;
+  L.used.push(z.id);
+  L.zb = 0;
+  beginBattle();
+}
+/** 지금 자리의 전투 시작 */
+function beginBattle() {
+  const z = zoneOf(L.zone);
+  if (z) {
+    const k: Kind = z.kind === "elite" ? "elite" : "battle";
+    return startBattle(z.encounters[L.zb], k, `${L.act}막 · ${k === "elite" ? "☠ " : ""}${z.name}${z.encounters.length > 1 ? ` ${L.zb + 1}/${z.encounters.length}` : ""}`);
+  }
+  const enc = pickEncounter(c, L.rng, L.act, "boss");
+  startBattle(enc.enemies, "boss", L.act === ACTS ? `${L.act}막 · 최종 우두머리` : `${L.act}막 · 우두머리`);
+}
+/** 이긴 뒤: 지휘력·강화를 쌓고 카드 보상 */
+function battleWon() {
+  L.won++;
+  const z = zoneOf(L.zone);
+  const boss = ACT_PLAN[L.slot] === "boss";
+  const zoneDone = boss || !z || L.zb + 1 >= z.encounters.length;
+  if (z?.kind === "elite") L.command += 1;
+  if (boss) L.command += 3;
+  if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
+  if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true); }
+  L.opts = rewardOptions(c, L.rng);
+  L.screen = "reward";
+  saveLab();
+  renderReward();
+}
+/** 보상을 고른 뒤: 강화가 남았으면 강화, 아니면 다음 전투·자리 */
+function afterReward() {
+  if (L.ups > 0 && upgradable(c, L.deck).length) { L.screen = "upgrade"; saveLab(); return showUpgrade(); }
+  L.ups = 0;
+  const z = zoneOf(L.zone);
+  if (z && L.zb + 1 < z.encounters.length) { L.zb++; return beginBattle(); }
+  L.slot++;
+  if (L.slot >= ACT_PLAN.length) {
+    L.slot = 0;
+    L.act++;
+    L.picked = [];
+    const heal = Math.ceil((L.maxHp - L.hp) / 2);
+    L.hp += heal;
+    if (heal) toast(`${L.act}막으로 · 지휘관 ♥${heal} 회복`);
+  }
+  enterSlot();
+}
+function showUpgrade() {
+  const start = L.won === 0;
+  renderUpgrade(start ? "시작 강화" : "강화", start ? "유닛 하나의 일격을 강화하고 출발하세요" : `유닛 하나의 일격을 한 단계 강화${L.ups > 1 ? ` (남은 강화 ${L.ups}번)` : ""}`, () => {
+    L.ups = Math.max(0, L.ups - 1);
+    if (start) { L.ups = 0; return enterSlot(); }
+    afterReward();
+  });
+}
+
+/* ── 저장: 화면이 바뀔 때와 내 턴마다 ── */
+function saveLab() {
+  if (!L || L.practice) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VER, L, s: L.screen === "battle" ? s : undefined, kind, encName })); } catch { /* 저장 못 함 */ }
+}
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch { /* 없음 */ } }
+function loadSave(): { L: Lab; s?: V4State; kind: Kind; encName: string } | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null");
+    if (!j || j.v !== SAVE_VER || !j.L?.deck?.every((id: string) => c.units[id] || c.spells[id])) return null;
+    return j;
+  } catch { return null; }
+}
+function resumeLab() {
+  const sv = loadSave();
+  if (!sv) return renderTitle();
+  L = sv.L;
+  if (L.screen === "battle" && sv.s) {
+    s = sv.s; kind = sv.kind; encName = sv.encName;
+    battleId++; log = []; selRoll = null; cast = null; inspect = null; selHand = null; locked = false;
+    popSeen = new Set(["intro"]);
+    document.body.className = kind === "battle" ? "" : kind;
+    return render();
+  }
+  if (L.screen === "zone") return renderZonePick();
+  if (L.screen === "reward") return renderReward();
+  if (L.screen === "upgrade") return showUpgrade();
+  enterSlot();
 }
 
 /* ═════════════ 표기 ═════════════ */
@@ -136,27 +230,28 @@ function renderTitle() {
   app.innerHTML = `<div class="title">${rodsArt()}
     <h1>산가지결투</h1><div class="tag">나누어 1로 만드는 덱빌딩</div>
     <div class="menu">
-      <button class="pri wide" data-go="start">원정 시작</button>
+      ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
+      <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
       <div class="seg"><button data-hp="3" class="${hpChoice === 3 ? "on" : ""}">♥ 3 원래대로</button><button data-hp="9" class="${hpChoice === 9 ? "on" : ""}">♥ 9 넉넉히</button></div>
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     </div>
-    <div class="lab">v4 UI 실험판 · 구역 2곳 + 1막 우두머리 (저장 안 됨)<br>규칙·카드는 v4 체험판과 같음 · 구역마다 첫 전투만<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
+    <div class="lab">v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장<br>고유 강화 · 쓰러진 유닛은 그 전투에서 돌아오지 않음<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
 }
 
 /* ═════════════ 구역 고르기 ═════════════ */
 
 function towerHTML(): string {
   const ic: Record<Kind, string> = { battle: "⚔", elite: "☠", boss: "👑" };
-  return `<div class="tower">${PLAN.map((p, i) => {
-    const cls = i < L.step ? "done" : i === L.step ? "now" : "";
-    const t = i < L.step ? ic[L.picked[i]] : p === "boss" ? "👑" : String(i + 1);
-    return (i ? `<span class="ln ${i <= L.step ? "done" : ""}"></span>` : "") + `<span class="fl ${cls}">${t}</span>`;
+  return `<div class="tower"><span class="actl">${L.act}막</span>${ACT_PLAN.map((p, i) => {
+    const cls = i < L.slot ? "done" : i === L.slot ? "now" : "";
+    const t = i < L.slot ? ic[L.picked[i]] ?? "✓" : p === "boss" ? "👑" : String(i + 1);
+    return (i ? `<span class="ln ${i <= L.slot ? "done" : ""}"></span>` : "") + `<span class="fl ${cls}">${t}</span>`;
   }).join("")}</div>`;
 }
 const hudLite = (mid: string) =>
   `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="mid"><b>${mid}</b>v4 실험판</span>
-  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="title">☰</button></div>`;
+  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>`;
 
 function renderZonePick() {
   document.body.className = "";
@@ -165,11 +260,11 @@ function renderZonePick() {
     const enc = z.encounters[0];
     const ems = enc.map((id) => `<span class="em">${lock(c.enemies[id].def, RED, "n")}${c.enemies[id].name}</span>`).join("");
     return `<button class="door ${elite ? "elite" : ""}" data-zone="${i}"><span class="ic">${elite ? "☠" : "⚔"}<small>${elite ? "정예" : "구역"}</small></span>
-      <span class="bd"><span class="ttl">${z.name}</span><div class="ems">${ems}</div><div class="rw">${esc(z.text)}${elite ? " · <b>이기면 고급 카드</b>" : ""}</div></span></button>`;
+      <span class="bd"><span class="ttl">${z.name}${z.encounters.length > 1 ? ` <small>${z.encounters.length}전투</small>` : ""}</span><div class="ems">${ems}</div><div class="rw">${esc(z.text)}${elite ? " · <b>이기면 강화 2번 · 지휘력 +1</b>" : ""}</div></span></button>`;
   };
-  app.innerHTML = `${hudLite(`1막 · ${L.step + 1}번째 구역`)}${towerHTML()}
-    <div class="h2">어디로 갈까</div><div class="sub2">큰 숫자는 적의 방어 수 · 1로 나누어 떨어뜨리면 쓰러짐</div>
-    ${L.opts.map(zoneHTML).join("")}`;
+  app.innerHTML = `${hudLite(`${L.act}막 · ${L.slot + 1}번째 구역`)}${towerHTML()}
+    <div class="h2">어디로 갈까</div><div class="sub2">큰 숫자는 적의 방어 수 · 구역을 끝내면 강화 1번</div>
+    ${L.opts.map((id, i) => zoneHTML(zoneOf(id)!, i)).join("")}`;
   scrollTo(0, 0);
 }
 
@@ -193,7 +288,8 @@ function startBattle(enemies: string[], k: Kind, name: string) {
   kind = k;
   encName = name;
   battleId++;
-  L.picked[L.step] = k;
+  L.picked[L.slot] = k;
+  L.screen = "battle";
   const r = createBattle(c, { deck: L.deck, enemies, seed: nextInt(L.rng, 1e9), commanderHp: L.hp });
   s = r.s;
   log = [];
@@ -376,9 +472,9 @@ function afterBattle() {
   locked = false;
   L.hp = Math.max(0, s.commander.hp);
   document.body.className = "";
-  if (s.phase !== "won") return renderEnd(false);
-  L.won++;
-  renderReward();
+  if (L.practice) return renderEnd(s.phase === "won");
+  if (s.phase !== "won") { L.screen = "end"; clearSave(); return renderEnd(false); }
+  battleWon();
 }
 
 /** 지금 고른 공격 값 */
@@ -644,6 +740,7 @@ function render() {
   flush(mineBanner);
   mineBanner = false;
   schedulePopups();
+  if (!locked && s.phase === "player") saveLab();
 }
 
 /* ═════════════ 입력 ═════════════ */
@@ -775,12 +872,14 @@ function useHand(uid: number) {
 /* ═════════════ 보상·결과·오버레이 ═════════════ */
 
 function renderReward() {
-  const opts = rewardOptions(c, L.rng);
+  const opts = L.opts;
+  const used = unitCostSum(c, L.deck);
+  const over = (id: string) => !!c.units[id] && used + c.units[id].cost > L.command;
   let pick = -1;
   const title = kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
   const draw = () => {
-    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요</div>
-      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}"><div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
+    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요 · 지휘력 ${used}/${L.command}</div>
+      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
       <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
@@ -789,9 +888,7 @@ function renderReward() {
     if (el.dataset.take !== undefined && pick >= 0) L.deck.push(opts[pick]);
     if (el.dataset.take !== undefined || el.dataset.skip !== undefined) {
       rewardHandler = null;
-      L.step++;
-      if (L.step >= PLAN.length) return enterStep();
-      renderUpgrade("강화", "유닛 하나의 일격을 한 단계 강화", enterStep);
+      afterReward();
     }
   };
   draw();
@@ -828,7 +925,7 @@ let rewardHandler: ((el: HTMLElement) => void) | null = null;
 function renderEnd(win: boolean) {
   document.body.className = "";
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
-    <div class="sub2">${win ? "1막 우두머리를 쓰러뜨렸습니다" : `${esc(encName)}에서 쓰러졌습니다`}</div>${towerHTML()}
+    <div class="sub2">${L.practice ? esc(encName) + " 연습 끝" : win ? "최종 우두머리를 쓰러뜨렸습니다" : `${esc(encName)}에서 쓰러졌습니다`}</div>${towerHTML()}
     <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>
     <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
 }
@@ -854,13 +951,14 @@ app.addEventListener("click", (ev) => {
   if (el.matches("button")) sfx("tap");
   const d = el.dataset;
   if (d.go === "start") return newLab();
-  if (d.go === "title") { if (!L || confirm("타이틀로 돌아갈까요?")) renderTitle(); return; }
+  if (d.go === "resume") return resumeLab();
+  if (d.go === "title") return renderTitle();
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2><button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button><button class="wide" data-ov="sword">스물셋 검객과 싸우기 (빼기 기믹)</button><button class="wide" data-ov="lord">메르센 군주와 싸우기 (빼기 기믹)</button><button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="lord">연습: 메르센 군주 (빼기 기믹)</button><button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.hp) { hpChoice = +d.hp; return renderTitle(); }
-  if (d.zone !== undefined) { const z = L.opts[+d.zone]; L.zone = z; return startBattle(z.encounters[0], z.kind === "elite" ? "elite" : "battle", `${z.kind === "elite" ? "☠ " : ""}${z.name}`); }
+  if (d.zone !== undefined) return chooseZone(+d.zone);
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
   if (!s || s.phase !== "player" || locked) return;
   snapshot();
@@ -871,13 +969,15 @@ ov.addEventListener("click", (ev) => {
   if (!el && ev.target !== ov) return;
   const a = el?.dataset.ov ?? "close";
   ov.style.display = "none";
-  if (a === "quit") { battleId++; renderTitle(); }
+  if (a === "quit") { saveLab(); battleId++; renderTitle(); }
   if (a === "ragewarn") { setRageWarn(!rageWarn); toast(`분노 경고 ${rageWarn ? "켬" : "끔"}`); }
   if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
-  if ((a === "sword" || a === "lord") && L) {
-    // 3막 강적 미리 보기: 지금 덱을 모든 유닛 최고 단계로 바꿔서
-    for (let i = 0; i < L.deck.length; i++) while (c.units[L.deck[i]]?.next) L.deck[i] = c.units[L.deck[i]].next!;
-    L.step = PLAN.length - 1;
+  if (a === "sword" || a === "lord") {
+    // 3막 강적 연습: 저장과 상관없이, 지금 덱(없으면 시작 덱)의 유닛을 모두 최고 단계로
+    saveLab();
+    const deck = [...(L?.deck ?? c.starter)];
+    for (let i = 0; i < deck.length; i++) while (c.units[deck[i]]?.next) deck[i] = c.units[deck[i]].next!;
+    L = { ...(L ?? { rng: createRng(1), hp: hpChoice, maxHp: hpChoice, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen }), deck, act: 3, slot: 3, zone: undefined, practice: true };
     startBattle([a === "lord" ? "lord" : "sword23"], a === "lord" ? "boss" : "elite", a === "lord" ? "메르센 군주" : "스물셋 검객");
   }
 });

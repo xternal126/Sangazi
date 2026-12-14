@@ -103,3 +103,4 @@
 - 12.14 추가: 유닛 방어 수 인수 −2(`shrinkDefs`), 쓰러진 유닛 이번 전투에서 사라짐(`rules.fallen`) → 실험판 적용. 빼기는 사용자 결정으로 **적 기믹**(`EnemyDef.subtract`: 메르센 군주·스물셋 검객)만, 전체 규칙(`rules.enemyMiss`)은 실험용. 관통(`rules.pierce`)은 너무 셈. 실험판 메뉴에서 두 적과 바로 싸워 볼 수 있음. 결과 `reports/v4-unitdef.md`, `reports/v4-enemyatk.md`.
 - 실험판 링크(claude.ai 아티팩트, 비공개): slug `b287e0c5-96ea-42d0-ba3b-8de9c6b09a78`. 빌드 뒤 `publish_files`로 `dist/sangaji-ui.html`을 index.html로 같은 slug에 다시 올린다 (base_version은 get_artifact로).
 - 글꼴: 레벨업(OFL)을 실험판 전체에 쓰기로 확정 (12.14). `src/lab4/fonts.css`는 `tools/subset-fonts.py`로 생성, 원본 TTF는 공개 저장소라 커밋 안 함 (드문 글자 추가 시 사용자에게 원본 다시 받기).
+- 12.14 실험판을 3막 전체 원정으로 확장: 막마다 `ACT_PLAN`(구역 3 + 우두머리), `zoneOptions`(정예 섞임), 구역 안 전투 모두, 지휘력 제한(정예 +1·보스 +3), 구역 끝 강화 1번(정예 2번), 막 사이 절반 회복, 자동 저장(`sangazi_lab_run`, 전투 중 포함)·이어하기. ☰ 메뉴 연습 전투(스물셋 검객·메르센 군주)는 저장과 별개.
