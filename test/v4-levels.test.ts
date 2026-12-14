@@ -31,7 +31,7 @@ describe("쓰러진 유닛 사라짐", () => {
     c.rules.fallen = "gone";
     c.units.sangaji.def = 2;
     c.enemies.x = { id: "x", name: "x", floor: 1, def: 999999, dice: "[2]", diceLabel: "2" };
-    const { s } = createBattle(c, { deck: ["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"], enemies: ["x"], seed: 1 });
+    const { s } = createBattle(c, { deck: ["sangaji", "sangaji", "sangaji", "sangaji", "sangaji"], enemies: ["x"], seed: 1, commanderHp: 3 });
     const h = s.hand.find((x) => x.id === "sangaji")!;
     summon(c, s, h.uid);
     endTurn(c, s);
