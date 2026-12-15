@@ -91,7 +91,8 @@ function gainRelic(id: string) {
 const META_KEY = "sangazi_lab_meta";
 interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string; axioms: string[];
   /** 빠른 원정 고름, 빠른 원정으로 깬 우두머리 (난이도별) */ short?: boolean; quick?: Record<string, string[]>;
-  /** 마친 튜토리얼 번호 */ tutDone?: number[] }
+  /** 마친 튜토리얼 번호 */ tutDone?: number[];
+  /** 처음 볼 때 안내를 이미 본 화면 (upgrade·shop·relic·event) */ seen?: string[] }
 function loadMeta(): Meta {
   const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0], axioms: [] };
   try { const j = JSON.parse(localStorage.getItem(META_KEY) ?? "null"); if (j?.v === 1) return { ...def, ...j }; } catch { /* 없음 */ }
@@ -181,7 +182,7 @@ function renderRelicPick() {
   let pick = -1;
   const title = L.rnext === "leave" ? encName : kind === "boss" ? "👑 우두머리 유물" : "☠ 정예 유물";
   const draw = () => {
-    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">유물 하나를 고르세요 · 원정 내내 효과가 이어져요</div>
+    app.innerHTML = `${hudLite(encName)}${firstTip("relic")}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">유물 하나를 고르세요 · 원정 내내 효과가 이어져요</div>
       ${opts.map((id, i) => relicCard(id, `data-pick-r="${i}"`, pick === i)).join("")}
       <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유물을 고르세요" : `「${RELIC[opts[pick]].name}」 갖기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
@@ -253,6 +254,18 @@ function showUpgrade() {
     if (start) { L.ups = 0; return enterSlot(); }
     afterReward();
   });
+}
+
+/* ── 처음 볼 때 안내 (원정에서 한 번씩, 「알겠어요」로 닫음) ── */
+const FIRST_TIPS: Record<string, string> = {
+  upgrade: "<b>강화</b>: 유닛 하나의 <b>일격</b>을 한 단계 올려요. AP가 줄거나 더 좋은 방식으로 칠 수 있게 돼요(●가 단계). 구역을 끝낼 때마다 1번, 정예 구역은 2번. 같은 카드가 여러 장이면 한 장만 바뀌어요.",
+  shop: "<b>떠돌이 상점</b>: 전투로 번 <b>냥</b>을 써요. 카드 사기, 덱에서 <b>카드 빼기</b>(덱이 얇을수록 좋은 카드가 자주 손에 옴), 강화, 회복, 유물. 냥은 원정이 끝나면 사라지니 아끼지 마세요.",
+  relic: "<b>유물</b>: 원정이 끝날 때까지 늘 켜져 있는 효과예요. 화면 위쪽에 기호로 보이고, 누르면 설명이 나와요. <b>보라색으로 빛나는</b> 유물은 전투 중 턴당 1번 눌러 쓸 수 있어요. 우두머리 유물은 강한 대신 <b>대가</b>가 있어요.",
+  event: "<b>사건</b>: 전투 없이 무언가를 얻거나 내주는 칸이에요. 고르기 전에 대가(♥·냥)를 잘 보세요. 「지나가기」로 그냥 갈 수도 있어요.",
+};
+function firstTip(key: string): string {
+  if (!L || L.practice || meta.seen?.includes(key) || !FIRST_TIPS[key]) return "";
+  return `<div class="coach first" data-tipbox="${key}"><span class="cn">처음</span><div>${FIRST_TIPS[key]}</div><button class="pri" data-tip="${key}">알겠어요</button></div>`;
 }
 
 /* ── 저장: 화면이 바뀔 때와 내 턴마다 ── */
@@ -1092,7 +1105,7 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
   const maxLv = (id: string) => { let n = 0, u = c.units[id]; while (u.next) { n++; u = c.units[u.next]; } return (u.lv ?? 0); };
   const strikeLn = (id: string) => { const u = c.units[id]; return `<span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}`; };
   const draw = () => {
-    app.innerHTML = `<div class="h2" style="margin-top:14px">⚒ ${title}</div><div class="sub2">${sub}</div>
+    app.innerHTML = `${firstTip("upgrade")}<div class="h2" style="margin-top:14px">⚒ ${title}</div><div class="sub2">${sub}</div>
       ${ix.map((i, k) => { const id = L.deck[i], u = c.units[id], nx = c.units[u.next!];
         return `<button class="fc unit upg${pick === k ? " picked" : ""}" data-pick-u="${k}"><div class="l">${lock(u.def, GOLD, "n")}<span class="die">${u.diceLabel}</span></div>
           <div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0"><h3>${u.name} → ${nx.name} ${stars(nx.lv ?? 0, maxLv(id))}</h3>
@@ -1160,7 +1173,7 @@ function renderShopNode() {
     const done = n.did.includes(key);
     return `<button class="wide" data-buy-s="${key}" ${done || g < price || !ok ? "disabled" : ""}>${label} · ${done ? "삼" : `${price}냥`}</button>`;
   };
-  app.innerHTML = `${hudLite(`${L.act}막 · 상점`)}${towerHTML()}
+  app.innerHTML = `${hudLite(`${L.act}막 · 상점`)}${towerHTML()}${firstTip("shop")}
     <div class="h2">떠돌이 상점</div><div class="sub2">가진 냥 <b>${g}</b> · 카드는 한 장씩, 나머지는 한 번씩 · 지휘력 ${used}/${L.command}</div>
     ${n.stock.map((id, i) => { const sold = n.sold.includes(i), over = !!c.units[id] && used + c.units[id].cost > L.command, p = unitPrice(id);
       return `<button class="${cardCls(id)}" style="${cardRc(id)}" data-buy-s="c${i}" ${sold || over || g < p ? "disabled" : ""}><span class="overc price">${sold ? "팔림" : over ? "지휘력 부족" : `${p}냥`}</span>${cardFace(id)}</button>`; }).join("")}
@@ -1217,7 +1230,7 @@ function renderEvent() {
   const ev = EVENTS.find((e) => e.id === (L.node as EventNode).id)!;
   const afford = (k: { gold?: number; hp?: number } = {}) => (L.gold ?? 0) >= (k.gold ?? 0) && L.hp > (k.hp ?? 0);
   const left = AXIOMS.filter((a) => !L.axioms.includes(a.id)).length;
-  app.innerHTML = `${hudLite(`${L.act}막 · 사건`)}${towerHTML()}
+  app.innerHTML = `${hudLite(`${L.act}막 · 사건`)}${towerHTML()}${firstTip("event")}
     <div class="evt"><div class="evi">${ev.icon}</div><div class="h2">${ev.name}</div><div class="sub2">${ev.text}</div></div>
     ${ev.choices.map((ch, i) => `<button class="wide" data-evc="${i}" ${afford(ch.cost) && (!ch.gain.axiom || left) ? "" : "disabled"}>${ch.label}</button>`).join("")}
     <button class="ghost wide" data-leave>지나가기</button>`;
@@ -1595,6 +1608,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "help") return openOv(HELP);
   if (d.go === "mock") return renderMock();
   if (d.tut !== undefined) return startTut(+d.tut);
+  if (d.tip) { (meta.seen ??= []).includes(d.tip) || meta.seen.push(d.tip); saveMeta(); app.querySelector(`[data-tipbox="${d.tip}"]`)?.remove(); return; }
   if (d.tutn !== undefined) { tutStep++; return render(); }
   if (d.mk) return mockEdit(d.mk);
   if (d.ml) { mock!.lv[d.ml] = ((mock!.lv[d.ml] ?? 0) + 1) % 3; saveMock(); return renderMock(); }
