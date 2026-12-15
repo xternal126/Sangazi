@@ -70,7 +70,7 @@ async function main() {
     "- 덱 = 시작 덱(산가지×2·분해공·주판알+1·합치기×2·한 걸음·공약수의 방패) + 유닛 3종 + 주문 1장",
     "- 유닛: " + Object.entries(DECKS).filter(([, d]) => d.units.length).map(([n, d]) => `${n} ${d.units.map((id) => BASE.units[id].name).join("·")}`).join(" / "),
     "- 모든 구역·정예·보스 조합을 따로 한 번씩 (연전 아님). 30턴 넘기면 패배",
-    "", "| 덱 | 1막 | 2막 | 3막 | 정예 | 1·2막 보스 | ${FINAL_BOSSES.map((b) => BASE.enemies[b].name).join(" | ")} | 평균 턴 |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"];
+    "", `| 덱 | 1막 | 2막 | 3막 | 정예 | 1·2막 보스 | ${FINAL_BOSSES.map((b) => BASE.enemies[b].name).join(" | ")} | 평균 턴 |`, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"];
   names.forEach((n, i) => {
     const rs = all[i];
     const z = rs.filter((r) => r.kind !== "final");
