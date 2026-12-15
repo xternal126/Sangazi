@@ -114,6 +114,7 @@ export interface EnemyRage { when: RageWhen; dice?: string }
 export interface EnemyDef {
   id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
   tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
+  /** 공략 귀띔 (화면의 "팁") */ hint?: string;
   /** 이 수 미만으로는 나눌 수 없음 (작은 수 면역) */
   minDiv?: number;
   /** 예고 공격 주기 (rules.omen.every 대신) */

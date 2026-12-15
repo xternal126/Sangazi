@@ -751,7 +751,7 @@ function renderRushEnd(win: boolean) {
   <button class="big" data-rush="${run.rush}">같은 덱으로 다시</button><button class="big ghost" data-rushmenu>덱 다시 짜기</button><button class="big ghost" data-title>처음으로</button>`;
 }
 function skillDesc(cost: Cost | null, text: string) {
-  const eff = text.includes("→") ? text.split("→").pop()!.trim() : text;
+  const eff = text.includes("→") ? text.slice(text.indexOf("→") + 1).trim() : text;
   return cost ? `${costText(cost)}를 써서 ${eff}` : eff;
 }
 const RULES_HTML = () => `<p><b>목표</b>: 적의 숫자(방어 수)를 1로 만들면 쓰러져요.</p>

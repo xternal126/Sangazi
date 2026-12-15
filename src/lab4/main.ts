@@ -323,7 +323,7 @@ function costText(k: Cost | null): string {
 }
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/태워/g, "써서").replace(/태움/g, "없앰").replace(/태우는/g, "없애는");
 function effText(cost: Cost | null, text: string) {
-  const eff = text.includes("→") ? text.split("→").pop()!.trim() : text;
+  const eff = text.includes("→") ? text.slice(text.indexOf("→") + 1).trim() : text;
   return cost ? `<b>${costText(cost)}</b> → ${esc(eff)}` : esc(eff);
 }
 function lock(n: number, col: string, cls = "def"): string {
@@ -462,7 +462,7 @@ function gimmickLines(id: string): string[] {
   if (g?.kind === "growEvery") out.push(`<b>${g.every}턴마다</b> 방어 수 <b>×${g.mul}</b> (원래 값까지) — 그 전에 깎아 두세요`);
   if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b> 방어 수 × 그 곱만큼 회복 (원래 값까지)`);
   if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
-  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목해 산판의 그 계열 수를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")})`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목(✂)해 적 차례에 산판의 그 계열 수 <b>2개</b>를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")} 순서)`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
   if (g?.kind === "mirror") out.push(`적 차례에 산판의 <b>두 자리 수 ${g.n}개를 뒤집음</b> (12 → 21, 10 → 1)`);
   if (g?.kind === "summon") out.push(`<b>${g.every}턴마다</b> ${c.enemies[g.id].name}(${c.enemies[g.id].def})을 부름 (적 3마리까지)`);
   if (d.minDiv) out.push(`<b>굴린 수 ${d.minDiv} 미만은 튕겨냄</b> — 산판으로 지은 수는 통함`);
@@ -470,6 +470,9 @@ function gimmickLines(id: string): string[] {
   if (d.subtract) out.push(`<b>못 나누면 굴린 수만큼 뺌</b> — 1 이하가 되면 유닛이 쓰러짐`);
   return out;
 }
+const plain = (h: string) => h.replace(/<[^>]+>/g, "");
+/** 적 한 줄 요약 (모의 전투 목록 등) */
+const enemyBrief = (id: string) => { const d = c.enemies[id]; const g = gimmickLines(id); return g.length ? plain(g.join(" · ")) : d.hint ?? `방어 ${d.def} · 주사위 ${d.diceLabel}`; };
 /** 다음 적 차례(들)에 분노할 적: [적, 이번 차례인가] */
 function rageSoon(): [V4State["enemies"][number], boolean][] {
   const out: [V4State["enemies"][number], boolean][] = [];
@@ -502,10 +505,10 @@ function schedulePopups() {
     // 1) 전투 시작: 기믹 있는 적
     if (!popSeen.has("intro")) {
       popSeen.add("intro");
-      const ids = [...new Set(s.enemies.map((e) => e.id))].filter((x) => gimmickLines(x).length);
+      const ids = [...new Set(s.enemies.map((e) => e.id))].filter((x) => gimmickLines(x).length || c.enemies[x].hint);
       if (ids.length) {
         openPop(`<div class="pk">⚠ 특수 능력</div>${ids.map((x) => { const d = c.enemies[x];
-          return `<div class="pe"><div class="pn">${esc(d.name)} <small>${d.def}${fac(d.def) ? " = " + fac(d.def) : ""}</small></div><ul>${gimmickLines(x).map((t) => `<li>${t}</li>`).join("")}${d.rage ? `<li class="rg">🔥 ${esc(rageText(d.rage))}</li>` : ""}</ul></div>`; }).join("")}
+          return `<div class="pe"><div class="pn">${esc(d.name)} <small>${d.def}${fac(d.def) ? " = " + fac(d.def) : ""}</small></div><ul>${gimmickLines(x).map((t) => `<li>${t}</li>`).join("")}${d.rage ? `<li class="rg">🔥 ${esc(rageText(d.rage))}</li>` : ""}${d.hint ? `<li class="tp">💡 ${esc(d.hint)}</li>` : ""}</ul></div>`; }).join("")}
           <button class="pri wide" data-pop="close">알겠어요</button>`, true);
         return;
       }
@@ -713,7 +716,7 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
     else bottom = `<div class="intent safe">—</div>`;
   }
   const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
-  const marks = (d.text ? "ⓘ" : "") + (bossFam(c, s, e) ? " ✂" : "") + (enemyRollCount(c, e.id) > 1 ? ` ⚔×${enemyRollCount(c, e.id)}` : "");
+  const marks = (gimmickLines(e.id).length || d.hint ? "ⓘ" : "") + (bossFam(c, s, e) ? " ✂" : "") + (enemyRollCount(c, e.id) > 1 ? ` ⚔×${enemyRollCount(c, e.id)}` : "");
   return `<div class="${cls}" data-e="${e.uid}"><div class="nm">${d.name}${d.tier === "elite" ? " ☠" : ""}${marks ? ` <span style="opacity:.6">${marks}</span>` : ""}</div>
     ${lock(e.def, RED)}<div class="fac">${fac(e.def) ? "= " + fac(e.def) : "&nbsp;"}</div>${facesHTML(d.dice)}
     <div class="erl">${rolled}</div>${bottom}</div>`;
@@ -817,8 +820,9 @@ function inspectorHTML(st: Step | null): string {
     const rg = rageReady(c, s, ie);
     return `<div class="insp-p enemy"><h3>${d.name}<span class="sub">${d.tier === "elite" ? "정예 · " : d.tier === "boss" ? "우두머리 · " : ""}방어 ${ie.def}/${ie.maxDef}${fac(ie.def) ? " = " + fac(ie.def) : ""}</span></h3>
       <div class="ln">주사위 ${d.diceLabel} → <b>${faces(d.dice).join(" · ")}</b></div>
-      ${d.text ? `<div class="ln"><span class="k gm">기믹</span>${esc(d.text)}</div>` : ""}
-      ${d.rage ? `<div class="ln"><span class="k rg">분노</span>${esc(rageText(d.rage))}${rg ? ` · <b class="hitc">이번 적 차례!</b> 분노 주사위 ${faces(rageDice(c, s, ie) ?? "[1]").join("·")}` : ""}</div>` : ""}
+      ${gimmickLines(ie.id).map((t) => `<div class="ln"><span class="k gm">특수</span>${t}</div>`).join("")}
+      ${d.hint ? `<div class="ln"><span class="k tp">팁</span>${esc(d.hint)}</div>` : ""}
+      ${d.rage ? `<div class="ln"><span class="k rg">분노</span>${esc(rageText(d.rage).replace(/^분노: /, ""))}${rg ? ` · <b class="hitc">이번 적 차례!</b> 분노 주사위 ${faces(rageDice(c, s, ie) ?? "[1]").join("·")}` : ""}</div>` : ""}
       ${bf ? `<div class="ln"><span class="k gm">지목</span>이번 턴 끝에 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="row"><button class="ghost" data-pc="cancel">닫기</button></div></div>`;
   }
@@ -1378,7 +1382,7 @@ function renderEnd(win: boolean, opened: string | null = null) {
   }
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
     <div class="sub2">${wasPractice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
-    ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].text ?? "")}</small></div>` : ""}
+    ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].hint ?? c.enemies[opened].text ?? "")}</small></div>` : ""}
     <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>${score}
     <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
 }
@@ -1435,7 +1439,7 @@ function renderMock() {
   if (mock.foe >= foes.length) mock.foe = 0;
   const ok = units > 0 && deck.length <= MOCK_MAX;
   const foeBtn = (f: Foe, i: number) => { const e = LAB_BASE.enemies[f.enemies[0]];
-    return `<button class="bo${mock!.foe === i ? " on" : ""}" data-mf="${i}">${lock(e.def, RED, "n")}<span><b>${f.kind === "boss" ? "👑 " : `<span class="rtg">정예</span> `}${f.enemies.map((id) => LAB_BASE.enemies[id].name).join(" + ")}</b><small>${esc(e.text ?? `방어 ${e.def} · 주사위 ${e.diceLabel}`)}</small></span></button>`; };
+    return `<button class="bo${mock!.foe === i ? " on" : ""}" data-mf="${i}">${lock(e.def, RED, "n")}<span><b>${f.kind === "boss" ? "👑 " : `<span class="rtg">정예</span> `}${f.enemies.map((id) => LAB_BASE.enemies[id].name).join(" + ")}</b><small>${esc(f.enemies.map(enemyBrief).filter((x, i, a) => a.indexOf(x) === i).join(" / "))}</small></span></button>`; };
   const row = (id: string) => { const u = LAB_BASE.units[id], n = mock!.n[id] ?? 0, k = mock!.lv[id] ?? 0, cid = mockCard(id);
     return `<div class="mk${n ? " has" : ""}"><button class="ghost nm" data-mi="${cid}"><b>${LAB_BASE.units[cid]?.name ?? LAB_BASE.spells[id].name}</b><small>${u ? `방어 ${LAB_BASE.units[cid].def} · ${LAB_BASE.units[cid].diceLabel} · 지휘력 ${u.cost}` : LAB_BASE.spells[id].role}</small></button>
       ${u && u.next ? `<button class="lvb" data-ml="${id}">${["0단계", "+", "++"][k]}</button>` : ""}<button data-mk="-${id}" ${n ? "" : "disabled"}>−</button><span class="ct">${n}</span><button data-mk="+${id}" ${deck.length >= MOCK_MAX ? "disabled" : ""}>+</button></div>`; };
