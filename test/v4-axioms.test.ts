@@ -56,3 +56,21 @@ describe("공리", () => {
     expect(s.enemies[0].def).toBe(32);
   });
 });
+
+describe("노름꾼 동전 기믹", () => {
+  it("앞면이면 방어 수가 늘고(원래 값까지), 뒷면이면 다음 턴 AP +1", async () => {
+    const { BASE } = await import("../src/data/v4");
+    const { createBattle, endTurn } = await import("../src/core/v4/battle");
+    let heads = 0, tails = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { s } = createBattle(BASE, { deck: ["sangaji"], enemies: ["gambler1"], seed, commanderHp: 99 });
+      s.enemies[0].def = 66; // 4356 / 66 = 66
+      const ap0 = s.ap;
+      endTurn(BASE, s);
+      if (s.enemies[0].def === 132) heads++;
+      else { expect(s.enemies[0].def).toBe(66); expect(s.ap).toBe(Math.min(BASE.rules.ap.max, ap0 + BASE.rules.ap.gain) + 1); tails++; }
+    }
+    expect(heads).toBeGreaterThan(5);
+    expect(tails).toBeGreaterThan(5);
+  });
+});

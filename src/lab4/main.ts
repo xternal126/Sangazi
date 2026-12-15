@@ -395,6 +395,7 @@ function gimmickLines(id: string): string[] {
   if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b> 방어 수 × 그 곱만큼 회복 (원래 값까지)`);
   if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
   if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목해 산판의 그 계열 수를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")})`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (g?.kind === "coin") out.push(`적 차례마다 <b>동전</b>: 앞면이면 방어 수 <b>×${g.mul}</b> (원래 값까지), 뒷면이면 <b>내 다음 턴 AP +1</b>`);
   if (d.subtract) out.push(`<b>못 나누면 굴린 수만큼 뺌</b> — 1 이하가 되면 유닛이 쓰러짐`);
   return out;
 }

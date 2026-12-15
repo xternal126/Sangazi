@@ -92,7 +92,9 @@ export type EnemyGimmick =
   | { kind: "growEvery"; every: number; mul: number }
   | { kind: "burnPrimesHeal" }
   | { kind: "burn"; what: "one" | "max" | "square" }
-  | { kind: "boss"; shell: number; every: number; order: BuildFam[] };
+  | { kind: "boss"; shell: number; every: number; order: BuildFam[] }
+  /** 적 차례마다 동전: 앞면이면 방어 수 ×mul (원래 값까지), 뒷면이면 내 다음 턴 AP +1 */
+  | { kind: "coin"; mul: number };
 /** 분노 조건: 맞으면 이번 적 턴에 평소 공격 뒤 분노 주사위를 한 번 더 굴린다 */
 export type RageWhen =
   | { kind: "hit" }                 // 이번 턴에 내게 맞았으면
@@ -191,6 +193,8 @@ export interface V4State {
   skillsUsed: number;
   skillUnits: string[];
   once: string[];        // 턴당 1회 카드 사용 기록
+  /** 다음 턴 시작에 더 받는 AP (최대치를 넘을 수 있음) */
+  apBonus?: number;
   deployed?: number[];   // 이번 턴에 출격한 카드 uid (퇴각 후 재출격 금지)
   battleOnce: string[];  // 전투당 1회
   shield: number[];      // 이번 턴 공약수 방패

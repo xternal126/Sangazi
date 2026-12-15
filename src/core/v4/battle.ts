@@ -128,6 +128,7 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.turn++;
   ev.push({ t: "turn", n: s.turn });
   s.ap = s.turn === 1 ? (c.rules.ap.start ?? 0) : Math.min(c.rules.ap.max, s.ap + c.rules.ap.gain);
+  if (s.apBonus) { s.ap += s.apBonus; ev.push({ t: "ap", n: s.apBonus }); s.apBonus = 0; }
   s.skillsUsed = 0;
   s.skillUnits = [];
   s.once = [];
@@ -641,6 +642,17 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
       burnIdx(s, [idx], ev, e.uid);
       return;
     }
+    case "coin":
+      if (nextFloat(s.rng) < 0.5) {
+        const was = e.def;
+        e.def = Math.min(e.maxDef, e.def * g.mul);
+        ev.push({ t: "info", text: `🪙 앞면 — ${c.enemies[e.id].name} 방어 수 ×${g.mul}${e.def === was ? " (이미 원래 값)" : ""}` });
+        if (e.def !== was) ev.push({ t: "heal", target: e.uid, def: e.def });
+      } else {
+        s.apBonus = (s.apBonus ?? 0) + 1;
+        ev.push({ t: "info", text: "🪙 뒷면 — 다음 턴 AP +1" });
+      }
+      return;
     case "boss": {
       if (s.turn % g.every === 0) e.def *= g.shell;
       const fam = g.order[(s.turn - 1) % g.order.length];
