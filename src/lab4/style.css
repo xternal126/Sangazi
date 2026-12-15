@@ -448,3 +448,18 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .coin{position:fixed;z-index:85;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#e2b04a 55%,#8a6a24);border:3px solid #6b4e14;color:#4a3208;font:900 22px/44px var(--serif);text-align:center;transform:translate(-50%,-50%);box-shadow:0 6px 14px #000a;pointer-events:none;backface-visibility:visible}
 .coin.heads{background:radial-gradient(circle at 35% 30%,#ffd2c4,#e0503c 60%,#8e2a20);color:#fff;border-color:#5a120a}
 .coin.tails{background:radial-gradient(circle at 35% 30%,#d9fbff,#4fd6e0 60%,#1f5a60);color:#06363a;border-color:#0f3d42}
+/* 유물 */
+.relics{display:flex;flex-wrap:wrap;gap:4px;margin:-2px 0 6px}
+.relics .rl{min-height:40px;width:40px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--pan);border:1px solid var(--edge)}
+.relics .rl.ready{border-color:var(--violet);box-shadow:0 0 0 1px var(--violet),0 0 10px rgba(180,139,230,.5);animation:rlpulse 1.6s ease-in-out infinite}
+.relics .rl.used{opacity:.45}
+.relics.mock .rl{opacity:.4}
+.relics.mock .rl.on{opacity:1;border-color:var(--gold)}
+@keyframes rlpulse{50%{box-shadow:0 0 0 1px var(--violet),0 0 16px rgba(180,139,230,.8)}}
+.rc{display:flex;gap:10px;width:100%;text-align:left;padding:10px;margin:0 0 10px;border-radius:12px;border:1.5px solid var(--tc);background:linear-gradient(170deg,#2d2619,#1c1711);font-weight:400;position:relative;min-height:74px;align-items:center}
+.rc.picked{box-shadow:0 0 0 2px var(--tc),0 0 18px rgba(226,176,74,.35)}
+.rc .ri{width:58px;height:58px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle,#ffffff14,transparent 70%);border:1px solid #fff2}
+.rc .rb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.35}
+.rc .rb b{font-size:15px;color:var(--txt)}
+.rc .rt{color:var(--tc);font-size:11px}
+.rc .rcost{color:var(--red);font-size:12px}

@@ -39,6 +39,7 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
   }
   s.enemyStart = s.enemies.length;
   s.spawned = s.enemies.length;
+  if (has(c, "abacusbox")) { place(c, s, 1, "ally", ev); place(c, s, 1, "ally", ev); }
   startTurn(c, s, ev);
   return { s, ev };
 }
@@ -76,6 +77,37 @@ export function lightClone(s: V4State): V4State {
   };
 }
 
+// ── 유물 (docs/relics.md) ──
+const has = (c: V4Content, id: string) => !!c.rules.relics?.includes(id);
+/** 유물이 수 하나를 고정 (같은 유물이 고정한 이전 수는 풀림) */
+function relicPin(s: V4State, id: number, rp: string, ev: V4Event[], label: string) {
+  for (const b of s.board) if (b.rp === rp) { b.pin = false; b.rp = undefined; }
+  const b = s.board.find((x) => x.id === id);
+  if (!b) return;
+  b.pin = true; b.rp = rp;
+  ev.push({ t: "info", text: `${label}: ${b.n} 고정` });
+}
+function relicPlace(c: V4Content, s: V4State, id: number, n: number, src: string | undefined, ev: V4Event[]) {
+  if (!s.board.some((b) => b.id === id)) return;
+  if (has(c, "nail") && !s.nailed && src) { s.nailed = true; relicPin(s, id, "nail", ev, "고정 못"); }
+  if (has(c, "primecell") && isPrime(n) && !s.once.includes("relic:prime")) { s.once.push("relic:prime"); relicPin(s, id, "primecell", ev, "소수 칸"); }
+  if (has(c, "squareruler") && !src && n >= 4 && isSquare(n)) relicPin(s, id, "squareruler", ev, "제곱자");
+  if (has(c, "twinmirror") && !s.once.includes("relic:twin") && s.board.some((b) => b.id !== id && b.n === n)) {
+    s.once.push("relic:twin");
+    ev.push({ t: "info", text: `쌍둥이 거울: ${n} 하나 더` });
+    place(c, s, n, "ally", ev);
+  }
+}
+const STAMP_FAMS = ["pow2", "prime", "square", "tri", "fib"] as const;
+function relicHit(c: V4Content, s: V4State, v: number, ev: V4Event[]) {
+  if (!has(c, "famstamp") || v < 2 || s.once.includes("relic:stamp")) return;
+  const h = (s.famHits ??= {});
+  for (const f of STAMP_FAMS) if (inFam(f, v)) {
+    h[f] = (h[f] ?? 0) + 1;
+    if (h[f] >= 2) { s.once.push("relic:stamp"); s.ap += 1; ev.push({ t: "ap", n: 1 }); ev.push({ t: "info", text: "계열 도장: 같은 계열 두 번 명중 → AP +1" }); return; }
+  }
+}
+
 // ── 산판 ──
 /** src: 이 수를 만든 유닛·적 uid (연출에서 거기서 날아온다) */
 export function place(c: V4Content, s: V4State, n: number, from: Num["from"], ev: V4Event[], src?: string): number {
@@ -90,6 +122,7 @@ export function place(c: V4Content, s: V4State, n: number, from: Num["from"], ev
   for (const g of gone) if (g.id !== id) ev.push({ t: "push", n: g.n, id: g.id });
   ev.push({ t: "add", n, id, from, src });
   if (gone.some((g) => g.id === id)) ev.push({ t: "push", n, id });
+  if (from === "ally" && c.rules.relics?.length) relicPlace(c, s, id, n, src, ev);
   return id;
 }
 function burnIdx(s: V4State, idx: number[], ev: V4Event[], by?: string) {
@@ -138,11 +171,21 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
   s.skillsUsed = 0;
   s.skillUnits = [];
   s.once = [];
+  s.famHits = {};
   s.deployed = [];
   s.shield = [];
   s.tauntUid = null;
   for (const e of s.enemies) e.turnDef = e.def;
   drawCards(c, s, c.rules.drawPerTurn, ev);
+  if (has(c, "gausspencil") && s.turn > 1) {
+    const ix = s.board.map((b, i) => [b.n, i] as const).filter(([, i]) => !s.board[i].pin).sort((a, b) => a[0] - b[0]).slice(0, 2);
+    if (ix.length === 2) {
+      const n = ix[0][0] + ix[1][0];
+      ev.push({ t: "info", text: `가우스의 연필: ${ix[0][0]} + ${ix[1][0]} → ${n}` });
+      burnIdx(s, ix.map(([, i]) => i), ev, "relic");
+      place(c, s, n, "ally", ev);
+    }
+  }
   for (const u of s.field) {
     if (c.units[u.id].passive === "zeckStart") {
       const fibs = s.board.filter((b) => isFibonacci(b.n)).map((b) => b.n);
@@ -208,6 +251,7 @@ function dealTo(c: V4Content, s: V4State, e: V4Enemy, v: number, src: string, ev
   if (v > 1 && Number.isInteger(v) && e.def % v === 0) {
     e.def /= v;
     ev.push({ t: "hit", src, target: e.uid, v, def: e.def, built });
+    relicHit(c, s, v, ev);
     if (built) s.stats.builtHits++;
     else s.stats.rollHits++;
     const p = owner && c.units[owner.id].passive;
@@ -321,6 +365,7 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
   const add = (n: number) => { if (n >= 1 && Number.isInteger(n)) place(c, s, n, "ally", ev); };
   switch (op.op) {
     case "addSum": add(burned.reduce((a, b) => a + b, 0)); return null;
+    case "addPlus": add(burned[0] + op.n); return null;
     case "addCountSquare": add(burned.length ** 2); return null;
     case "add8T1": add(8 * burned[0] + 1); return null;
     case "addOnes": for (let i = 0; i < op.n; i++) add(1); return null;
@@ -457,7 +502,12 @@ export function playSpell(c: V4Content, s: V4State, cardUid: number, ch: Choice,
 }
 
 /** 기본 행동 (rules.freeCast, 턴당 1회) */
-export function useFree(c: V4Content, s: V4State, ch: Choice, check = true): V4Event[] | string {
+export function useFree(c: V4Content, s: V4State, ch: Choice, check = true, which?: string): V4Event[] | string {
+  if (which) {
+    const k = c.rules.freeCasts?.find((x) => x.id === which);
+    if (!k) return "유물 없음";
+    return cast(c, s, { ...k, oncePerTurn: true }, ch, "free:" + which, undefined, check);
+  }
   const k = c.rules.freeCast;
   if (!k) return "기본 행동 없음";
   return cast(c, s, { ...k, oncePerTurn: true }, ch, "free", undefined, check);
@@ -728,6 +778,20 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
         if (fs.has(FIB[i]) && fs.has(FIB[i - 1]) && !fs.has(FIB[i + 1])) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${FIB[i - 1]} + ${FIB[i]} → ${FIB[i + 1]}` }); place(c, s, FIB[i + 1], "ally", ev, u.uid); break; }
     }
   }
+  if (has(c, "evenscale"))
+    for (let guard = 0; guard < 8; guard++) {
+      const i = s.board.findIndex((b) => !b.pin && b.n >= 2 && isPow2(b.n) && s.board.some((x) => x !== b && !x.pin && x.n === b.n));
+      if (i < 0) break;
+      const j = s.board.findIndex((x, k) => k !== i && !x.pin && x.n === s.board[i].n);
+      const n = s.board[i].n * 2;
+      ev.push({ t: "info", text: `짝수 저울: ${n / 2} + ${n / 2} → ${n}` });
+      burnIdx(s, [i, j], ev, "relic");
+      place(c, s, n, "ally", ev);
+    }
+  if (has(c, "sieve")) {
+    const ix = s.board.map((b, i) => (b.n === 1 && !b.pin ? i : -1)).filter((i) => i >= 0);
+    if (ix.length) { burnIdx(s, ix, ev, "relic"); s.relicGold = (s.relicGold ?? 0) + ix.length; ev.push({ t: "info", text: `체: 1 ${ix.length}개 → ${ix.length}냥` }); }
+  }
   s.discard.push(...s.hand);
   s.hand = [];
   for (const u of s.field) u.pending = [];
@@ -765,7 +829,7 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
       } else e.omen--;
     }
     let anyHit = false;
-    for (let k = 0; k < enemyRollCount(c, e.id) && s.phase === "player"; k++) anyHit = enemyStrike(c, s, e, d.dice, ev, false, k === 0 || !c.rules.extraRollsOffBoard) || anyHit;
+    for (let k = 0; k < enemyRollCount(c, e.id) + (s.turn === 1 ? c.rules.firstEnemyExtra ?? 0 : 0) && s.phase === "player"; k++) anyHit = enemyStrike(c, s, e, d.dice, ev, false, k === 0 || !c.rules.extraRollsOffBoard) || anyHit;
     e.missed = !anyHit;
     const rd = s.phase === "player" ? rage.get(e.uid) : null;
     if (rd) {

@@ -14,7 +14,7 @@ import { boardFromEmpty, enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
-  canDivide, skillReady, strikeReady, subtracts, summon, enemyRollCount, useSkill, useStrike,
+  canDivide, skillReady, strikeReady, subtracts, summon, enemyRollCount, useFree, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { ACT_PLAN, ACTS, pickEncounter, rewardOptions, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../core/v4/run";
@@ -29,6 +29,8 @@ import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../d
 import { DECK_MAX, DECK_MIN, PACK_PRICE, PACK_SIZE, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
+import { RELIC, RELIC_PRICE, RELICS, relicOptions, withRelics } from "../data/v4/relics";
+import { TIER_COLOR, TIER_NAME, relicSVG } from "./relicIcons";
 
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
 const LAB_BASE = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
@@ -46,7 +48,7 @@ for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener
 /* ═════════════ 원정: 3막 × [구역, 구역, 구역, 우두머리] ═════════════ */
 
 type Kind = "battle" | "elite" | "boss" | "shop" | "event";
-type Screen = "zone" | "battle" | "reward" | "upgrade" | "end" | "shop" | "event";
+type Screen = "zone" | "battle" | "reward" | "upgrade" | "end" | "shop" | "event" | "relic";
 interface Lab {
   rng: Rng; deck: string[]; hp: number; maxHp: number; won: number;
   /** 막(1~3)과 막 안의 자리(ACT_PLAN 번호) */ act: number; slot: number;
@@ -56,7 +58,8 @@ interface Lab {
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
   screen: Screen; practice?: boolean; /** 모의 전투 (practice와 함께) */ mock?: boolean;
   /** 냥, 지금 들른 상점·사건 (저장용) */ gold?: number;
-  node?: { t: "shop"; stock: string[]; sold: number[]; did: string[] } | { t: "event"; id: string; done?: boolean };
+  node?: { t: "shop"; stock: string[]; sold: number[]; did: string[]; relic?: string } | { t: "event"; id: string; done?: boolean };
+  /** 가진 유물, 고르는 중인 유물 후보와 고른 뒤 갈 곳 (docs/relics.md) */ relics?: string[]; ropts?: string[]; rnext?: "reward" | "leave";
   /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. rpk = 이번 보상에서 더 고를 장수 */ short?: boolean; rpk?: number;
   /** 난이도 id, 최종 우두머리 적 id */ diff: string; boss: string;
   /** 포기한 공리 id, 점수 기록 */ axioms: string[]; rec: RunRecord;
@@ -70,7 +73,16 @@ const SHORT_PTS = 0.4, SHORT_CMD = 2, SHORT_PICKS = 2;
 const minWeightOf = (id: string, short = meta.short) => { const m = diffOf(id).minWeight; return short ? Math.ceil(m / 2) : m; };
 const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` · 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${minWeightOf(id)} 이상 포기`; };
 /** 런의 로스터를 다시 만든다 */
-function useRules(diff: string, axioms: string[]) { c = withRules(LAB_BASE, diff, axioms); }
+function useRules(diff: string, axioms: string[], relics: string[] = []) { c = withRelics(withRules(LAB_BASE, diff, axioms), relics); }
+const has = (id: string) => !!L?.relics?.includes(id);
+/** 유물 하나 얻기: 규칙 다시 만들고, 대가가 있으면 바로 */
+function gainRelic(id: string) {
+  (L.relics ??= []).includes(id) || L.relics.push(id);
+  useRules(L.diff, L.axioms, L.relics);
+  if (id === "goldabacus") { L.maxHp = Math.max(1, L.maxHp - 2); L.hp = Math.min(L.hp, L.maxHp); }
+  toast(`유물: ${RELIC[id].name}`);
+  sfx("win");
+}
 
 /* ── 기록: 열린 최종 우두머리, 난이도별로 깬 우두머리 (원정과 따로 저장) ── */
 const META_KEY = "sangazi_lab_meta";
@@ -144,15 +156,65 @@ function battleWon() {
   const zoneDone = boss || !z || L.zb + 1 >= z.encounters.length;
   if (z?.kind === "elite" || kind === "elite") L.command += 1;
   if (boss) L.command += 3;
-  L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" || kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle);
+  L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" || kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle) + (has("pouch") ? 6 : 0) + (s?.relicGold ?? 0);
+  if (boss && has("herb") && L.act < ACTS) { L.maxHp++; L.hp++; toast("약초: 최대 ♥ +1"); }
   if (zoneDone) L.ups += z?.kind === "elite" || kind === "elite" ? 2 : 1;
   if (L.short && zoneDone && !boss) L.command += SHORT_CMD;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
   L.opts = rewardOptions(c, L.rng, gave("peano") ? 2 : 3);
   L.rpk = L.short ? SHORT_PICKS : 1;
+  // 정예는 일반·희귀, 1·2막 우두머리는 우두머리 유물 3개 중 1개 (카드 보상 앞에)
+  const elite = z?.kind === "elite" || kind === "elite";
+  L.ropts = elite || boss ? relicOptions(() => nextFloat(L.rng), L.relics ?? [], boss ? ["boss"] : ["common", "rare"], 3) : [];
+  if (L.ropts.length) { L.screen = "relic"; L.rnext = "reward"; saveLab(); return renderRelicPick(); }
   L.screen = "reward";
   saveLab();
   renderReward();
+}
+/** 유물 고르기 → 카드 보상 */
+function renderRelicPick() {
+  const opts = L.ropts ?? [];
+  let pick = -1;
+  const title = L.rnext === "leave" ? encName : kind === "boss" ? "👑 우두머리 유물" : "☠ 정예 유물";
+  const draw = () => {
+    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">유물 하나를 고르세요 · 원정 내내 효과가 이어져요</div>
+      ${opts.map((id, i) => relicCard(id, `data-pick-r="${i}"`, pick === i)).join("")}
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유물을 고르세요" : `「${RELIC[opts[pick]].name}」 갖기`}</button>
+      <button class="ghost wide" data-skip>건너뛰기</button>`;
+  };
+  rewardHandler = (el) => {
+    if (el.dataset.pickR !== undefined) { pick = +el.dataset.pickR; draw(); return; }
+    if (el.dataset.take !== undefined && pick >= 0) gainRelic(opts[pick]);
+    if (el.dataset.take !== undefined || el.dataset.skip !== undefined) {
+      rewardHandler = null;
+      L.ropts = [];
+      if (L.rnext === "leave") return leaveNode();
+      L.screen = "reward";
+      saveLab();
+      renderReward();
+    }
+  };
+  draw();
+  scrollTo(0, 0);
+}
+/** 유물 카드 (고르기·상점) */
+function relicCard(id: string, attr: string, picked = false, tag = "") {
+  const r = RELIC[id];
+  return `<button class="rc${picked ? " picked" : ""}" style="--tc:${TIER_COLOR[r.tier]}" ${attr}>${tag}<span class="ri">${relicSVG(id, 40)}</span><span class="rb"><b>${r.name}</b><small class="rt">${TIER_NAME[r.tier]}</small><span>${esc(r.text)}</span>${r.cost ? `<span class="rcost">대가: ${esc(r.cost)}</span>` : ""}</span></button>`;
+}
+function relicInfo(id: string) {
+  const ids = L?.relics?.includes(id) ? L.relics : [id];
+  openOv(`<h2>유물 ${ids.length}개</h2>${ids.map((x) => relicCard(x, "", x === id).replace(/^<button/, "<div").replace(/<\/button>$/, "</div>")).join("")}`);
+}
+/** 가진 유물 줄 (탭하면 설명, 무료 행동 유물은 전투 중 사용) */
+function relicBar(inBattle: boolean): string {
+  if (!L?.relics?.length) return "";
+  return `<div class="relics">${L.relics.map((id) => {
+    const fc = inBattle ? c.rules.freeCasts?.find((k) => k.id === id) : undefined;
+    const ready = fc && s?.phase === "player" && !s.once.includes("free:" + id) && payOptions(s, fc.cost, 1).length > 0;
+    const used = fc && s?.once.includes("free:" + id);
+    return `<button class="rl${ready ? " ready" : ""}${used ? " used" : ""}" data-relic="${id}">${relicSVG(id, 22)}</button>`;
+  }).join("")}</div>`;
 }
 /** 보상을 고른 뒤: 강화가 남았으면 강화, 아니면 다음 전투·자리 */
 function afterReward() {
@@ -211,7 +273,7 @@ function resumeLab() {
   L = sv.L;
   L.axioms ??= [];
   L.rec ??= emptyRecord();
-  useRules(L.diff, L.axioms);
+  useRules(L.diff, L.axioms, L.relics ?? []);
   if (L.screen === "battle" && sv.s) {
     s = sv.s; kind = sv.kind; encName = sv.encName;
     battleId++; log = []; selRoll = null; cast = null; inspect = null; selHand = null; locked = false;
@@ -221,6 +283,7 @@ function resumeLab() {
   }
   if (L.screen === "zone") return renderZonePick();
   if (L.screen === "reward") return renderReward();
+  if (L.screen === "relic") return renderRelicPick();
   if (L.screen === "upgrade") return showUpgrade();
   if (L.screen === "shop" && L.node) return renderShopNode();
   if (L.screen === "event" && L.node) return (L.node as EventNode).done ? leaveNode() : renderEvent();
@@ -330,7 +393,7 @@ function towerHTML(): string {
 }
 const hudLite = (mid: string) =>
   `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="gold">${L.gold ?? 0}냥</span><span class="mid"><b>${mid}</b>v4 실험판</span>
-  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>`;
+  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>${relicBar(false)}`;
 
 function renderZonePick() {
   document.body.className = "";
@@ -354,7 +417,7 @@ let kind: Kind = "battle";
 let encName = "";
 let log: string[] = [];
 let selRoll: [string, number] | null = null;
-type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; strike?: boolean; ch: Choice; pay: number[]; payDone: boolean };
+type Cast = { k: Castable; name: string; spellUid?: number; unitUid?: string; strike?: boolean; free?: string; ch: Choice; pay: number[]; payDone: boolean };
 let cast: Cast | null = null;
 let inspect: string | null = null;
 let selHand: number | null = null;
@@ -519,7 +582,7 @@ function payPossible(i: number): boolean {
   const want = [...cast.pay, i];
   return payOptions(s, cast.k.cost, 3000).some((o) => want.every((j) => o.includes(j)));
 }
-function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; strike?: boolean }) {
+function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; strike?: boolean; free?: string }) {
   if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 낼 수가 없어요: " + costText(k.cost));
   selRoll = null;
   selHand = null;
@@ -541,7 +604,7 @@ function finishCast() {
   if (!cast) return;
   const ch: Choice = { ...cast.ch, pay: cast.pay };
   const k = cast;
-  const r = k.spellUid !== undefined ? playSpell(c, s, k.spellUid, ch) : k.strike ? useStrike(c, s, k.unitUid!, ch) : useSkill(c, s, k.unitUid!, ch);
+  const r = k.free ? useFree(c, s, ch, true, k.free) : k.spellUid !== undefined ? playSpell(c, s, k.spellUid, ch) : k.strike ? useStrike(c, s, k.unitUid!, ch) : useSkill(c, s, k.unitUid!, ch);
   cast = null;
   if (typeof r === "string") toast(r);
   else { sfx(k.unitUid ? "skill" : "spell"); addLog(r); }
@@ -828,10 +891,10 @@ function render() {
   app.innerHTML = `
   <div class="hud"><span class="hp" data-cmd><span class="heart">♥</span>${Math.max(0, s.commander.hp)}<small>/${s.commander.maxHp}</small></span>${badge}
     <span class="mid"><b>${s.turn}턴</b>${esc(encName)}</span><button class="ghost" data-go="help">?</button><button class="ghost" data-go="menu">☰</button></div>
-  ${ribbon}
+  ${relicBar(true)}${ribbon}
   <div class="zone en">적 진영</div>
   <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => enemyTile(e, av, st)).join("")}</div>
-  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" data-anim style="grid-template-columns:repeat(${c.rules.boardSize},1fr)">${board}</div></div>
+  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" data-anim style="grid-template-columns:repeat(${c.rules.boardSize > 10 ? Math.ceil(c.rules.boardSize / 2) : c.rules.boardSize},1fr)">${board}</div></div>
   <div class="last">${log.length ? log[log.length - 1] : "&nbsp;"}</div>
   <div class="zone me" style="justify-content:space-between">내 진영 ${s.field.length}/${c.rules.fieldSize}<span class="ap">AP ${apDots}</span></div>
   <div class="field">${s.field.map((u) => unitTile(u, st)).join("")}${'<div class="slot">빈 칸</div>'.repeat(Math.max(0, c.rules.fieldSize - s.field.length))}</div>
@@ -854,6 +917,11 @@ function battleClick(el: HTMLElement) {
   const d = el.dataset;
   const st = curStep();
   if (d.pc === "cancel") { cast = null; selRoll = null; selHand = null; inspect = null; return render(); }
+  if (d.relic) {
+    const fc = c.rules.freeCasts?.find((k) => k.id === d.relic);
+    if (fc && !cast && !s.once.includes("free:" + fc.id) && payOptions(s, fc.cost, 1).length) return startCast(fc, fc.name, { free: fc.id });
+    return relicInfo(d.relic);
+  }
   if (d.pc === "pay") { if (cast && payValid()) cast.payDone = true; return advance(); }
   if (d.fam && cast) { cast.ch.fam = d.fam as BuildFam; return advance(); }
   if (d.sign !== undefined && cast) { cast.ch.sign = +d.sign as 1 | -1 | 0; return advance(); }
@@ -1046,7 +1114,7 @@ function enterNode(t: "shop" | "event") {
   L.picked[L.slot] = t;
   kind = t;
   if (t === "shop") {
-    L.node = { t, stock: rewardOptions(c, L.rng, 3), sold: [], did: [] };
+    L.node = { t, stock: rewardOptions(c, L.rng, 3), sold: [], did: [], relic: relicOptions(() => nextFloat(L.rng), L.relics ?? [], nextFloat(L.rng) < 0.25 ? ["rare"] : ["common"], 1)[0] };
     L.screen = "shop";
     saveLab();
     return renderShopNode();
@@ -1062,9 +1130,12 @@ function leaveNode() {
   rewardHandler = null;
   afterReward();
 }
-type ShopNode = { t: "shop"; stock: string[]; sold: number[]; did: string[] };
+type ShopNode = { t: "shop"; stock: string[]; sold: number[]; did: string[]; relic?: string };
+/** 상점 값 (산가지 왕관: +50%) */
+const pr = (p: number) => (has("crown") ? Math.round(p * 1.5) : p);
+const relicPrice = (id: string) => pr(RELIC[id].tier === "rare" ? RELIC_PRICE.rare : RELIC_PRICE.common);
 type EventNode = { t: "event"; id: string; done?: boolean };
-const unitPrice = (id: string) => (c.units[id] ? SHOP.card + Math.max(0, c.units[id].cost - 1) * SHOP.unitPerCommand : SHOP.card);
+const unitPrice = (id: string) => pr(c.units[id] ? SHOP.card + Math.max(0, c.units[id].cost - 1) * SHOP.unitPerCommand : SHOP.card);
 const cardFace = (id: string) => `<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div>`;
 const cardCls = (id: string) => `fc ${c.units[id] ? "unit" : "spell"}`;
 const cardRc = (id: string) => `--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}`;
@@ -1082,9 +1153,10 @@ function renderShopNode() {
     <div class="h2">떠돌이 상점</div><div class="sub2">가진 냥 <b>${g}</b> · 카드는 한 장씩, 나머지는 한 번씩 · 지휘력 ${used}/${L.command}</div>
     ${n.stock.map((id, i) => { const sold = n.sold.includes(i), over = !!c.units[id] && used + c.units[id].cost > L.command, p = unitPrice(id);
       return `<button class="${cardCls(id)}" style="${cardRc(id)}" data-buy-s="c${i}" ${sold || over || g < p ? "disabled" : ""}><span class="overc price">${sold ? "팔림" : over ? "지휘력 부족" : `${p}냥`}</span>${cardFace(id)}</button>`; }).join("")}
-    ${btn("remove", SHOP.remove, "카드 1장 빼기", L.deck.length > DECK_MIN)}
-    ${btn("upgrade", SHOP.upgrade, "강화 1번", upgradable(c, L.deck).length > 0)}
-    ${btn("heal", SHOP.heal, `♥${SHOP.healHp} 회복`, L.hp < L.maxHp)}
+    ${n.relic ? relicCard(n.relic, `data-buy-s="relic" ${n.did.includes("relic") || g < relicPrice(n.relic) ? "disabled" : ""}`, false, `<span class="overc price">${n.did.includes("relic") ? "팔림" : `${relicPrice(n.relic)}냥`}</span>`) : ""}
+    ${btn("remove", pr(SHOP.remove), "카드 1장 빼기", L.deck.length > DECK_MIN)}
+    ${btn("upgrade", pr(SHOP.upgrade), "강화 1번", upgradable(c, L.deck).length > 0)}
+    ${btn("heal", pr(SHOP.heal), `♥${SHOP.healHp} 회복`, L.hp < L.maxHp)}
     <button class="pri wide" data-leave>떠나기</button>`;
 }
 function buyShop(key: string) {
@@ -1099,13 +1171,14 @@ function buyShop(key: string) {
     return back();
   }
   if (n.did.includes(key)) return;
-  if (key === "heal") { if (!pay(SHOP.heal)) return; L.hp = Math.min(L.maxHp, L.hp + SHOP.healHp); n.did.push(key); return back(); }
+  if (key === "relic" && n.relic) { if (!pay(relicPrice(n.relic))) return; n.did.push(key); gainRelic(n.relic); return back(); }
+  if (key === "heal") { if (!pay(pr(SHOP.heal))) return; L.hp = Math.min(L.maxHp, L.hp + SHOP.healHp); n.did.push(key); return back(); }
   if (key === "upgrade") {
-    if (!pay(SHOP.upgrade)) return;
+    if (!pay(pr(SHOP.upgrade))) return;
     n.did.push(key); saveLab();
     return renderUpgrade("강화", "유닛 하나의 일격을 한 단계 강화 (상점)", back);
   }
-  if (key === "remove") { if (!pay(SHOP.remove)) return; n.did.push(key); saveLab(); return renderRemove(1, back); }
+  if (key === "remove") { if (!pay(pr(SHOP.remove))) return; n.did.push(key); saveLab(); return renderRemove(1, back); }
 }
 /** 덱에서 n장 빼기 (최소 장수는 지킨다) */
 function renderRemove(n: number, done: () => void) {
@@ -1170,9 +1243,14 @@ function applyGain(g: Gain) {
   if (g.axiom) {
     const left = AXIOMS.filter((a) => !L.axioms.includes(a.id));
     const a = left[nextInt(L.rng, left.length)];
-    if (a) { L.axioms.push(a.id); useRules(L.diff, L.axioms); toast(`공리 포기: ${a.name} — ${a.lose}`); }
+    if (a) { L.axioms.push(a.id); useRules(L.diff, L.axioms, L.relics ?? []); toast(`공리 포기: ${a.name} — ${a.lose}`); }
   }
   L.ups += g.ups ?? 0;
+  if (g.relic === "random") { const id = relicOptions(() => nextFloat(L.rng), L.relics ?? [], ["common"], 1)[0]; if (id) gainRelic(id); }
+  if (g.relic === "pick") {
+    L.ropts = relicOptions(() => nextFloat(L.rng), L.relics ?? [], ["common", "rare"], 3);
+    if (L.ropts.length) { L.rnext = "leave"; L.screen = "relic"; saveLab(); return renderRelicPick(); }
+  }
   saveLab();
   const next = () => {
     if (g.cards) { L.opts = rewardOptions(c, L.rng, 3); L.rpk = 1; L.node = undefined; L.screen = "reward"; saveLab(); return renderReward(); }
@@ -1291,7 +1369,7 @@ const HELP = `<h2>규칙</h2><div class="help">
 /* ═════════════ 모의 전투: 런·카드함과 상관없는 자유 덱 1회 전투 (테스트용) ═════════════ */
 
 const MOCK_KEY = "sangazi_lab_mock";
-interface Mock { v: 1; n: Record<string, number>; lv: Record<string, number>; foe: number; hp: number }
+interface Mock { v: 1; n: Record<string, number>; lv: Record<string, number>; foe: number; hp: number; relics?: string[] }
 interface Foe { act: number; kind: "elite" | "boss"; enemies: string[] }
 /** 막별 정예(구역·노름꾼)와 우두머리(1·2막 우두머리, 최종 우두머리) */
 function foeRoster(): Foe[] {
@@ -1334,6 +1412,8 @@ function renderMock() {
   app.innerHTML = `<div class="h2" style="margin-top:14px">모의 전투</div>
     <div class="sub2">테스트용 · 런·카드함과 상관없고 저장되지 않아요 · 공리·난이도 없음</div>
     <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>${ok ? `싸우기 · 덱 ${deck.length}장` : units ? `덱은 ${MOCK_MAX}장까지` : "유닛을 1장 이상 넣으세요"}</button>
+    <div class="bl2">유물 (눌러서 켜고 끄기)</div><div class="relics mock">${RELICS.map((r) => `<button class="rl${mock!.relics?.includes(r.id) ? " on" : ""}" data-mr="${r.id}" title="${r.name}">${relicSVG(r.id, 22)}</button>`).join("")}</div>
+    <div class="sub2" style="margin:2px 0 6px">${(mock.relics ?? []).map((id) => `<b>${RELIC[id].name}</b> ${esc(RELIC[id].text)}`).join(" · ") || "켠 유물 없음"}</div>
     <div class="bl2">지휘관 생명</div><div class="seg">${[1, 3, 5, 9, 99].map((h) => `<button data-mh="${h}" class="${mock!.hp === h ? "on" : ""}">♥${h}</button>`).join("")}</div>
     ${[1, 2, 3].map((a) => `<div class="bl2">${a}막 정예 · 우두머리</div>${foes.map((f, i) => (f.act === a ? foeBtn(f, i) : "")).join("")}`).join("")}
     <div class="bl2">덱 ${deck.length}장 (유닛 ${units}) · 이름을 누르면 카드 설명 <button class="ghost mini" data-mk="clear">비우기</button> <button class="ghost mini" data-mk="starter">시작 덱</button></div>
@@ -1356,8 +1436,8 @@ function startMock() {
   const f = foeRoster()[m.foe];
   if (!f || !deck.some((id) => LAB_BASE.units[id])) return;
   if (L && !L.practice) saveLab();
-  useRules("easy", []);
-  L = { rng: createRng(Date.now() >>> 0), deck, hp: m.hp, maxHp: m.hp, won: 0, act: f.act, slot: 3, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 99, screen: "battle", diff: "easy", boss: meta.boss, axioms: [], rec: emptyRecord(), practice: true, mock: true };
+  useRules("easy", [], m.relics ?? []);
+  L = { rng: createRng(Date.now() >>> 0), relics: [...(m.relics ?? [])], deck, hp: m.hp, maxHp: m.hp, won: 0, act: f.act, slot: 3, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 99, screen: "battle", diff: "easy", boss: meta.boss, axioms: [], rec: emptyRecord(), practice: true, mock: true };
   popSeen = new Set();
   startBattle(f.enemies, f.kind, `모의 · ${f.enemies.map((id) => c.enemies[id].name).join(" + ")}`);
 }
@@ -1403,6 +1483,8 @@ app.addEventListener("click", (ev) => {
   if (d.len) { meta.short = d.len === "short"; saveMeta(); return renderTitle(); }
   if (d.boss) { meta.boss = d.boss; saveMeta(); return renderTitle(); }
   if (d.zone !== undefined) return chooseZone(+d.zone);
+  if (d.relic && L?.screen !== "battle") return relicInfo(d.relic);
+  if (d.mr) { mock ??= loadMock(); const r = (mock.relics ??= []); const i = r.indexOf(d.mr); if (i >= 0) r.splice(i, 1); else r.push(d.mr); saveMock(); return renderMock(); }
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);
   if (!s || s.phase !== "player" || locked) return;
   snapshot();
@@ -1420,7 +1502,7 @@ ov.addEventListener("click", (ev) => {
     const pid = a === "sword" ? "sword23" : a.slice(2);
     // 3막 강적 연습: 저장과 상관없이, 지금 덱(없으면 시작 덱)의 유닛을 모두 최고 단계로
     saveLab();
-    useRules(L && !L.practice ? L.diff : meta.diff, L && !L.practice ? L.axioms : meta.axioms);
+    useRules(L && !L.practice ? L.diff : meta.diff, L && !L.practice ? L.axioms : meta.axioms, L && !L.practice ? L.relics ?? [] : []);
     const deck = [...(L?.deck ?? c.starter)];
     for (let i = 0; i < deck.length; i++) while (c.units[deck[i]]?.next) deck[i] = c.units[deck[i]].next!;
     L = { ...(L ?? { rng: createRng(1), hp: 3, maxHp: 3, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen, diff: meta.diff, boss: meta.boss, axioms: meta.axioms, rec: emptyRecord() }), deck, act: 3, slot: 3, zone: undefined, practice: true };

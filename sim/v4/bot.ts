@@ -153,7 +153,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
 }
 
 /** 순수 비용(태운 수가 효과에 안 쓰이는) 효과인가 */
-const FEEDS = new Set(["addSum", "addCountSquare", "add8T1", "addPow", "addTri", "addFactors", "lucasSplit", "duplicate", "nextPrimeOf", "atk", "gcdShield", "healMul", "selfMul", "drawPerBurn"]);
+const FEEDS = new Set(["addSum", "addPlus", "addCountSquare", "add8T1", "addPow", "addTri", "addFactors", "lucasSplit", "duplicate", "nextPrimeOf", "atk", "gcdShield", "healMul", "selfMul", "drawPerBurn"]);
 
 /** 선택지 전개 */
 export function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Choice[] {
@@ -182,9 +182,9 @@ export function choices(c: V4Content, s: V4State, k: Castable, ctx: BotCtx): Cho
 }
 
 export function doAct(c: V4Content, s: V4State, a: Act, check = true) {
-  return a.kind === "spell" ? playSpell(c, s, a.uid, a.ch, check) : a.kind === "skill" ? useSkill(c, s, a.uid, a.ch, check) : a.kind === "strike" ? useStrike(c, s, a.uid, a.ch, check) : useFree(c, s, a.ch, check);
+  return a.kind === "spell" ? playSpell(c, s, a.uid, a.ch, check) : a.kind === "skill" ? useSkill(c, s, a.uid, a.ch, check) : a.kind === "strike" ? useStrike(c, s, a.uid, a.ch, check) : useFree(c, s, a.ch, check, (a as { which?: string }).which);
 }
-export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill" | "strike"; uid: string; ch: Choice } | { kind: "free"; ch: Choice };
+export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill" | "strike"; uid: string; ch: Choice } | { kind: "free"; ch: Choice; which?: string };
 
 export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gain: number } | null {
   const base = evaluate(c, s, ctx);
@@ -206,6 +206,7 @@ export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gai
   }
   const fk = c.rules.freeCast;
   if (fk && !s.once.includes("free")) for (const ch of choices(c, s, fk, ctx)) tryA({ kind: "free", ch });
+  for (const k of c.rules.freeCasts ?? []) if (!s.once.includes("free:" + k.id)) for (const ch of choices(c, s, k, ctx)) tryA({ kind: "free", ch, which: k.id });
   for (const u of s.field) {
     const d = c.units[u.id];
     if (!strikeReady(c, s, u)) for (const ch of choices(c, s, d.strike, ctx)) tryA({ kind: "strike", uid: u.uid, ch });

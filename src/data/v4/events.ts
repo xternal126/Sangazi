@@ -10,6 +10,8 @@ export interface Gain {
   axiom?: boolean;
   /** chance 확률로 win을 받는다. lose: "fight"면 지면 노름꾼(정예, 막마다 gambler1~3)과 싸운다 */
   gamble?: { chance: number; win: Gain; lose?: "fight" };
+  /** 유물: random = 무작위 일반 유물, pick = 일반·희귀 3개 중 고르기 */
+  relic?: "random" | "pick";
 }
 export interface EventChoice { label: string; cost?: { gold?: number; hp?: number }; gain: Gain }
 export interface LabEvent { id: string; name: string; icon: string; text: string; choices: EventChoice[] }
@@ -48,6 +50,11 @@ export const EVENTS: LabEvent[] = [
     choices: [
       { label: "20냥 걸기: 이기면 60냥 · 지면 노름꾼과 싸움", cost: { gold: 20 }, gain: { gamble: { chance: 0.5, win: { gold: 60 }, lose: "fight" } } },
       { label: "맨손으로 한 판: 이기면 강화 2번 · 지면 노름꾼과 싸움", gain: { gamble: { chance: 0.5, win: { ups: 2 }, lose: "fight" } } },
+    ] },
+  { id: "junk", name: "고물상", icon: "🧺", text: "수레 가득 낡은 셈 도구. 쓸 만한 것이 섞여 있을지도.",
+    choices: [
+      { label: "♥1을 내고 아무거나 집기 (일반 유물)", cost: { hp: 1 }, gain: { relic: "random" } },
+      { label: "50냥 내고 골라 사기 (유물 3개 중 1개)", cost: { gold: 50 }, gain: { relic: "pick" } },
     ] },
 ];
 

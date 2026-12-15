@@ -20,6 +20,7 @@ export interface Cost {
 export type Op =
   // 산판에 수 만들기
   | { op: "addSum" }                 // 태운 수의 합
+  | { op: "addPlus"; n: number }      // 태운 수 + n (메르센·페르마 노트)
   | { op: "addCountSquare" }         // 태운 개수 k → k²
   | { op: "add8T1" }                 // 태운 삼각수 T → 8T+1
   | { op: "addOnes"; n: number }     // 1을 n개
@@ -155,6 +156,12 @@ export interface V4Rules {
   enemyRolls?: { normal: number; elite: number; boss: number };
   /** 카드 없이 턴마다 1번 쓸 수 있는 기본 행동 (예: 산판 일격) */
   freeCast?: Castable & { name: string; text: string };
+  /** 유물이 주는 무료 행동 (턴당 1회씩) */
+  freeCasts?: (Castable & { id: string; name: string; text: string })[];
+  /** 가진 유물 id (battle.ts가 id로 효과를 건다, docs/relics.md) */
+  relics?: string[];
+  /** 적이 첫 차례에 더 굴리는 횟수 (넷째 자리) */
+  firstEnemyExtra?: number;
 }
 
 export interface V4Content {
@@ -181,7 +188,7 @@ export interface Card { uid: number; id: string; /** 퇴각한 유닛의 남은 
 export interface Pending { v: number; ref?: number }
 export interface V4Unit { uid: string; card: Card; id: string; def: number; maxDef: number; pending: Pending[]; attacked?: boolean }
 export interface V4Enemy { uid: string; id: string; def: number; maxDef: number; /** 이번 내 턴 시작 때 방어 수 */ turnDef?: number; /** 지난 적 턴에 못 맞힘 */ missed?: boolean; /** 지난 적 턴에 굴린 수 (분노 포함) */ rolled?: number[]; /** 예고 공격까지 남은 적 차례 (1 = 이번 적 차례) */ omen?: number }
-export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean }
+export interface Num { id: number; n: number; from: "ally" | "enemy"; /** 고정: 밀려나지 않고 적이 없애지 못함 (내가 재료로 쓰면 사라짐) */ pin?: boolean; /** 유물이 고정한 수 (같은 유물은 하나만) */ rp?: string }
 
 export interface V4State {
   rng: Rng;
@@ -201,6 +208,8 @@ export interface V4State {
   once: string[];        // 턴당 1회 카드 사용 기록
   /** 다음 턴 시작에 더 받는 AP (최대치를 넘을 수 있음) */
   apBonus?: number;
+  /** 유물: 고정 못을 썼나, 체로 번 냥, 이번 턴 계열별 명중 */
+  nailed?: boolean; relicGold?: number; famHits?: Record<string, number>;
   deployed?: number[];   // 이번 턴에 출격한 카드 uid (퇴각 후 재출격 금지)
   battleOnce: string[];  // 전투당 1회
   shield: number[];      // 이번 턴 공약수 방패

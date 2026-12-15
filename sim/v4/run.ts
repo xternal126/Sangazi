@@ -3,11 +3,12 @@
  * 상점·휴식·개조는 아직 없음. 보상은 매 전투 뒤 3장 중 1장(또는 건너뛰기).
  */
 import { createBattle, faces } from "../../src/core/v4/battle";
-import { createRng, nextInt, type Rng } from "../../src/core/rng";
+import { createRng, nextFloat, nextInt, type Rng } from "../../src/core/rng";
 import type { V4Content, V4Event, V4State } from "../../src/core/v4/types";
 import { ACT_PLAN, ACTS, FLOOR_PLAN, pickEncounter, poolIds, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../../src/core/v4/run";
 export { FLOOR_PLAN, unitCostSum };
 import { botTurn, ctxOf, type BotMetrics } from "./bot";
+import { relicOptions, withRelics } from "../../src/data/v4/relics";
 
 export const MAX_TURNS = 30;
 
@@ -84,7 +85,9 @@ export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics
   /** 고유 강화 기회: zone = 구역을 마칠 때마다(정예 구역은 2번), elite = 정예 구역·보스 뒤에만, none */
   upgrade?: "zone" | "elite" | "none";
   /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. 구역 끝 강화 수, 시작 추가 강화, 구역 끝 지휘력 */
-  short?: { ups: number; startUps: number; command: number; picks?: number } }
+  short?: { ups: number; startUps: number; command: number; picks?: number };
+  /** 처음부터 가진 유물, earn = 정예·1·2막 우두머리를 이기면 무작위 유물 */
+  relics?: string[]; earnRelics?: boolean }
 
 /** 봇 강화 순서: 단계가 가장 낮은 유닛, 같으면 이 순서 (합으로 공격하는 주판알이 먼저) */
 const UP_ORDER = ["abacus", "sangaji", "wall", "splitter"];
@@ -127,10 +130,18 @@ export function simRun(c: V4Content, seed: number, o: RunOpts): RunLog {
 }
 
 /** 막·구역 구조 원정. 봇은 구역을 무작위로 간다 (선택권 안 씀) */
-function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
+function simZoneRun(c0: V4Content, seed: number, o: RunOpts): RunLog {
   const rng = createRng(seed * 7919 + 13);
-  const deck = [...c.starter, ...(o.extra ?? [])];
-  let hp = o.hp;
+  const deck = [...c0.starter, ...(o.extra ?? [])];
+  const rel = [...(o.relics ?? [])];
+  let c = withRelics(c0, rel);
+  let maxHp = o.hp - (rel.includes("goldabacus") ? 2 : 0);
+  let hp = maxHp;
+  const gain = (id: string | undefined) => {
+    if (!id) return;
+    rel.push(id); c = withRelics(c0, rel);
+    if (id === "goldabacus") { maxHp -= 2; hp = Math.max(1, hp - 2); }
+  };
   let command = c.rules.commandStart;
   const battles: BattleLog[] = [];
   let won = 0;
@@ -163,6 +174,8 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
         if (kind === "elite") command += 1;
         if (slot === "boss") command += 3;
         if (act === ACTS && slot === "boss") return { won: true, battlesWon: won, floor: act, deck, battles, hp };
+        if (slot === "boss" && rel.includes("herb")) { maxHp++; hp++; }
+        if (o.earnRelics && (kind === "elite" || slot === "boss")) gain(relicOptions(() => nextFloat(rng), rel, slot === "boss" ? ["boss"] : ["common", "rare"], 1)[0]);
         const opts: string[] = [];
         while (opts.length < 3) { const id = pool[nextInt(rng, pool.length)]; if (!opts.includes(id)) opts.push(id); }
         for (let q = 0; q < (sh?.picks ?? 1); q++) {
@@ -176,7 +189,7 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
       for (let k = 0; k < (sh && slot !== "boss" ? sh.ups + (isElite ? 1 : 0) : n); k++) botUpgrade(c, deck);
       if (sh && slot !== "boss") command += sh.command;
     }
-    hp = Math.min(o.hp, hp + Math.ceil((o.hp - hp) * (o.floorHeal ?? 0.5)));
+    hp = Math.min(maxHp, hp + Math.ceil((maxHp - hp) * (o.floorHeal ?? 0.5)));
   }
   return { won: false, battlesWon: won, floor: ACTS, deck, battles, hp };
 }

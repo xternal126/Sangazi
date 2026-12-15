@@ -1,5 +1,10 @@
 # 세션 인계 (12.9)
 
+## 유물 (12.15, `docs/relics.md`)
+- 데이터 `src/data/v4/relics.ts` (`RELICS`, `withRelics`, `relicOptions`). 효과는 `c.rules.relics` id로 battle.ts(`relicPlace`·`relicHit`·턴 끝/시작)가 걸고, 규칙형은 `rules`로 내용물 패치. 무료 행동은 `rules.freeCasts` + `useFree(..., which)`.
+- 실험판: 정예 → 일반·희귀 3중1, 1·2막 우두머리 → 우두머리 유물 3중1 (카드 보상 앞), 상점 1개(70/110냥), 사건 "고물상". 기호 `src/lab4/relicIcons.ts`. 모의 전투에서 켜고 끄기.
+- 시뮬 `npx tsx sim/v4/relics.ts 200` → `reports/v4-relics.md` (처음부터 유물 하나).
+
 ## 로스터 확장 (12.15, `docs/roster2.md`)
 - 새 기믹: 거울(mirror, 산판의 내 수를 베낌), 소환(summon, n턴마다 졸개), 작은 수 면역(`minDiv`, 굴린 수만 튕김·지은 수는 통함). 짝수 면역은 홀수 방어 수에서 무의미해 바꿈.
 - 새 구역: 거울 호수·콩밭(1막), 세제곱 동굴·소환 진지(2막), 홀수 요새(3막). 새 정예: 거울 여왕(2막), 분열 슬라임(3막).
