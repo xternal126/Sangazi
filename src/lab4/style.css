@@ -297,9 +297,9 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .bn.x{transform:translateY(-4px);background:linear-gradient(#9ff0c6,#4fbf8a);box-shadow:0 0 0 2px var(--jade),0 6px 10px #0008}
 .bn.no{opacity:.25}
 .bn.pinned::after{content:"📌";position:absolute;top:-7px;right:-4px;font-size:11px}
-.ap{display:inline-flex;gap:3px;align-items:center;font-size:11px;font-weight:900;color:var(--gold)}
-.ap i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--gold2)}
-.ap i.on{background:var(--gold);border-color:var(--gold);box-shadow:0 0 5px rgba(226,176,74,.7)}
+.ap{display:inline-flex;gap:3px;align-items:center;font-size:11px;font-weight:900;color:#4fd6e0}
+.ap i{width:9px;height:9px;border-radius:50%;border:1.5px solid #1f5a60}
+.ap i.on{background:#4fd6e0;border-color:#4fd6e0;box-shadow:0 0 5px rgba(79,214,224,.7)}
 .insp-p .q{font-size:13.5px;line-height:1.5}
 .insp-p .q b{color:var(--gold)}
 .insp-p.prompt{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold2),0 0 18px rgba(226,176,74,.15)}
