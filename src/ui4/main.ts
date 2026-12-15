@@ -616,7 +616,7 @@ let lastPack: string[] = [];
 function renderShop() {
   meta = loadMeta(c);
   let h = `<h2>상점</h2><div class="dkbar">포인트 <b>${meta.points}</b></div>
-  <p class="sm" style="text-align:center">카드 팩: ${PACK_PRICE}포인트, 무작위 ${PACK_SIZE}장 (희귀도: 보통 70% · 고급 24% · 희귀 6%)<br>나온 카드는 카드함에 들어가요. 카드함에서 시작 덱을 짤 수 있어요.</p>
+  <p class="sm" style="text-align:center">카드 팩: ${PACK_PRICE}포인트, 무작위 ${PACK_SIZE}장 (대부분 주문, 한 장마다 10% 확률로 유닛)<br>나온 카드는 카드함에 들어가요. 카드함에서 시작 덱을 짤 수 있어요.</p>
   <button class="big red" data-buy ${meta.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>`;
   if (lastPack.length) {
     h += `<div class="zl">방금 나온 카드</div><div class="rw">`;

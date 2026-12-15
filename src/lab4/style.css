@@ -463,3 +463,4 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .rc .rb b{font-size:15px;color:var(--txt)}
 .rc .rt{color:var(--tc);font-size:11px}
 .rc .rcost{color:var(--red);font-size:12px}
+.seg.fam{flex-wrap:wrap}.seg.fam button{flex:1 0 22%;padding:4px 2px}

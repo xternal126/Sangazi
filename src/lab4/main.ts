@@ -26,7 +26,7 @@ import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
 import { EVENTS, NODE_SLOTS, SHOP, type Gain } from "../data/v4/events";
 import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../data/v4/axioms";
-import { DECK_MAX, DECK_MIN, PACK_PRICE, PACK_SIZE, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
+import { DECK_MAX, DECK_MIN, FAM_PUSH, PACK_PRICE, PACK_SIZE, PACK_UNIT, UNIT_FAMS, UNIT_PRICE, pullUnit, unitPullPrice, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 import { RELIC, RELIC_PRICE, RELICS, relicOptions, withRelics } from "../data/v4/relics";
@@ -1277,15 +1277,26 @@ function renderAxioms() {
 }
 
 let lastPack: string[] = [];
+/** 유닛 뽑기에서 고른 계열(null = 무작위)과 밀기 단계 */
+let pullFam: string | null = null, pullPush = 0;
 function renderShop() {
   cards = loadCards(LAB_BASE, CARDS_KEY);
+  const y = scrollY;
+  const pp = unitPullPrice(pullFam ? pullPush : -1);
+  const famN = (f: string) => Object.keys(LAB_BASE.units).filter((id) => !LAB_BASE.units[id].base && (f === "중립" ? LAB_BASE.units[id].fam === "중립" : LAB_BASE.units[id].fam.includes(f))).length;
   app.innerHTML = `<div class="h2" style="margin-top:14px">상점</div>
-    <div class="sub2">카드 팩 ${PACK_PRICE}포인트 · 무작위 ${PACK_SIZE}장 (보통 70% · 고급 24% · 희귀 6%)</div>
     <div class="axbar ok">보유 포인트 <b>${cards.points}</b> · 최고 ${cards.best} · 원정 ${cards.runs}회 (완주 ${cards.wins})</div>
-    <button class="pri wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
-    ${lastPack.length ? `<div class="bl2">방금 나온 카드</div>${lastPack.map((id) => cardTile(id, `${RARITY_NAME[rarity(LAB_BASE, id)]} · 보유 ${cards.owned[id]}장`)).join("")}` : ""}
+    <div class="bl2">유닛 뽑기 · 1기 ${UNIT_PRICE}포인트</div>
+    <div class="sub2" style="margin:0 0 6px">희귀도 보통 70% · 고급 24% · 희귀 6% · 계열을 고르고 포인트를 더 내면 그 계열 쪽으로 밀 수 있어요</div>
+    <div class="seg fam"><button data-pf="" class="${pullFam ? "" : "on"}">무작위</button>${UNIT_FAMS.map((f) => `<button data-pf="${f}" class="${pullFam === f ? "on" : ""}">${f}<small>${famN(f)}종</small></button>`).join("")}</div>
+    ${pullFam ? `<div class="seg">${FAM_PUSH.map((x, i) => `<button data-pp="${i}" class="${pullPush === i ? "on" : ""}">+${x.cost} · ${pullFam} ${Math.round(x.p * 100)}%</button>`).join("")}</div>` : ""}
+    <button class="pri wide" data-pull ${cards.points >= pp ? "" : "disabled"}>유닛 뽑기 (${pp})${pullFam ? ` · ${pullFam} ${Math.round(FAM_PUSH[pullPush].p * 100)}%` : ""}</button>
+    <div class="bl2">카드 팩 · ${PACK_SIZE}장 ${PACK_PRICE}포인트</div>
+    <div class="sub2" style="margin:0 0 6px">대부분 주문 · 한 장마다 ${Math.round(PACK_UNIT * 100)}% 확률로 유닛</div>
+    <button class="wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
+    ${lastPack.length ? `<div class="bl2">방금 나온 카드</div>${lastPack.map((id) => cardTile(id, `${LAB_BASE.units[id] ? RARITY_NAME[rarity(LAB_BASE, id)] + " 유닛" : "주문"} · 보유 ${cards.owned[id]}장`)).join("")}` : ""}
     <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-go="title">타이틀</button>`;
-  scrollTo(0, 0);
+  scrollTo(0, lastPack.length ? 0 : y);
 }
 /** 보상 카드 모양 (상점·카드함) */
 function cardTile(id: string, tag: string, side = "") {
@@ -1344,7 +1355,7 @@ function renderEnd(win: boolean, opened: string | null = null) {
       ${w ? `<div class="sc"><span>포기한 공리 무게 ${w} (×${(1 + w * WEIGHT_BONUS).toFixed(2)})</span><b>+${pts0 - base}</b></div>` : ""}
       ${L.short ? `<div class="sc"><span>빠른 원정 (×${SHORT_PTS})</span><b>−${pts0 - pts}</b></div>` : ""}
       <div class="sc tot"><span>포인트</span><b>${pts}</b></div><div class="sc"><span>보유 포인트</span><b>${cards.points}</b></div></div>
-      <button class="wide" data-go="shop">상점 (카드 팩 ${PACK_PRICE}포인트)</button>`;
+      <button class="wide" data-go="shop">상점 (유닛 뽑기 ${UNIT_PRICE} · 카드 팩 ${PACK_PRICE})</button>`;
   }
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
     <div class="sub2">${wasPractice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
@@ -1460,6 +1471,9 @@ app.addEventListener("click", (ev) => {
   if (d.go === "depart") { if (axiomWeight(meta.axioms) >= minWeightOf(meta.diff)) newLab(); return; }
   if (d.ax) { const i = meta.axioms.indexOf(d.ax); if (i >= 0) meta.axioms.splice(i, 1); else meta.axioms.push(d.ax); saveMeta(); return renderAxioms(); }
   if (d.go === "shop") { lastPack = []; return renderShop(); }
+  if (d.pf !== undefined) { pullFam = d.pf || null; lastPack = []; return renderShop(); }
+  if (d.pp !== undefined) { pullPush = +d.pp; lastPack = []; return renderShop(); }
+  if (d.pull !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); const id = pullUnit(LAB_BASE, cards, pullFam, pullPush, CARDS_KEY); lastPack = id ? [id] : []; if (id) sfx("win"); return renderShop(); }
   if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; if (lastPack.length) sfx("win"); return renderShop(); }
   if (d.go === "coll") return renderCollection();
   if (d.md) { editDeck(d.md); return renderCollection(); }

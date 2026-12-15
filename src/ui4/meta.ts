@@ -7,9 +7,15 @@ import { unitCostSum } from "../core/v4/run";
 
 export const META_KEY = "sangazi_v4_meta";
 export const META_VERSION = 1;
-/** 카드 팩 값과 장수 */
-export const PACK_PRICE = 30;
-export const PACK_SIZE = 4;
+/** 카드 팩: 값, 장수, 한 장이 유닛일 확률 (나머지는 주문) */
+export const PACK_PRICE = 25;
+export const PACK_SIZE = 3;
+export const PACK_UNIT = 0.1;
+/** 유닛 뽑기: 1기. 계열 밀기 = 추가 포인트 → 고른 계열에서 나올 확률 */
+export const UNIT_PRICE = 40;
+export const FAM_PUSH = [{ cost: 10, p: 0.5 }, { cost: 25, p: 0.85 }];
+/** 밀 수 있는 계열 (유닛 fam 글자에 들어 있으면 그 계열: 파스칼 "삼각→제곱"은 삼각·제곱 둘 다) */
+export const UNIT_FAMS = ["중립", "2ⁿ", "소수", "제곱", "삼각", "피보"];
 /** 시작 덱 조건 */
 export const DECK_MIN = 6, DECK_MAX = 12;
 
@@ -93,22 +99,39 @@ export function rarity(c: V4Content, id: string): 0 | 1 | 2 {
 export const RARITY_NAME = ["보통", "고급", "희귀"];
 const RARITY_W = [70, 24, 6];
 
-/** 카드 팩 열기 (Math.random). 포인트가 모자라면 null */
-export function openPack(c: V4Content, m: Meta, key = META_KEY): string[] | null {
+const unitPool = (c: V4Content) => Object.keys(c.units).filter((id) => !c.units[id].base && !id.endsWith("_ctrl"));
+const spellPool = (c: V4Content) => Object.keys(c.spells).filter((id) => !id.endsWith("_ctrl"));
+const pick = <T>(a: T[], rnd: () => number) => a[Math.floor(rnd() * a.length)];
+export const inUnitFam = (c: V4Content, id: string, fam: string) => (fam === "중립" ? c.units[id].fam === "중립" : c.units[id].fam.includes(fam));
+/** 희귀도 가중치로 유닛 하나 (후보에 그 희귀도가 없으면 후보 아무거나) */
+function rollUnit(c: V4Content, cand: string[], rnd: () => number): string {
+  let r = rnd() * 100, tier = 0;
+  while (tier < 2 && r >= RARITY_W[tier]) { r -= RARITY_W[tier]; tier++; }
+  const t = cand.filter((id) => rarity(c, id) === tier);
+  return pick(t.length ? t : cand, rnd);
+}
+
+/** 카드 팩 3장: 한 장마다 10%로 유닛, 아니면 주문. 포인트가 모자라면 null */
+export function openPack(c: V4Content, m: Meta, key = META_KEY, rnd: () => number = Math.random): string[] | null {
   if (m.points < PACK_PRICE) return null;
   m.points -= PACK_PRICE;
-  // 강화된 단계 카드(base 있음)는 팩에서 안 나온다
-  const pool = [...Object.keys(c.units).filter((id) => !c.units[id].base), ...Object.keys(c.spells)].filter((id) => !id.endsWith("_ctrl"));
   const out: string[] = [];
-  for (let i = 0; i < PACK_SIZE; i++) {
-    let r = Math.random() * 100;
-    let tier = 0;
-    while (tier < 2 && r >= RARITY_W[tier]) { r -= RARITY_W[tier]; tier++; }
-    const cand = pool.filter((id) => rarity(c, id) === tier);
-    const id = cand[Math.floor(Math.random() * cand.length)];
-    out.push(id);
-    m.owned[id] = (m.owned[id] ?? 0) + 1;
-  }
+  for (let i = 0; i < PACK_SIZE; i++) out.push(rnd() < PACK_UNIT ? rollUnit(c, unitPool(c), rnd) : pick(spellPool(c), rnd));
+  for (const id of out) m.owned[id] = (m.owned[id] ?? 0) + 1;
   saveMeta(m, key);
   return out;
+}
+/** 유닛 뽑기 값 (push: FAM_PUSH 번호, 없으면 −1) */
+export const unitPullPrice = (push: number) => UNIT_PRICE + (FAM_PUSH[push]?.cost ?? 0);
+/** 유닛 1기 뽑기. fam과 push를 주면 그 확률로 그 계열에서 */
+export function pullUnit(c: V4Content, m: Meta, fam: string | null, push: number, key = META_KEY, rnd: () => number = Math.random): string | null {
+  const price = unitPullPrice(fam ? push : -1);
+  if (m.points < price) return null;
+  m.points -= price;
+  const all = unitPool(c);
+  const famPool = fam ? all.filter((id) => inUnitFam(c, id, fam)) : [];
+  const id = famPool.length && rnd() < (FAM_PUSH[push]?.p ?? 0) ? rollUnit(c, famPool, rnd) : rollUnit(c, all, rnd);
+  m.owned[id] = (m.owned[id] ?? 0) + 1;
+  saveMeta(m, key);
+  return id;
 }

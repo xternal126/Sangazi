@@ -1,5 +1,8 @@
 # 세션 인계 (12.9)
 
+## 카드 뽑기 (12.15, `src/ui4/meta.ts`)
+- 유닛 뽑기 1기 40포인트 (희귀도 70/24/6), 계열 밀기 +10 → 50%, +25 → 85% (`FAM_PUSH`, `pullUnit`). 카드 팩 3장 25포인트, 한 장마다 10%만 유닛 (`openPack`).
+
 ## 유물 (12.15, `docs/relics.md`)
 - 데이터 `src/data/v4/relics.ts` (`RELICS`, `withRelics`, `relicOptions`). 효과는 `c.rules.relics` id로 battle.ts(`relicPlace`·`relicHit`·턴 끝/시작)가 걸고, 규칙형은 `rules`로 내용물 패치. 무료 행동은 `rules.freeCasts` + `useFree(..., which)`.
 - 실험판: 정예 → 일반·희귀 3중1, 1·2막 우두머리 → 우두머리 유물 3중1 (카드 보상 앞), 상점 1개(70/110냥), 사건 "고물상". 기호 `src/lab4/relicIcons.ts`. 모의 전투에서 켜고 끄기.
