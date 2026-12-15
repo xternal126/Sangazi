@@ -29,12 +29,12 @@ export const DECKS: Record<string, { units: string[]; spells: string[] }> = {
   "섞음 C (마무리)": { units: ["euclid", "gauss", "zeckendorf"], spells: ["step"] },
 };
 
-function content() {
+export function content() {
   const c = withLevels(BASE);
   LAB(c);
   return withRules(c, "normal", []);
 }
-function fights(c: V4Content) {
+export function fights(c: V4Content) {
   const out: { act: number; kind: string; name: string; enemies: string[] }[] = [];
   for (const z of c.zones ?? []) for (const e of z.encounters) out.push({ act: z.act, kind: z.kind, name: z.name, enemies: e });
   for (const e of c.encounters) if (e.kind === "boss" && e.floor < 3) out.push({ act: e.floor, kind: "boss", name: "보스", enemies: e.enemies });
@@ -79,5 +79,5 @@ async function main() {
   writeFileSync("reports/v4-families.md", L.join("\n") + "\n");
   console.log(L.join("\n"));
 }
-if (process.argv[2] === "worker") { process.stdout.write(JSON.stringify(runDeck(process.argv[3]))); }
-else main();
+if (process.argv[1] === SELF && process.argv[2] === "worker") { process.stdout.write(JSON.stringify(runDeck(process.argv[3]))); }
+else if (process.argv[1] === SELF) main();
