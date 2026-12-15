@@ -51,6 +51,7 @@ describe("v4 전투", () => {
     const r = playSpell(c, s, s.hand[0].uid, { pay, target: "e0" });
     expect(typeof r).not.toBe("string");
     expect(s.phase).toBe("won");
+    expect([...s.hand, ...s.discard, ...s.draw].some((h) => h.id === "sumstrike")).toBe(false); // 소멸
   });
   it("기술은 AP를 쓰고 같은 유닛은 두 번 못 쓴다", () => {
     const { s } = createBattle(c, { deck: ["sangaji", "splitter"], enemies: ["giant"], seed: 2, commanderHp: 3 });

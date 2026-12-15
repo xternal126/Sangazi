@@ -85,6 +85,8 @@ export interface UnitDef {
 }
 export interface SpellDef extends Castable {
   id: string; name: string; role: string; text: string;
+  /** 쓰면 이번 전투에서 사라짐 (버린 더미로 안 감) */
+  exhaust?: boolean;
 }
 export type EnemyGimmick =
   | { kind: "growEvery"; every: number; mul: number }

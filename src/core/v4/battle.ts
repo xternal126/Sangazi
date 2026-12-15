@@ -436,7 +436,8 @@ export function playSpell(c: V4Content, s: V4State, cardUid: number, ch: Choice,
   const r = cast(c, s, d, ch, d.id, undefined, check);
   if (typeof r === "string") return r;
   const j = s.hand.findIndex((h) => h.uid === cardUid);
-  s.discard.push(...s.hand.splice(j, 1));
+  const used = s.hand.splice(j, 1);
+  if (!d.exhaust) s.discard.push(...used);
   return r;
 }
 

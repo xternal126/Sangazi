@@ -93,7 +93,7 @@ export const SPELLS: SpellDef[] = [
   S({ id: "reduce", name: "약분", role: "굴린 값", cost: { fam: "any", count: 1 }, ops: [{ op: "rollDivisor" }], text: "굴린 값 하나를 그 약수로" }),
   S({ id: "squareatk", name: "제곱 공격", role: "굴린 값", cost: { fam: "square", count: 1 }, ops: [{ op: "rollSquare" }], text: "굴린 값 하나를 제곱" }),
   S({ id: "lcmstrike", name: "공배수 일격", role: "공격", cost: { fam: "any", count: 2 }, ops: [{ op: "atk", f: "lcm" }], text: "두 수의 최소공배수로 공격" }),
-  S({ id: "sumstrike", name: "합산 일격", role: "공격", cost: { fam: "any", count: [2, 5] }, ops: [{ op: "atk", f: "sum", once: true }], text: "최대 5개의 합으로 공격 (전투당 1번)" }),
+  S({ id: "sumstrike", name: "합산 일격", role: "공격", cost: { fam: "any", count: [2, 5] }, ops: [{ op: "atk", f: "sum" }], exhaust: true, text: "최대 5개의 합으로 공격 · 소멸 (쓰면 이번 전투에서 사라짐)" }),
   S({ id: "gcdshield", name: "공약수의 방패", role: "방어", cost: { fam: "any", count: 2 }, ops: [{ op: "gcdShield" }], text: "최대공약수의 약수인 적 공격을 막음 (이번 턴)" }),
   S({ id: "taunt", name: "도발", role: "방어", cost: { fam: "even", count: 1 }, ops: [{ op: "taunt" }], text: "적 공격을 아군 하나에게" }),
   S({ id: "eraser", name: "지우개", role: "방어", cost: { fam: "enemy", count: 2 }, ops: [{ op: "eraser" }], text: "산판을 태우는 적 기술 하나를 막음" }),

@@ -254,11 +254,12 @@ export function botTurn(c: V4Content, s: V4State, ctx: BotCtx, m?: BotMetrics, t
     for (let k = 0; k < 15 && s.phase === "player"; k++) {
       const b = bestAction(c, s, ctx);
       if (!b || b.gain < W.gain) break;
+      const spellId = b.a.kind === "spell" ? s.hand.find((h) => h.uid === (b.a as { uid: number }).uid)?.id : undefined;
       const r = doAct(c, s, b.a);
       T(r);
       if (typeof r === "string") throw new Error("봇 행동 실패: " + r + " " + JSON.stringify(b.a));
       if (m) {
-        const id = b.a.kind === "spell" ? c.spells[s.discard[s.discard.length - 1].id].id : b.a.kind === "free" ? "free" : b.a.kind + ":" + s.field.find((u) => u.uid === (b.a as { uid: string }).uid)?.id;
+        const id = b.a.kind === "spell" ? String(spellId) : b.a.kind === "free" ? "free" : b.a.kind + ":" + s.field.find((u) => u.uid === (b.a as { uid: string }).uid)?.id;
         m.actions[id] = (m.actions[id] ?? 0) + 1;
       }
     }
