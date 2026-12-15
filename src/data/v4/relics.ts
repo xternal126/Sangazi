@@ -13,7 +13,7 @@ export const RELICS: RelicDef[] = [
   // ── 일반 ──
   R({ id: "abacusbox", name: "주판 상자", tier: "common", text: "전투 시작 때 산판에 1 두 개" }),
   R({ id: "brush", name: "붓통", tier: "common", text: "첫 턴 AP +1", rules: (c) => { c.rules.ap.start = (c.rules.ap.start ?? 0) + 1; } }),
-  R({ id: "wideboard", name: "넓은 산판", tier: "common", text: "산판 칸 +2", rules: (c) => { c.rules.boardSize += 2; } }),
+  R({ id: "wideboard", name: "넓은 산판", tier: "common", text: "산판 칸 +1", rules: (c) => { c.rules.boardSize += 1; } }),
   R({ id: "nail", name: "고정 못", tier: "common", text: "전투마다 처음 놓인 내 수(굴림·패시브)를 고정" }),
   R({ id: "evenscale", name: "짝수 저울", tier: "common", text: "내 턴 끝에 산판의 같은 2ⁿ 둘을 모두 합쳐 2ⁿ⁺¹" }),
   R({ id: "sieve", name: "체", tier: "common", text: "내 턴 끝에 산판의 1을 모두 없애고 하나당 1냥" }),

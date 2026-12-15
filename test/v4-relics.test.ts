@@ -13,7 +13,7 @@ const setup = (relics: string[], enemies = ["giant"]) => {
 describe("유물", () => {
   it("내용물은 원본을 건드리지 않는다", () => {
     const c = withRelics(BASE, ["wideboard", "goldabacus", "crown"]);
-    expect(c.rules.boardSize).toBe(BASE.rules.boardSize + 2);
+    expect(c.rules.boardSize).toBe(BASE.rules.boardSize + 1);
     expect(c.rules.ap.max).toBe(BASE.rules.ap.max + 2);
     expect(c.rules.drawPerTurn).toBe(BASE.rules.drawPerTurn + 1);
     expect(BASE.rules.relics).toBeUndefined();

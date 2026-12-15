@@ -23,12 +23,15 @@ async function main() {
     "| 유물 | 등급 | 완주 | 차이 | 3막 보스 승률 | 평균 승리 | 전투당 턴 |", "| --- | --- | --- | --- | --- | --- | --- |",
     `| 없음 | - | ${pc(base.win)} | - | ${pc(base.boss)} | ${base.avgWon.toFixed(1)} | ${base.t.toFixed(1)} |`];
   console.error(L[L.length - 1]);
+  const only = process.env.ONLY?.split(",");
   for (const r of RELICS) {
+    if (only && !only.includes(r.id)) continue;
     const x = await one([r.id]);
     const d = (x.win - base.win) * 100;
     L.push(`| ${r.name} | ${r.tier} | ${pc(x.win)} | ${d >= 0 ? "+" : ""}${d.toFixed(0)}%p | ${pc(x.boss)} | ${x.avgWon.toFixed(1)} | ${x.t.toFixed(1)} |`);
     console.error(L[L.length - 1]);
   }
+  if (only) { console.log(L.join("\n")); return; }
   const e = await one([], true);
   L.push(`| (정예·우두머리에서 무작위로 얻기) | - | ${pc(e.win)} | ${((e.win - base.win) * 100).toFixed(0)}%p | ${pc(e.boss)} | ${e.avgWon.toFixed(1)} | ${e.t.toFixed(1)} |`);
   writeFileSync("reports/v4-relics.md", L.join("\n") + "\n");
