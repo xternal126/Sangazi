@@ -39,6 +39,9 @@ LAB_BASE.rules.fallen = "gone"; // 쓰러진 유닛은 이번 전투에서 돌�
 let c = LAB_BASE;
 const CARDS_KEY = "sangazi_lab_cards";
 let cards: CardMeta = loadCards(LAB_BASE, CARDS_KEY);
+/** 테스트: 처음 열 때 한 번 포인트 200 (상점의 테스트 버튼으로 더 받을 수 있음) */
+const TEST_PTS = 200, TEST_PTS_KEY = "sangazi_lab_testpts1";
+try { if (!localStorage.getItem(TEST_PTS_KEY)) { cards.points += TEST_PTS; saveCards(cards, CARDS_KEY); localStorage.setItem(TEST_PTS_KEY, "1"); } } catch { /* 저장 못 함 */ }
 const app = document.getElementById("app")!;
 const ov = document.getElementById("ov")!;
 const GOLD = "#e2b04a", RED = "#e0503c";
@@ -1295,7 +1298,7 @@ function renderShop() {
     <div class="sub2" style="margin:0 0 6px">대부분 주문 · 한 장마다 ${Math.round(PACK_UNIT * 100)}% 확률로 유닛</div>
     <button class="wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
     ${lastPack.length ? `<div class="bl2">방금 나온 카드</div>${lastPack.map((id) => cardTile(id, `${LAB_BASE.units[id] ? RARITY_NAME[rarity(LAB_BASE, id)] + " 유닛" : "주문"} · 보유 ${cards.owned[id]}장`)).join("")}` : ""}
-    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-go="title">타이틀</button>`;
+    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-testpts>테스트: 포인트 +${TEST_PTS}</button><button class="ghost wide" data-go="title">타이틀</button>`;
   scrollTo(0, lastPack.length ? 0 : y);
 }
 /** 보상 카드 모양 (상점·카드함) */
@@ -1473,6 +1476,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "shop") { lastPack = []; return renderShop(); }
   if (d.pf !== undefined) { pullFam = d.pf || null; lastPack = []; return renderShop(); }
   if (d.pp !== undefined) { pullPush = +d.pp; lastPack = []; return renderShop(); }
+  if (d.testpts !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); cards.points += TEST_PTS; saveCards(cards, CARDS_KEY); toast(`포인트 +${TEST_PTS}`); lastPack = []; return renderShop(); }
   if (d.pull !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); const id = pullUnit(LAB_BASE, cards, pullFam, pullPush, CARDS_KEY); lastPack = id ? [id] : []; if (id) sfx("win"); return renderShop(); }
   if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; if (lastPack.length) sfx("win"); return renderShop(); }
   if (d.go === "coll") return renderCollection();
