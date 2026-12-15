@@ -54,7 +54,7 @@ interface Lab {
   /** 자리마다 간 곳 (지도 표시) */ picked: Kind[];
   /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
-  screen: Screen; practice?: boolean;
+  screen: Screen; practice?: boolean; /** 모의 전투 (practice와 함께) */ mock?: boolean;
   /** 냥, 지금 들른 상점·사건 (저장용) */ gold?: number;
   node?: { t: "shop"; stock: string[]; sold: number[]; did: string[] } | { t: "event"; id: string; done?: boolean };
   /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. rpk = 이번 보상에서 더 고를 장수 */ short?: boolean; rpk?: number;
@@ -312,6 +312,7 @@ function renderTitle() {
       }).join("")}</div>
       <div class="seg"><button data-go="shop">상점<small>${cards.points}포인트</small></button><button data-go="coll">카드함 · 시작 덱<small>${cards.deck.length}장</small></button></div>
       <button class="wide ghost" data-go="help">규칙</button>
+      <button class="wide ghost" data-go="mock">모의 전투 (테스트)</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     </div>
     <div class="lab">v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장<br>고유 강화 · 쓰러진 유닛은 그 전투에서 돌아오지 않음<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
@@ -566,6 +567,7 @@ function afterBattle() {
   }
   L.hp = Math.max(0, s.commander.hp);
   document.body.className = "";
+  if (L.mock) return renderMockEnd(s.phase === "won");
   if (L.practice) return renderEnd(s.phase === "won");
   if (s.phase !== "won") { L.screen = "end"; clearSave(); return renderEnd(false); }
   battleWon();
@@ -1277,6 +1279,87 @@ const HELP = `<h2>규칙</h2><div class="help">
   <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
   <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 쓰러진 유닛은 이번 전투에서 돌아오지 않아요. 몇몇 강적은 <b>못 나누면 굴린 수만큼 빼요</b>. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
 
+/* ═════════════ 모의 전투: 런·카드함과 상관없는 자유 덱 1회 전투 (테스트용) ═════════════ */
+
+const MOCK_KEY = "sangazi_lab_mock";
+interface Mock { v: 1; n: Record<string, number>; lv: Record<string, number>; foe: number; hp: number }
+interface Foe { act: number; kind: "elite" | "boss"; enemies: string[] }
+/** 막별 정예(구역·노름꾼)와 우두머리(1·2막 우두머리, 최종 우두머리) */
+function foeRoster(): Foe[] {
+  const out: Foe[] = [];
+  const seen = new Set<string>();
+  const add = (act: number, kind: Foe["kind"], enemies: string[]) => { const k = enemies.join(","); if (!seen.has(k) && enemies.every((id) => LAB_BASE.enemies[id])) { seen.add(k); out.push({ act, kind, enemies }); } };
+  for (let act = 1; act <= ACTS; act++) {
+    for (const z of LAB_BASE.zones ?? []) if (z.act === act && z.kind === "elite") for (const en of z.encounters) add(act, "elite", en);
+    add(act, "elite", [`gambler${act}`]);
+    if (act < ACTS) for (const e of LAB_BASE.encounters) if (e.floor === act && e.kind === "boss") add(act, "boss", e.enemies);
+  }
+  for (const id of FINAL_BOSSES) add(ACTS, "boss", [id]);
+  return out;
+}
+function loadMock(): Mock {
+  try { const j = JSON.parse(localStorage.getItem(MOCK_KEY) ?? "null"); if (j?.v === 1) return j; } catch { /* 없음 */ }
+  const n: Record<string, number> = {};
+  for (const id of LAB_BASE.starter) n[id] = (n[id] ?? 0) + 1;
+  return { v: 1, n, lv: {}, foe: 0, hp: 5 };
+}
+let mock: Mock | null = null;
+function saveMock() { try { localStorage.setItem(MOCK_KEY, JSON.stringify(mock)); } catch { /* 저장 못 함 */ } }
+const mockIds = () => [...Object.keys(LAB_BASE.units).filter((id) => !LAB_BASE.units[id].base), ...Object.keys(LAB_BASE.spells)];
+const mockCard = (id: string) => { const k = mock!.lv[id] ?? 0; return LAB_BASE.units[id] && k ? `${id}+${k}` : id; };
+function mockDeck(): string[] { return mockIds().flatMap((id) => Array<string>(mock!.n[id] ?? 0).fill(mockCard(id))); }
+const MOCK_MAX = 30;
+function renderMock() {
+  mock ??= loadMock();
+  document.body.className = "";
+  const y = scrollY;
+  const deck = mockDeck(), units = deck.filter((id) => LAB_BASE.units[id]).length;
+  const foes = foeRoster();
+  if (mock.foe >= foes.length) mock.foe = 0;
+  const ok = units > 0 && deck.length <= MOCK_MAX;
+  const foeBtn = (f: Foe, i: number) => { const e = LAB_BASE.enemies[f.enemies[0]];
+    return `<button class="bo${mock!.foe === i ? " on" : ""}" data-mf="${i}">${lock(e.def, RED, "n")}<span><b>${f.kind === "boss" ? "👑 " : `<span class="rtg">정예</span> `}${f.enemies.map((id) => LAB_BASE.enemies[id].name).join(" + ")}</b><small>${esc(e.text ?? `방어 ${e.def} · 주사위 ${e.diceLabel}`)}</small></span></button>`; };
+  const row = (id: string) => { const u = LAB_BASE.units[id], n = mock!.n[id] ?? 0, k = mock!.lv[id] ?? 0, cid = mockCard(id);
+    return `<div class="mk${n ? " has" : ""}"><button class="ghost nm" data-mi="${cid}"><b>${LAB_BASE.units[cid]?.name ?? LAB_BASE.spells[id].name}</b><small>${u ? `방어 ${LAB_BASE.units[cid].def} · ${LAB_BASE.units[cid].diceLabel} · 지휘력 ${u.cost}` : LAB_BASE.spells[id].role}</small></button>
+      ${u && u.next ? `<button class="lvb" data-ml="${id}">${["0단계", "+", "++"][k]}</button>` : ""}<button data-mk="-${id}" ${n ? "" : "disabled"}>−</button><span class="ct">${n}</span><button data-mk="+${id}" ${deck.length >= MOCK_MAX ? "disabled" : ""}>+</button></div>`; };
+  app.innerHTML = `<div class="h2" style="margin-top:14px">모의 전투</div>
+    <div class="sub2">테스트용 · 런·카드함과 상관없고 저장되지 않아요 · 공리·난이도 없음</div>
+    <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>${ok ? `싸우기 · 덱 ${deck.length}장` : units ? `덱은 ${MOCK_MAX}장까지` : "유닛을 1장 이상 넣으세요"}</button>
+    <div class="bl2">지휘관 생명</div><div class="seg">${[1, 3, 5, 9, 99].map((h) => `<button data-mh="${h}" class="${mock!.hp === h ? "on" : ""}">♥${h}</button>`).join("")}</div>
+    ${[1, 2, 3].map((a) => `<div class="bl2">${a}막 정예 · 우두머리</div>${foes.map((f, i) => (f.act === a ? foeBtn(f, i) : "")).join("")}`).join("")}
+    <div class="bl2">덱 ${deck.length}장 (유닛 ${units}) · 이름을 누르면 카드 설명 <button class="ghost mini" data-mk="clear">비우기</button> <button class="ghost mini" data-mk="starter">시작 덱</button></div>
+    <div class="bl2">유닛</div>${mockIds().filter((id) => LAB_BASE.units[id]).map(row).join("")}
+    <div class="bl2">주문</div>${mockIds().filter((id) => LAB_BASE.spells[id]).map(row).join("")}
+    <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>싸우기</button><button class="ghost wide" data-go="title">타이틀</button>`;
+  scrollTo(0, y);
+}
+function mockEdit(cmd: string) {
+  const m = mock!;
+  if (cmd === "clear") m.n = {};
+  else if (cmd === "starter") { m.n = {}; m.lv = {}; for (const id of LAB_BASE.starter) m.n[id] = (m.n[id] ?? 0) + 1; }
+  else { const id = cmd.slice(1); m.n[id] = Math.max(0, (m.n[id] ?? 0) + (cmd[0] === "+" ? 1 : -1)); if (!m.n[id]) delete m.n[id]; }
+  saveMock();
+  renderMock();
+}
+function startMock() {
+  const m = mock!;
+  const deck = mockDeck();
+  const f = foeRoster()[m.foe];
+  if (!f || !deck.some((id) => LAB_BASE.units[id])) return;
+  if (L && !L.practice) saveLab();
+  useRules("easy", []);
+  L = { rng: createRng(Date.now() >>> 0), deck, hp: m.hp, maxHp: m.hp, won: 0, act: f.act, slot: 3, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 99, screen: "battle", diff: "easy", boss: meta.boss, axioms: [], rec: emptyRecord(), practice: true, mock: true };
+  popSeen = new Set();
+  startBattle(f.enemies, f.kind, `모의 · ${f.enemies.map((id) => c.enemies[id].name).join(" + ")}`);
+}
+function renderMockEnd(win: boolean) {
+  document.body.className = "";
+  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
+    <div class="sub2">${esc(encName)} · ${s.turn}턴 · 잃은 유닛 ${s.stats.unitsLost ?? 0} · 지휘관 ♥${Math.max(0, s.commander.hp)}/${L.maxHp}</div>
+    <button class="pri wide" data-mgo>같은 구성으로 다시</button><button class="wide" data-go="mock">구성 바꾸기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
+  scrollTo(0, 0);
+}
+
 /* ═════════════ 클릭 한곳에서 ═════════════ */
 
 app.addEventListener("click", (ev) => {
@@ -1294,6 +1377,13 @@ app.addEventListener("click", (ev) => {
   if (d.go === "resume") return resumeLab();
   if (d.go === "title") return renderTitle();
   if (d.go === "help") return openOv(HELP);
+  if (d.go === "mock") return renderMock();
+  if (d.mk) return mockEdit(d.mk);
+  if (d.ml) { mock!.lv[d.ml] = ((mock!.lv[d.ml] ?? 0) + 1) % 3; saveMock(); return renderMock(); }
+  if (d.mf !== undefined) { mock!.foe = +d.mf; saveMock(); return renderMock(); }
+  if (d.mh !== undefined) { mock!.hp = +d.mh; saveMock(); return renderMock(); }
+  if (d.mi) { useRules("easy", []); return openOv(`<div class="insp-p" style="min-height:0">${cardBody(d.mi)}</div>`); }
+  if (d.mgo !== undefined) { mock ??= loadMock(); return startMock(); }
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
   if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);

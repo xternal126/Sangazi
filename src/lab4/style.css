@@ -429,3 +429,14 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .evt{text-align:center;margin:10px 0 12px}
 .evt .evi{font-size:46px;line-height:1.1}
 .evt .sub2{margin-top:4px}
+/* 모의 전투 */
+.mk{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--edge)}
+.mk.has{background:rgba(226,176,74,.07)}
+.mk .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:none;background:none;padding:2px 4px;min-height:40px}
+.mk .nm b{font-size:14px}
+.mk .nm small{font-size:11px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mk > button:not(.nm){min-width:40px;min-height:40px;padding:0 8px}
+.mk .lvb{min-width:58px;color:var(--gold);font-size:12px}
+.mk .ct{min-width:18px;text-align:center;font-weight:900}
+.bl2 .mini{min-height:30px;padding:0 8px;font-size:11px;margin-left:4px}
+.bo .rtg{display:inline;font-size:10px;color:var(--red);border:1px solid var(--red2);border-radius:4px;padding:0 3px;vertical-align:1px}
