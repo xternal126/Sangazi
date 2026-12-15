@@ -77,3 +77,11 @@ describe("빼기 기믹", () => {
     expect(s.field[0].def).toBe(5);
   });
 });
+
+describe("토끼 사육사 일격 (다음 피보나치)", () => {
+  it("2 → 3, 3 → 5, 8 → 13", () => {
+    expect(builtValue("nextFib", [2])).toBe(3);
+    expect(builtValue("nextFib", [3])).toBe(5);
+    expect(builtValue("nextFib", [8])).toBe(13);
+  });
+});

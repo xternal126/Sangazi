@@ -284,7 +284,7 @@ export function builtValue(f: AtkF, v: number[], sign = 0): number {
     case "double": return v[0] * 2;
     case "sqrt": { const r = Math.round(Math.sqrt(v[0])); return r * r === v[0] ? r : 0; }
     case "tri": return tri(v[0]);
-    case "nextFib": { const i = FIB.indexOf(v[0]); return i >= 0 ? FIB[i === 1 ? 3 : i + 1] ?? 0 : 0; }
+    case "nextFib": { const i = FIB.indexOf(v[0]); return i >= 0 ? FIB[i + 1] ?? 0 : 0; }
     case "plus2": return v[0] + 2;
     case "maxPF": { const f = primeFactors(v[0]); return f.length ? Math.max(...f) : 0; }
     case "sqSum": return v.reduce((a, b) => a + b * b, 0);
