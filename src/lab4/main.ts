@@ -54,19 +54,25 @@ interface Lab {
   /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
   screen: Screen; practice?: boolean;
+  /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. rpk = 이번 보상에서 더 고를 장수 */ short?: boolean; rpk?: number;
   /** 난이도 id, 최종 우두머리 적 id */ diff: string; boss: string;
   /** 포기한 공리 id, 점수 기록 */ axioms: string[]; rec: RunRecord;
 }
 const gave = (id: string) => !!L?.axioms?.includes(id);
 let L: Lab;
 const diffOf = (id: string) => DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[1];
-const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` · 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${d.minWeight} 이상 포기`; };
+/** 빠른 원정: 포인트 배율, 구역 끝 지휘력, 보상 장수 (reports/v4-short.md) */
+const SHORT_PTS = 0.4, SHORT_CMD = 2, SHORT_PICKS = 2;
+/** 포기해야 하는 최소 무게 (빠른 원정은 절반) */
+const minWeightOf = (id: string, short = meta.short) => { const m = diffOf(id).minWeight; return short ? Math.ceil(m / 2) : m; };
+const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` · 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${minWeightOf(id)} 이상 포기`; };
 /** 런의 로스터를 다시 만든다 */
 function useRules(diff: string, axioms: string[]) { c = withRules(LAB_BASE, diff, axioms); }
 
 /* ── 기록: 열린 최종 우두머리, 난이도별로 깬 우두머리 (원정과 따로 저장) ── */
 const META_KEY = "sangazi_lab_meta";
-interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string; axioms: string[] }
+interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string; axioms: string[];
+  /** 빠른 원정 고름, 빠른 원정으로 깬 우두머리 (난이도별) */ short?: boolean; quick?: Record<string, string[]> }
 function loadMeta(): Meta {
   const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0], axioms: [] };
   try { const j = JSON.parse(localStorage.getItem(META_KEY) ?? "null"); if (j?.v === 1) return { ...def, ...j }; } catch { /* 없음 */ }
@@ -76,6 +82,7 @@ let meta = loadMeta();
 function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* 저장 못 함 */ } }
 /** 최종 우두머리를 깼을 때: 기록하고 다음 우두머리를 연다. 새로 열린 우두머리 id */
 function recordClear(): string | null {
+  if (L.short) { ((meta.quick ??= {})[L.diff] ??= []).includes(L.boss) || meta.quick[L.diff].push(L.boss); saveMeta(); return null; }
   (meta.clears[L.diff] ??= []).includes(L.boss) || meta.clears[L.diff].push(L.boss);
   const i = FINAL_BOSSES.indexOf(L.boss);
   let opened: string | null = null;
@@ -91,7 +98,7 @@ function newLab() {
   const hp = diffOf(meta.diff).hp;
   useRules(meta.diff, meta.axioms);
   cards = loadCards(LAB_BASE, CARDS_KEY);
-  L = { rng: createRng(seed), deck: [...cards.deck], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss, axioms: [...meta.axioms], rec: emptyRecord() };
+  L = { rng: createRng(seed), deck: [...cards.deck], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss, axioms: [...meta.axioms], rec: emptyRecord(), short: !!meta.short };
   showUpgrade();
 }
 const zoneOf = (id?: string) => (id ? c.zones!.find((z) => z.id === id) : undefined);
@@ -132,8 +139,10 @@ function battleWon() {
   if (z?.kind === "elite") L.command += 1;
   if (boss) L.command += 3;
   if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
+  if (L.short && zoneDone && !boss) L.command += SHORT_CMD;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
   L.opts = rewardOptions(c, L.rng, gave("peano") ? 2 : 3);
+  L.rpk = L.short ? SHORT_PICKS : 1;
   L.screen = "reward";
   saveLab();
   renderReward();
@@ -145,7 +154,16 @@ function afterReward() {
   const z = zoneOf(L.zone);
   if (z && L.zb + 1 < z.encounters.length) { L.zb++; return beginBattle(); }
   L.slot++;
-  if (L.slot >= ACT_PLAN.length) {
+  if (L.short) {
+    // 빠른 원정: 자리마다 막이 하나씩 오른다 (1·2·3막 구역, 3막 최종 우두머리)
+    const act = Math.min(L.slot + 1, ACTS);
+    if (act !== L.act) {
+      L.act = act;
+      const heal = gave("meanvalue") ? 0 : Math.ceil((L.maxHp - L.hp) / 2);
+      L.hp += heal;
+      if (heal) toast(`${L.act}막으로 · 지휘관 ♥${heal} 회복`);
+    }
+  } else if (L.slot >= ACT_PLAN.length) {
     L.slot = 0;
     L.act++;
     L.picked = [];
@@ -271,13 +289,15 @@ function renderTitle() {
   app.innerHTML = `<div class="title">${rodsArt()}
     <h1>산가지결투</h1><div class="tag">나누어 1로 만드는 덱빌딩</div>
     <div class="menu">
-      ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
+      ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.short ? "빠른 · " : ""}${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
       <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
+      <div class="seg len"><button data-len="long" class="${meta.short ? "" : "on"}">긴 원정<small>3막 · 전투 20번쯤</small></button><button data-len="short" class="${meta.short ? "on" : ""}">빠른 원정<small>구역 3 + 최종 · 전투 7번쯤</small></button></div>
       <div class="seg diff">${DIFFICULTIES.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<small>♥${d.hp}</small></button>`).join("")}</div>
       <div class="dtx">${diffText(meta.diff)}</div>
       <div class="bosses"><div class="bl">최종 우두머리</div>${FINAL_BOSSES.map((id, i) => {
         const open = i < meta.unlocked, e = LAB_BASE.enemies[id];
-        const marks = DIFFICULTIES.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·");
+        const marks = DIFFICULTIES.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·")
+          + (DIFFICULTIES.some((d) => meta.quick?.[d.id]?.includes(id)) ? ` (빠른: ${DIFFICULTIES.filter((d) => meta.quick?.[d.id]?.includes(id)).map((d) => d.name).join("·")})` : "");
         return open ? `<button class="bo${meta.boss === id ? " on" : ""}" data-boss="${id}">${lock(e.def, RED, "n")}<span><b>${e.name}</b><small>${marks ? `깬 난이도: ${marks}` : "아직 못 깸"}</small></span></button>`
           : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
       }).join("")}</div>
@@ -292,7 +312,7 @@ function renderTitle() {
 
 function towerHTML(): string {
   const ic: Record<Kind, string> = { battle: "⚔", elite: "☠", boss: "👑" };
-  return `<div class="tower"><span class="actl">${L.act}막</span>${ACT_PLAN.map((p, i) => {
+  return `<div class="tower"><span class="actl">${L.short ? "빠른" : L.act + "막"}</span>${ACT_PLAN.map((p, i) => {
     const cls = i < L.slot ? "done" : i === L.slot ? "now" : "";
     const t = i < L.slot ? ic[L.picked[i]] ?? "✓" : p === "boss" ? "👑" : String(i + 1);
     return (i ? `<span class="ln ${i <= L.slot ? "done" : ""}"></span>` : "") + `<span class="fl ${cls}">${t}</span>`;
@@ -942,14 +962,18 @@ function renderReward() {
   let pick = -1;
   const title = kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
   const draw = () => {
-    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요 · 지휘력 ${used}/${L.command}</div>
+    app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요${(L.rpk ?? 1) > 1 ? ` (${L.rpk}장 더)` : ""} · 지휘력 ${used}/${L.command}</div>
       ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
       <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
   rewardHandler = (el) => {
     if (el.dataset.pickR !== undefined) { pick = +el.dataset.pickR; draw(); return; }
-    if (el.dataset.take !== undefined && pick >= 0) L.deck.push(opts[pick]);
+    if (el.dataset.take !== undefined && pick >= 0) {
+      L.deck.push(opts[pick]);
+      L.rpk = (L.rpk ?? 1) - 1;
+      if (L.rpk > 0 && opts.length > 1) { opts.splice(pick, 1); pick = -1; saveLab(); draw(); return; }
+    }
     if (el.dataset.take !== undefined || el.dataset.skip !== undefined) {
       rewardHandler = null;
       afterReward();
@@ -993,14 +1017,14 @@ let rewardHandler: ((el: HTMLElement) => void) | null = null;
 
 function renderAxioms() {
   document.body.className = "";
-  const d = diffOf(meta.diff), w = axiomWeight(meta.axioms), ok = w >= d.minWeight;
+  const d = diffOf(meta.diff), w = axiomWeight(meta.axioms), mw = minWeightOf(meta.diff), ok = w >= mw;
   const y = scrollY;
   app.innerHTML = `<div class="h2" style="margin-top:14px">공리 포기</div>
-    <div class="sub2">${d.name}: 무게 <b>${d.minWeight}</b> 이상 포기해야 출발 · 포기한 무게마다 포인트 +${WEIGHT_BONUS * 100}%</div>
-    <div class="axbar ${ok ? "ok" : ""}">포기한 무게 <b>${w}</b> / ${d.minWeight} · 포인트 ×${(1 + w * WEIGHT_BONUS).toFixed(2)}</div>
+    <div class="sub2">${meta.short ? "빠른 원정 · " : ""}${d.name}: 무게 <b>${mw}</b> 이상 포기해야 출발 · 포기한 무게마다 포인트 +${WEIGHT_BONUS * 100}%</div>
+    <div class="axbar ${ok ? "ok" : ""}">포기한 무게 <b>${w}</b> / ${mw} · 포인트 ×${(1 + w * WEIGHT_BONUS).toFixed(2)}</div>
     ${AXIOMS.map((a) => { const on = meta.axioms.includes(a.id);
       return `<button class="ax${on ? " on" : ""}" data-ax="${a.id}"><span class="aw">${"●".repeat(a.weight)}</span><span class="ab"><b>${a.name}</b><small>${on ? `<s>${a.keep}</s><br>✖ ${a.lose}` : a.keep}</small></span></button>`; }).join("")}
-    <button class="pri wide" data-go="depart" ${ok ? "" : "disabled"}>${ok ? "출발" : `무게 ${d.minWeight - w} 더 포기해야 해요`}</button>
+    <button class="pri wide" data-go="depart" ${ok ? "" : "disabled"}>${ok ? "출발" : `무게 ${mw - w} 더 포기해야 해요`}</button>
     <button class="ghost wide" data-go="title">타이틀</button>`;
   scrollTo(0, y);
 }
@@ -1063,13 +1087,15 @@ function renderEnd(win: boolean, opened: string | null = null) {
     const items = scoreOf(L.rec);
     const base = total(items);
     const w = axiomWeight(L.axioms);
-    const pts = Math.round(base * (1 + w * WEIGHT_BONUS));
+    const pts0 = Math.round(base * (1 + w * WEIGHT_BONUS));
+    const pts = L.short ? Math.round(pts0 * SHORT_PTS) : pts0;
     cards = loadCards(LAB_BASE, CARDS_KEY);
     cards.points += pts; cards.runs++; if (win) cards.wins++; cards.best = Math.max(cards.best, pts);
     saveCards(cards, CARDS_KEY);
     L.practice = true; // 다시 그려도 두 번 더하지 않게
     score = `<div class="panel score">${items.map(([k, v]) => `<div class="sc"><span>${esc(k)}</span><b>+${v}</b></div>`).join("")}
-      ${w ? `<div class="sc"><span>포기한 공리 무게 ${w} (×${(1 + w * WEIGHT_BONUS).toFixed(2)})</span><b>+${pts - base}</b></div>` : ""}
+      ${w ? `<div class="sc"><span>포기한 공리 무게 ${w} (×${(1 + w * WEIGHT_BONUS).toFixed(2)})</span><b>+${pts0 - base}</b></div>` : ""}
+      ${L.short ? `<div class="sc"><span>빠른 원정 (×${SHORT_PTS})</span><b>−${pts0 - pts}</b></div>` : ""}
       <div class="sc tot"><span>포인트</span><b>${pts}</b></div><div class="sc"><span>보유 포인트</span><b>${cards.points}</b></div></div>
       <button class="wide" data-go="shop">상점 (카드 팩 ${PACK_PRICE}포인트)</button>`;
   }
@@ -1101,7 +1127,7 @@ app.addEventListener("click", (ev) => {
   if (el.matches("button")) sfx("tap");
   const d = el.dataset;
   if (d.go === "start") return renderAxioms();
-  if (d.go === "depart") { if (axiomWeight(meta.axioms) >= diffOf(meta.diff).minWeight) newLab(); return; }
+  if (d.go === "depart") { if (axiomWeight(meta.axioms) >= minWeightOf(meta.diff)) newLab(); return; }
   if (d.ax) { const i = meta.axioms.indexOf(d.ax); if (i >= 0) meta.axioms.splice(i, 1); else meta.axioms.push(d.ax); saveMeta(); return renderAxioms(); }
   if (d.go === "shop") { lastPack = []; return renderShop(); }
   if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; if (lastPack.length) sfx("win"); return renderShop(); }
@@ -1114,6 +1140,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
   if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.diff) { meta.diff = d.diff; saveMeta(); return renderTitle(); }
+  if (d.len) { meta.short = d.len === "short"; saveMeta(); return renderTitle(); }
   if (d.boss) { meta.boss = d.boss; saveMeta(); return renderTitle(); }
   if (d.zone !== undefined) return chooseZone(+d.zone);
   if (rewardHandler && (d.pickR !== undefined || d.pickU !== undefined || d.up !== undefined || d.take !== undefined || d.skip !== undefined)) return rewardHandler(el);

@@ -82,7 +82,9 @@ export function simBattle(c: V4Content, deck: string[], enemies: string[], seed:
 
 export interface RunOpts { hp: number; extra?: string[]; picker: Picker; metrics?: BotMetrics; floorHeal?: number;
   /** 고유 강화 기회: zone = 구역을 마칠 때마다(정예 구역은 2번), elite = 정예 구역·보스 뒤에만, none */
-  upgrade?: "zone" | "elite" | "none" }
+  upgrade?: "zone" | "elite" | "none";
+  /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. 구역 끝 강화 수, 시작 추가 강화, 구역 끝 지휘력 */
+  short?: { ups: number; startUps: number; command: number; picks?: number } }
 
 /** 봇 강화 순서: 단계가 가장 낮은 유닛, 같으면 이 순서 (합으로 공격하는 주판알이 먼저) */
 const UP_ORDER = ["abacus", "sangaji", "wall", "splitter"];
@@ -134,8 +136,13 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
   let won = 0;
   const used: string[] = [];
   const pool = poolIds(c);
-  for (let act = 1; act <= ACTS; act++) {
-    for (const slot of ACT_PLAN) {
+  const sh = o.short;
+  if (sh) for (let k = 0; k < sh.startUps; k++) botUpgrade(c, deck);
+  const plan: [number, (typeof ACT_PLAN)[number]][][] = sh
+    ? [[[1, "zone"]], [[2, "zone"]], [[3, "zone"], [3, "boss"]]]
+    : Array.from({ length: ACTS }, (_, a) => ACT_PLAN.map((x) => [a + 1, x] as [number, (typeof ACT_PLAN)[number]]));
+  for (const actPlan of plan) {
+    for (const [act, slot] of actPlan) {
       let encs: string[][];
       let zone = "boss" + act;
       if (slot === "boss") encs = [pickEncounter(c, rng, act, "boss").enemies];
@@ -158,13 +165,16 @@ function simZoneRun(c: V4Content, seed: number, o: RunOpts): RunLog {
         if (act === ACTS && slot === "boss") return { won: true, battlesWon: won, floor: act, deck, battles, hp };
         const opts: string[] = [];
         while (opts.length < 3) { const id = pool[nextInt(rng, pool.length)]; if (!opts.includes(id)) opts.push(id); }
-        const pick = o.picker(c, deck, opts, act, rng, command);
-        if (pick) deck.push(pick);
+        for (let q = 0; q < (sh?.picks ?? 1); q++) {
+          const pick = o.picker(c, deck, opts.filter((x, i) => opts.indexOf(x) === i), act, rng, command);
+          if (pick) { deck.push(pick); opts.splice(opts.indexOf(pick), 1); }
+        }
       }
       const up = o.upgrade ?? "none";
       const isElite = slot !== "boss" && c.zones!.find((x) => x.id === zone)!.kind === "elite";
       const n = up === "zone" ? (slot === "boss" ? 1 : isElite ? 2 : 1) : up === "elite" ? (slot === "boss" || isElite ? 1 : 0) : 0;
-      for (let k = 0; k < n; k++) botUpgrade(c, deck);
+      for (let k = 0; k < (sh && slot !== "boss" ? sh.ups + (isElite ? 1 : 0) : n); k++) botUpgrade(c, deck);
+      if (sh && slot !== "boss") command += sh.command;
     }
     hp = Math.min(o.hp, hp + Math.ceil((o.hp - hp) * (o.floorHeal ?? 0.5)));
   }

@@ -9,7 +9,7 @@ import type { V4Content } from "../../src/core/v4/types";
 import { heuristicPicker, simRun, type RunLog, type Picker } from "./run";
 import { valuePicker } from "./picker";
 
-export interface Job { set: string; from: number; to: number; hp: number; extra?: string[]; picker?: string; patch?: string; upgrade?: "zone" | "elite" | "none"; diff?: string; axioms?: string[] }
+export interface Job { set: string; from: number; to: number; hp: number; extra?: string[]; picker?: string; patch?: string; upgrade?: "zone" | "elite" | "none"; diff?: string; axioms?: string[]; short?: { ups: number; startUps: number; command: number; picks?: number } }
 
 export function contentOf(set: string): V4Content {
   const c = set === "adj" ? adjusted() : set === "upg" ? withLevels(BASE) : JSON.parse(JSON.stringify(BASE));
@@ -28,7 +28,7 @@ export function runJob(j: Job): Slim[] {
   const metrics = { actions: {}, redraws: 0 };
   const out: Slim[] = [];
   for (let i = j.from; i < j.to; i++) {
-    const r = simRun(c, i + 1, { hp: j.hp, extra: j.extra, picker, metrics, upgrade: j.upgrade });
+    const r = simRun(c, i + 1, { hp: j.hp, extra: j.extra, picker, metrics, upgrade: j.upgrade, short: j.short });
     out.push({ won: r.won, battlesWon: r.battlesWon, floor: r.floor, deck: r.deck, battles: r.battles });
   }
   return out;
