@@ -26,7 +26,7 @@ import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
 import { EVENTS, NODE_SLOTS, SHOP, type Gain } from "../data/v4/events";
 import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../data/v4/axioms";
-import { DECK_MAX, DECK_MIN, FAM_PUSH, PACK_PRICE, PACK_SIZE, PACK_UNIT, UNIT_CAP, SPELL_CAP, UNIT_FAMS, UNIT_PRICE, capOf, gotOf, inUnitFam, pullUnit, resetFullFams, unitPullPrice, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
+import { DECK_MAX, DECK_MIN, FAM_PUSH, PACK_PRICE, PACK_SIZE, PACK_UNIT, UNIT_CAP, SPELL_CAP, UNIT_FAMS, UNIT_PRICE, capOf, gotOf, inUnitFam, pullUnit, resetFullFams, unitPullPrice, RARITY_NAME, deckProblem, emptyRecord, freshMeta, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 import { RELIC, RELIC_PRICE, RELICS, relicOptions, withRelics } from "../data/v4/relics";
@@ -1284,6 +1284,8 @@ let lastPack: string[] = [];
 let pullFam: string | null = null, pullPush = 0;
 /** 방금 뽑은 카드를 펼치는 연출을 이번 그리기에서 할지 */
 let gachaAnim = false;
+/** 카드함 리셋은 두 번 눌러야 (실수 방지) */
+let resetArmed = false;
 function renderShop() {
   cards = loadCards(LAB_BASE, CARDS_KEY);
   const y = scrollY;
@@ -1308,7 +1310,7 @@ function renderShop() {
     <div class="sub2" style="margin:0 0 6px">대부분 주문 · 한 장마다 ${Math.round(PACK_UNIT * 100)}% 확률로 유닛</div>
     <button class="wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
     ${lastPack.length ? `<div class="bl2">방금 나온 카드</div><div class="gachas">${lastPack.map(tile).join("")}</div>` : ""}
-    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-testpts>테스트: 포인트 +${TEST_PTS}</button><button class="ghost wide" data-go="title">타이틀</button>`;
+    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-testpts>테스트: 포인트 +${TEST_PTS}</button><button class="ghost wide" data-testreset>${resetArmed ? "한 번 더 누르면 카드함 리셋" : "테스트: 카드함 리셋"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
   if (anim) {
     const el = app.querySelector(".gachas");
     if (el) el.scrollIntoView({ block: "center" });
@@ -1487,9 +1489,21 @@ app.addEventListener("click", (ev) => {
   if (d.go === "start") return renderAxioms();
   if (d.go === "depart") { if (axiomWeight(meta.axioms) >= minWeightOf(meta.diff)) newLab(); return; }
   if (d.ax) { const i = meta.axioms.indexOf(d.ax); if (i >= 0) meta.axioms.splice(i, 1); else meta.axioms.push(d.ax); saveMeta(); return renderAxioms(); }
-  if (d.go === "shop") { lastPack = []; return renderShop(); }
+  if (d.go === "shop") { lastPack = []; resetArmed = false; return renderShop(); }
   if (d.pf !== undefined) { pullFam = d.pf || null; lastPack = []; return renderShop(); }
   if (d.pp !== undefined) { pullPush = +d.pp; lastPack = []; return renderShop(); }
+  if (d.testreset !== undefined) {
+    if (!resetArmed) { resetArmed = true; lastPack = []; return renderShop(); }
+    resetArmed = false;
+    cards = loadCards(LAB_BASE, CARDS_KEY);
+    const f = freshMeta(LAB_BASE);
+    cards.owned = f.owned; cards.deck = f.deck; cards.got = undefined;
+    saveCards(cards, CARDS_KEY);
+    toast("카드함을 시작 카드로 되돌렸어요 (포인트·기록은 그대로)");
+    lastPack = [];
+    return renderShop();
+  }
+  if (el.dataset.testreset === undefined) resetArmed = false;
   if (d.testpts !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); cards.points += TEST_PTS; saveCards(cards, CARDS_KEY); toast(`포인트 +${TEST_PTS}`); lastPack = []; return renderShop(); }
   if (d.pull !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); const id = pullUnit(LAB_BASE, cards, pullFam, pullPush, CARDS_KEY); lastPack = id ? [id] : []; gachaAnim = !!id; return renderShop(); }
   if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; gachaAnim = lastPack.length > 0; return renderShop(); }
