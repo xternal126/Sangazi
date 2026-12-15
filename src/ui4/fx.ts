@@ -9,9 +9,22 @@ type Rects = Map<string, DOMRect>;
 let before: Rects = new Map();
 let queue: V4Event[] = [];
 let busyUntil = 0;
+/** 산판 연출 (data-anim 이 붙은 .board 만): 행동 직전 칸들과, 연출 중일 때 그려 둔 최종 칸들 */
+type Cell = { id: string; n: string; cls: string };
+let boardBefore: Cell[] | null = null;
+let boardFinal: Cell[] | null = null;
+const animBoard = () => document.querySelector<HTMLElement>(".board[data-anim]");
+function readCells(root: ParentNode): Cell[] {
+  return [...root.querySelectorAll<HTMLElement>("[data-bid],[data-fid]")].map((el) => ({
+    id: el.dataset.bid ?? el.dataset.fid!, n: el.textContent ?? "",
+    cls: ["en", "pinned"].filter((k) => el.classList.contains(k)).join(" "),
+  }));
+}
 
 const sel = (uid: string) => (uid.startsWith("e") ? `[data-e="${uid}"]` : `[data-u="${uid}"]`);
 
+/** 새 전투 시작: 빈 산판에서부터 연출한다 */
+export function boardFromEmpty() { boardBefore = []; boardFinal = null; }
 /** 행동 직전에 부른다 */
 export function snapshot() {
   before = new Map();
@@ -19,6 +32,8 @@ export function snapshot() {
     const id = el.dataset.e ?? el.dataset.u!;
     if (!el.matches("button")) before.set(id, el.getBoundingClientRect());
   });
+  const b = animBoard();
+  boardBefore = b ? (b.classList.contains("anim") && boardFinal ? boardFinal : readCells(b)) : null;
 }
 export function enqueue(ev: V4Event[]) {
   queue.push(...ev);
@@ -53,13 +68,92 @@ function bump(uid: string, cls: string) {
   el.classList.add(cls);
 }
 
+/* ── 산판: 들어오기(날아와 쌓임) · 태워짐 · 밀려남. 칸은 자리를 바꿀 때 미끄러진다(FLIP) ── */
+const cellHTML = (c: Cell) => `<div class="bn ${c.cls}" data-fid="${c.id}">${c.n}</div>`;
+function flip(board: HTMLElement, mutate: () => void) {
+  const kids = [...board.querySelectorAll<HTMLElement>("[data-fid]")];
+  const r0 = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
+  mutate();
+  for (const [k, r] of r0) {
+    if (!k.isConnected) continue;
+    const r1 = k.getBoundingClientRect();
+    const dx = r.left - r1.left, dy = r.top - r1.top;
+    if (dx || dy) k.animate?.([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.3,1)" });
+  }
+}
+function boardAdd(board: HTMLElement, id: number, n: number, enemy: boolean, src?: string) {
+  if (!board.isConnected || board.querySelector(`[data-fid="${id}"]`)) return;
+  const cell = document.createElement("div");
+  cell.className = "bn fxnew" + (enemy ? " en" : "");
+  cell.dataset.fid = String(id);
+  cell.textContent = String(n);
+  flip(board, () => {
+    const empty = board.querySelector(".bn.empty");
+    if (empty) { board.insertBefore(cell, empty); empty.remove(); } else board.appendChild(cell);
+  });
+  const to = cell.getBoundingClientRect();
+  const from = src ? rectOf(src) : undefined;
+  if (from) {
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height * 0.45 - (to.top + to.height / 2);
+    cell.animate?.([{ transform: `translate(${dx}px,${dy}px) scale(.55)`, opacity: 0.4 }, { transform: "translate(0,-6px) scale(1.12)", opacity: 1, offset: 0.8 }, { transform: "none" }], { duration: 480, easing: "cubic-bezier(.3,.7,.3,1)" });
+  } else cell.animate?.([{ transform: "scale(1.7)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "ease-out" });
+}
+function boardRemove(board: HTMLElement, id: number, how: "burn" | "push") {
+  const cell = board.querySelector<HTMLElement>(`[data-fid="${id}"]`);
+  if (!board.isConnected || !cell) return;
+  const r = cell.getBoundingClientRect();
+  const g = cell.cloneNode(true) as HTMLElement;
+  g.classList.add("ghost");
+  Object.assign(g.style, { position: "fixed", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", margin: "0" });
+  fxLayer().appendChild(g);
+  const kf = how === "burn"
+    ? [{ transform: "none", opacity: 1, filter: "none" }, { transform: "scale(1.35)", opacity: 0.9, filter: "brightness(1.8) sepia(1) hue-rotate(-30deg) saturate(4)", offset: 0.35 }, { transform: "scale(.2) rotate(25deg)", opacity: 0, filter: "brightness(.4)" }]
+    : [{ transform: "none", opacity: 1 }, { transform: "translateX(-36px) rotate(-12deg)", opacity: 0 }];
+  const a = g.animate?.(kf, { duration: how === "burn" ? 520 : 420, easing: "ease-in", fill: "forwards" });
+  setTimeout(() => g.remove(), 600);
+  void a;
+  flip(board, () => {
+    cell.remove();
+    const empty = document.createElement("div");
+    empty.className = "bn empty";
+    board.appendChild(empty);
+  });
+}
+/** 노름꾼 동전 */
+function coinFx(src: string, heads: boolean, text: string) {
+  const r = rectOf(src);
+  const d = spawn("coin", r, "?", 1500, 0.35);
+  d.animate?.([
+    { transform: "translate(-50%,-50%) translateY(0) rotateY(0)" },
+    { transform: "translate(-50%,-50%) translateY(-80px) rotateY(900deg)", offset: 0.45 },
+    { transform: `translate(-50%,-50%) translateY(0) rotateY(${heads ? 1800 : 1980}deg)` },
+  ], { duration: 950, easing: "cubic-bezier(.3,.6,.4,1)", fill: "forwards" });
+  sfx("roll");
+  setTimeout(() => { d.textContent = heads ? "앞" : "뒤"; d.classList.add(heads ? "heads" : "tails"); d.animate?.([{ transform: "translate(-50%,-50%) scale(1.4)" }, { transform: "translate(-50%,-50%) scale(1)" }], { duration: 250, fill: "forwards" }); spawn(`pop ${heads ? "bad" : "good"} big`, r, text, 1100, 0.1); sfx(heads ? "hurt" : "skill"); }, 950);
+}
+
 /** 다시 그린 직후 부른다 */
 /** mine: 적 턴 연출을 따로 보여 준 뒤라 "내 턴" 배너를 띄운다 */
-export function flush(mine = false) {
+/** rendered=false: 화면을 다시 그리지 않고 지금 화면 위에서 연출한다 (적 턴) */
+export function flush(mine = false, rendered = true) {
   const ev = queue;
   queue = [];
   let t = 0;
   const at = (ms: number, f: () => void) => setTimeout(f, ms);
+  // 산판 연출: 행동 직전 칸으로 되돌려 놓고 사건 순서대로 바꿔 간다. 끝나면 실제로 그린 칸으로
+  const board = animBoard();
+  const bev = ev.some((e) => (e.t === "add" && e.id !== undefined) || (e.t === "burn" && e.id !== undefined) || e.t === "push");
+  let boardDone: (() => void) | null = null;
+  if (board && boardBefore && bev) {
+    const finalHTML = rendered ? board.innerHTML : null;
+    boardFinal = rendered ? readCells(board) : null;
+    const size = board.children.length;
+    board.innerHTML = boardBefore.map(cellHTML).join("") + '<div class="bn empty"></div>'.repeat(Math.max(0, size - boardBefore.length));
+    board.classList.add("anim");
+    boardDone = () => { if (!board.isConnected) return; if (finalHTML !== null) board.innerHTML = finalHTML; board.classList.remove("anim"); boardFinal = null; };
+  } else boardDone = null;
+  boardBefore = null; // 한 번 쓰면 버린다 (다음 행동 직전에 다시 찍음)
+  const B = boardDone ? board : null;
   let rolled = false, burned = false, placed = false, enemyTurn = false;
   for (const e of ev) {
     switch (e.t) {
@@ -129,10 +223,33 @@ export function flush(mine = false) {
         t += 450;
         break;
       case "roll": rolled = true; break;
-      case "burn": burned = true; break;
-      case "add": placed = true; break;
+      case "burn":
+        burned = true;
+        if (B && e.id !== undefined) { const id = e.id; at(t, () => boardRemove(B, id, "burn")); t += 200; }
+        break;
+      case "push":
+        if (B) { const id = e.id; at(t, () => boardRemove(B, id, "push")); t += 160; }
+        break;
+      case "add":
+        placed = true;
+        if (B && e.id !== undefined) { const { id, n, src } = e; at(t, () => boardAdd(B, id, n, e.from === "enemy", src)); t += src?.startsWith("e") ? 380 : 130; }
+        break;
+      case "coin": {
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        const { src, heads, mul, def, same } = e;
+        at(t, () => coinFx(src, heads, heads ? (same ? "앞면 · 이미 최대" : `앞면 · 방어 ×${mul}`) : "뒷면 · 내 AP +1"));
+        at(t + 1000, () => { if (heads && !same) { const dv = document.querySelector(`${sel(src)} .def`); if (dv) dv.textContent = String(def); bump(src, "shake"); } });
+        t += 1200;
+        break;
+      }
+      case "grow":
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        at(t, () => { spawn("pop bad big", rectOf(e.target), `×${e.mul}`, 1000); const dv = document.querySelector(`${sel(e.target)} .def`); if (dv) dv.textContent = String(e.def); bump(e.target, "shake"); sfx("hurt"); });
+        t += 450;
+        break;
     }
   }
+  if (boardDone) { const f = boardDone; at(t + 120, f); }
   if (burned) at(0, () => sfx("burn"));
   else if (placed && !rolled) at(0, () => sfx("place"));
   if (rolled) {

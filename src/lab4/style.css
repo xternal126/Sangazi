@@ -440,3 +440,11 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .mk .ct{min-width:18px;text-align:center;font-weight:900}
 .bl2 .mini{min-height:30px;padding:0 8px;font-size:11px;margin-left:4px}
 .bo .rtg{display:inline;font-size:10px;color:var(--red);border:1px solid var(--red2);border-radius:4px;padding:0 3px;vertical-align:1px}
+/* 산판 연출 */
+.board.anim{pointer-events:none}
+.bn.fxnew{box-shadow:0 0 0 2px var(--gold),0 0 12px rgba(226,176,74,.8)}
+.bn.en.fxnew{box-shadow:0 0 0 2px var(--red),0 0 12px rgba(224,80,60,.7)}
+.bn.ghost{z-index:81;pointer-events:none}
+.coin{position:fixed;z-index:85;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,#e2b04a 55%,#8a6a24);border:3px solid #6b4e14;color:#4a3208;font:900 22px/44px var(--serif);text-align:center;transform:translate(-50%,-50%);box-shadow:0 6px 14px #000a;pointer-events:none;backface-visibility:visible}
+.coin.heads{background:radial-gradient(circle at 35% 30%,#ffd2c4,#e0503c 60%,#8e2a20);color:#fff;border-color:#5a120a}
+.coin.tails{background:radial-gradient(circle at 35% 30%,#d9fbff,#4fd6e0 60%,#1f5a60);color:#06363a;border-color:#0f3d42}

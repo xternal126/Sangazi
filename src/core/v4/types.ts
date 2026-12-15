@@ -221,8 +221,14 @@ export type V4Event =
   | { t: "evade"; src: string; target: string; v: number }
   | { t: "miss"; src: string; target: string; v: number }
   | { t: "kill"; target: string }
-  | { t: "add"; n: number }
-  | { t: "burn"; n: number; by?: string }
+  | { t: "add"; n: number; id?: number; from?: "ally" | "enemy"; src?: string }
+  | { t: "burn"; n: number; by?: string; id?: number }
+  /** 산판이 넘쳐 가장 오래된 수가 밀려남 */
+  | { t: "push"; n: number; id: number }
+  /** 노름꾼 동전: 앞면이면 방어 수 ×mul (same: 이미 원래 값), 뒷면이면 다음 턴 AP +1 */
+  | { t: "coin"; src: string; heads: boolean; mul: number; def: number; same: boolean }
+  /** 기믹으로 적 방어 수가 늘어남 */
+  | { t: "grow"; target: string; mul: number; def: number }
   | { t: "draw"; n: number }
   | { t: "ap"; n: number }
   | { t: "heal"; target: string; def: number }

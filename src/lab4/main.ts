@@ -10,7 +10,7 @@
  */
 import "./fonts.css";
 import "./style.css";
-import { enqueue, flush, remaining, snapshot } from "../ui4/fx";
+import { boardFromEmpty, enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
@@ -377,6 +377,7 @@ function startBattle(enemies: string[], k: Kind, name: string) {
   inspect = null;
   selHand = null;
   document.body.className = k === "battle" ? "" : k;
+  boardFromEmpty();
   addLog(r.ev);
   popSeen = new Set();
   render();
@@ -476,6 +477,8 @@ function addLog(ev: V4Event[], fx = true) {
       case "blocked": t = `방패가 ${e.v}를 막음`; break;
       case "heal": t = `방어 수 → ${e.def}`; break;
       case "info": t = e.text; break;
+      case "coin": t = e.heads ? `🪙 앞면 — ${uname(e.src)} 방어 수 ×${e.mul}${e.same ? " (이미 원래 값)" : ` → ${e.def}`}` : `🪙 뒷면 — 다음 턴 AP +1`; break;
+      case "grow": t = `${uname(e.target)} 방어 수 ×${e.mul} → <b>${e.def}</b>`; break;
       case "eroll": t = `🎲 ${uname(e.src)} ${e.rage ? "분노 " : ""}${e.v}`; break;
       case "rage": t = `🔥 ${uname(e.src)} 분노!`; break;
       case "burn": if (e.by?.startsWith("e")) t = `${uname(e.by)}가 ${e.n}을 없앰`; break;
@@ -812,7 +815,7 @@ function render() {
     if (st === "pay" && !cast!.pay.includes(i) && !payPossible(i)) cls += " no";
     if (st === "x" && cast!.pay.includes(i)) cls += " no";
     if (b.pin) cls += " pinned";
-    board += `<button class="${cls}" data-b="${i}">${b.n}</button>`;
+    board += `<button class="${cls}" data-b="${i}" data-bid="${b.id}">${b.n}</button>`;
   }
   const handEl = app.querySelector(".hand");
   const sx = handEl ? handEl.scrollLeft : 0;
@@ -822,7 +825,7 @@ function render() {
   ${ribbon}
   <div class="zone en">적 진영</div>
   <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => enemyTile(e, av, st)).join("")}</div>
-  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" style="grid-template-columns:repeat(${c.rules.boardSize},1fr)">${board}</div></div>
+  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" data-anim style="grid-template-columns:repeat(${c.rules.boardSize},1fr)">${board}</div></div>
   <div class="last">${log.length ? log[log.length - 1] : "&nbsp;"}</div>
   <div class="zone me" style="justify-content:space-between">내 진영 ${s.field.length}/${c.rules.fieldSize}<span class="ap">AP ${apDots}</span></div>
   <div class="field">${s.field.map((u) => unitTile(u, st)).join("")}${'<div class="slot">빈 칸</div>'.repeat(Math.max(0, c.rules.fieldSize - s.field.length))}</div>
@@ -935,7 +938,7 @@ function battleClick(el: HTMLElement) {
     if (k >= 0) addLog(ev.slice(k), false);
     // 적 턴 연출은 지금 화면 위에서, 끝나면 새 턴을 그린다
     locked = true;
-    flush();
+    flush(false, false);
     const rest = k < 0 ? [] : ev.slice(k);
     const id = battleId;
     setTimeout(() => {

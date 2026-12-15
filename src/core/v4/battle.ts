@@ -76,19 +76,24 @@ export function lightClone(s: V4State): V4State {
 }
 
 // ── 산판 ──
-export function place(c: V4Content, s: V4State, n: number, from: Num["from"], ev: V4Event[]): number {
+/** src: 이 수를 만든 유닛·적 uid (연출에서 거기서 날아온다) */
+export function place(c: V4Content, s: V4State, n: number, from: Num["from"], ev: V4Event[], src?: string): number {
   const id = s.nextId++;
   s.board.push({ id, n, from });
+  const gone: Num[] = [];
   while (s.board.length > c.rules.boardSize) {
     const i = s.board.findIndex((b) => !b.pin);
-    s.board.splice(i < 0 ? 0 : i, 1);
+    gone.push(...s.board.splice(i < 0 ? 0 : i, 1));
   }
-  ev.push({ t: "add", n });
+  // 밀려난 수 → 새 수 순서 (새 수 자신이 밀려나면 그 뒤에)
+  for (const g of gone) if (g.id !== id) ev.push({ t: "push", n: g.n, id: g.id });
+  ev.push({ t: "add", n, id, from, src });
+  if (gone.some((g) => g.id === id)) ev.push({ t: "push", n, id });
   return id;
 }
 function burnIdx(s: V4State, idx: number[], ev: V4Event[], by?: string) {
   for (const i of [...idx].sort((a, b) => b - a)) {
-    ev.push({ t: "burn", n: s.board[i].n, by });
+    ev.push({ t: "burn", n: s.board[i].n, by, id: s.board[i].id });
     s.board.splice(i, 1);
   }
 }
@@ -101,13 +106,13 @@ function rollUnit(c: V4Content, s: V4State, u: V4Unit, ev: V4Event[]) {
   if (v === 1 && c.rules.dropOnes) {
     u.pending = [];
     ev.push({ t: "info", text: "1은 버려짐 (항등원 포기)" });
-  } else u.pending = [{ v, ref: place(c, s, v, "ally", ev) }];
+  } else u.pending = [{ v, ref: place(c, s, v, "ally", ev, u.uid) }];
   u.attacked = false;
   s.stats.rolls++;
   const p = c.units[u.id].passive;
-  if (p === "abacus" && v === 1) place(c, s, 1, "ally", ev);
-  if (p === "evenKnight" && isPow2(v) && v >= 2) place(c, s, 2, "ally", ev);
-  if (p === "twin" && isPrime(v) && isPrime(v + 2)) place(c, s, v + 2, "ally", ev);
+  if (p === "abacus" && v === 1) place(c, s, 1, "ally", ev, u.uid);
+  if (p === "evenKnight" && isPow2(v) && v >= 2) place(c, s, 2, "ally", ev, u.uid);
+  if (p === "twin" && isPrime(v) && isPrime(v + 2)) place(c, s, v + 2, "ally", ev, u.uid);
 }
 
 export function drawCards(c: V4Content, s: V4State, n: number, ev: V4Event[]) {
@@ -142,7 +147,7 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
       const fibs = s.board.filter((b) => isFibonacci(b.n)).map((b) => b.n);
       if (fibs.length) {
         const nx = nextTerm("fib", Math.max(...fibs));
-        if (nx) place(c, s, nx, "ally", ev);
+        if (nx) place(c, s, nx, "ally", ev, u.uid);
       }
     }
   }
@@ -197,12 +202,12 @@ function dealTo(c: V4Content, s: V4State, e: V4Enemy, v: number, src: string, ev
     if (built) s.stats.builtHits++;
     else s.stats.rollHits++;
     const p = owner && c.units[owner.id].passive;
-    if (p === "surveyor" && isTriangular(v)) place(c, s, tri(Math.round((Math.sqrt(8 * v + 1) - 1) / 2) + 1), "ally", ev);
-    if (p === "cube" && isCube(v)) place(c, s, Math.round(Math.cbrt(v)), "ally", ev);
+    if (p === "surveyor" && isTriangular(v)) place(c, s, tri(Math.round((Math.sqrt(8 * v + 1) - 1) / 2) + 1), "ally", ev, owner!.uid);
+    if (p === "cube" && isCube(v)) place(c, s, Math.round(Math.cbrt(v)), "ally", ev, owner!.uid);
     if (e.def <= 1) {
       s.enemies = s.enemies.filter((x) => x !== e);
       ev.push({ t: "kill", target: e.uid });
-      if (p === "sieve" && isPrime(v)) place(c, s, v, "ally", ev);
+      if (p === "sieve" && isPrime(v)) place(c, s, v, "ally", ev, owner!.uid);
     }
   } else ev.push({ t: "miss", src, target: e.uid, v });
   checkEnd(s);
@@ -568,7 +573,7 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
   const v = fs[nextInt(s.rng, fs.length)];
   (e.rolled ??= []).push(v);
   ev.push({ t: "eroll", src: e.uid, v, rage });
-  if (onBoard) place(c, s, v, "enemy", ev);
+  if (onBoard) place(c, s, v, "enemy", ev, e.uid);
   if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
     ev.push({ t: "info", text: "맞힐 유닛 없음" });
     return false;
@@ -622,7 +627,7 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
   const useEraser = () => { if (s.eraser > 0) { s.eraser--; ev.push({ t: "info", text: "지우개로 막음" }); return true; } return false; };
   switch (g.kind) {
     case "growEvery":
-      if (s.turn % g.every === 0) e.def = Math.min(e.maxDef, e.def * g.mul);
+      if (s.turn % g.every === 0) { const was = e.def; e.def = Math.min(e.maxDef, e.def * g.mul); if (e.def !== was) ev.push({ t: "grow", target: e.uid, mul: g.mul, def: e.def }); }
       return;
     case "burnPrimesHeal": {
       const ps = s.board.map((b, i) => (isPrime(b.n) && !b.pin ? i : -1)).filter((i) => i >= 0);
@@ -646,15 +651,14 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
       if (nextFloat(s.rng) < 0.5) {
         const was = e.def;
         e.def = Math.min(e.maxDef, e.def * g.mul);
-        ev.push({ t: "info", text: `🪙 앞면 — ${c.enemies[e.id].name} 방어 수 ×${g.mul}${e.def === was ? " (이미 원래 값)" : ""}` });
-        if (e.def !== was) ev.push({ t: "heal", target: e.uid, def: e.def });
+        ev.push({ t: "coin", src: e.uid, heads: true, mul: g.mul, def: e.def, same: e.def === was });
       } else {
         s.apBonus = (s.apBonus ?? 0) + 1;
-        ev.push({ t: "info", text: "🪙 뒷면 — 다음 턴 AP +1" });
+        ev.push({ t: "coin", src: e.uid, heads: false, mul: g.mul, def: e.def, same: false });
       }
       return;
     case "boss": {
-      if (s.turn % g.every === 0) e.def *= g.shell;
+      if (s.turn % g.every === 0) { e.def *= g.shell; ev.push({ t: "grow", target: e.uid, mul: g.shell, def: e.def }); }
       const fam = g.order[(s.turn - 1) % g.order.length];
       const idx = s.board.map((b, i) => (inFam(fam, b.n) && !b.pin ? i : -1)).filter((i) => i >= 0).slice(-2);
       if (idx.length && !useEraser()) burnIdx(s, idx, ev, e.uid);
@@ -678,20 +682,20 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
       for (let i = 0; i < s.board.length; i++) {
         if (s.board[i].pin) continue;
         const j = s.board.findIndex((b, k) => k > i && !b.pin && b.n === s.board[i].n && isPow2(b.n) && b.n >= 2);
-        if (j > 0) { const n = s.board[i].n * 2; ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${s.board[i].n} + ${s.board[i].n} → ${n}` }); burnIdx(s, [i, j], ev, u.uid); place(c, s, n, "ally", ev); break; }
+        if (j > 0) { const n = s.board[i].n * 2; ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${s.board[i].n} + ${s.board[i].n} → ${n}` }); burnIdx(s, [i, j], ev, u.uid); place(c, s, n, "ally", ev, u.uid); break; }
       }
     }
     if (p === "pascal") {
       const ts = [...new Set(s.board.filter((b) => isTriangular(b.n)).map((b) => b.n))].sort((a, b) => a - b);
       for (let i = ts.length - 1; i > 0; i--) {
         const k = Math.round((Math.sqrt(8 * ts[i] + 1) - 1) / 2);
-        if (ts[i - 1] === tri(k - 1)) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${ts[i - 1]} + ${ts[i]} → ${ts[i] + ts[i - 1]}` }); place(c, s, ts[i] + ts[i - 1], "ally", ev); break; }
+        if (ts[i - 1] === tri(k - 1)) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${ts[i - 1]} + ${ts[i]} → ${ts[i] + ts[i - 1]}` }); place(c, s, ts[i] + ts[i - 1], "ally", ev, u.uid); break; }
       }
     }
     if (p === "rabbit") {
       const fs = new Set(s.board.map((b) => b.n).filter((n) => isFibonacci(n)));
       for (let i = FIB.length - 2; i > 0; i--)
-        if (fs.has(FIB[i]) && fs.has(FIB[i - 1]) && !fs.has(FIB[i + 1])) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${FIB[i - 1]} + ${FIB[i]} → ${FIB[i + 1]}` }); place(c, s, FIB[i + 1], "ally", ev); break; }
+        if (fs.has(FIB[i]) && fs.has(FIB[i - 1]) && !fs.has(FIB[i + 1])) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${FIB[i - 1]} + ${FIB[i]} → ${FIB[i + 1]}` }); place(c, s, FIB[i + 1], "ally", ev, u.uid); break; }
     }
   }
   s.discard.push(...s.hand);
