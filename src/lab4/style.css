@@ -417,7 +417,7 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .bl2{font-size:13px;color:var(--dim);margin:12px 0 6px 2px}
 .fc .rtag{position:absolute;right:8px;top:6px;font-size:10.5px;color:var(--dim);font-weight:700}
 .fc.r1 .rtag{color:#8fc7ff}.fc.r2 .rtag{color:#e2b04a}
-.fc .dkb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin-left:4px}
+.fc .dkb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin-left:4px;padding-top:14px}
 .fc .dkb button{min-width:40px;min-height:36px;padding:0}
 .score .sc{display:flex;justify-content:space-between;font-size:13px;padding:2px 0}
 .score .sc.tot{border-top:1px solid #fff2;margin-top:4px;padding-top:6px;font-size:15px;color:var(--gold)}
@@ -489,3 +489,18 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .tutsum{text-align:left;margin:10px 0 14px;padding:12px;border:1px solid var(--edge2);border-radius:12px;background:var(--pan);font-size:13.5px;line-height:1.5}
 .tutsum ul{margin:6px 0 0;padding-left:18px}
 .seg.tut button{font-size:12.5px;padding:4px 6px}
+/* 도전 과제 · 골라 사기 · 덱 칸 */
+.score .sc.ach{color:#9fe0a0}
+.fc .dkb.trade button{min-width:54px;min-height:40px;font-size:12px;line-height:1.1}
+.fc .dkb.trade button small{display:block;font-size:10px;opacity:.8}
+.achi{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:0 0 6px;border:1px solid #fff2;border-radius:10px;background:#ffffff08}
+.achi.ok{border-color:rgba(226,176,74,.5);background:rgba(226,176,74,.08)}
+.achi .am{font-size:20px;width:26px;text-align:center;opacity:.6}
+.achi.ok .am{opacity:1}
+.achi .at{flex:1;min-width:0}
+.achi .at b{display:block;font-size:14px}
+.achi .at small{display:block;font-size:12px;opacity:.75}
+.achi .ap{font-weight:700;color:var(--gold);font-size:13px}
+.achbar{position:relative;height:14px;margin-top:4px;border-radius:7px;background:#fff1;overflow:hidden}
+.achbar i{position:absolute;left:0;top:0;bottom:0;background:rgba(226,176,74,.45)}
+.achbar span{position:relative;font-size:10px;padding-left:6px;line-height:14px}

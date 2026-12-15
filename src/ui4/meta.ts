@@ -18,6 +18,11 @@ export const FAM_PUSH = [{ cost: 10, p: 0.5 }, { cost: 25, p: 0.85 }];
 export const UNIT_FAMS = ["중립", "2ⁿ", "소수", "제곱", "삼각", "피보"];
 /** 카드함 한도: 같은 유닛 2장, 같은 주문 4장 (뽑기에서 한도에 닿은 카드는 안 나옴) */
 export const UNIT_CAP = 2, SPELL_CAP = 4;
+/** 골라 사기(이미 가진 카드 한 장 더): 주문, 유닛 희귀도별 값. 분해: 돌려받는 포인트 */
+export const COPY_SPELL = 12, COPY_UNIT = [50, 80, 130];
+export const SCRAP_SPELL = 4, SCRAP_UNIT = [12, 20, 35];
+/** 덱 칸: 최대 3칸, 2·3번째 칸 값 */
+export const DECK_SLOTS = 3, SLOT_PRICE = [0, 40, 80];
 /** 시작 덱 조건 */
 export const DECK_MIN = 6, DECK_MAX = 12;
 
@@ -32,6 +37,10 @@ export interface Meta {
   runs: number; wins: number; best: number;
   /** 뽑기 한도에 세는 장수 (계열이 모두 한도에 닿으면 그 계열은 0으로 초기화). 없으면 owned로 채움 */
   got?: Record<string, number>;
+  /** 도전 과제: 이룬 과제 id, 누적 기록 (src/ui4/challenges.ts) */
+  ach?: string[]; life?: import("./challenges").Life;
+  /** 덱 칸: 산 칸 수(1~DECK_SLOTS), 칸마다 저장한 덱, 지금 칸 (deck은 지금 칸의 덱) */
+  slots?: number; decks?: string[][]; slot?: number;
 }
 
 /** 원정 하나의 기록 (전투가 끝날 때마다 더한다) */
@@ -75,6 +84,7 @@ export function loadMeta(c: V4Content, key = META_KEY): Meta {
       for (const id of c.starter) d.owned[id] = Math.max(d.owned[id] ?? 0, c.starter.filter((x) => x === id).length);
       d.deck = d.deck.filter(known);
       if (deckProblem(c, d, d.deck)) d.deck = [...c.starter];
+      if (d.decks) d.decks = d.decks.map((k) => (deckProblem(c, d, k.filter(known)) ? [...c.starter] : k.filter(known)));
       return d;
     }
   } catch { /* 깨진 저장 */ }
@@ -162,4 +172,64 @@ export function pullUnit(c: V4Content, m: Meta, fam: string | null, push: number
   give(m, id);
   saveMeta(m, key);
   return id;
+}
+
+/* ── 포인트 사용처: 골라 사기, 분해, 덱 칸 ── */
+
+/** 한 장 더 사는 값 (null = 살 수 없음: 하나도 없거나 한도만큼 가짐) */
+export function copyPrice(c: V4Content, m: Meta, id: string): number | null {
+  const have = m.owned[id] ?? 0;
+  if (!have || have >= capOf(c, id)) return null;
+  return c.units[id] ? COPY_UNIT[rarity(c, id)] : COPY_SPELL;
+}
+export function buyCopy(c: V4Content, m: Meta, id: string, key = META_KEY): boolean {
+  const p = copyPrice(c, m, id);
+  if (p === null || m.points < p) return false;
+  m.points -= p;
+  m.owned[id]++;
+  saveMeta(m, key);
+  return true;
+}
+/** 덱 칸 전부에서 이 카드를 가장 많이 넣은 장수 (분해해도 이만큼은 남아야) */
+const deckNeed = (m: Meta, id: string) => Math.max(...[m.deck, ...(m.decks ?? [])].map((k) => k.filter((x) => x === id).length));
+/** 분해로 받는 포인트 (null = 분해 불가: 덱에 다 쓰거나 기본 카드 장수만 남음) */
+export function scrapValue(c: V4Content, m: Meta, id: string): number | null {
+  const have = m.owned[id] ?? 0;
+  const keep = Math.max(deckNeed(m, id), c.starter.filter((x) => x === id).length);
+  if (have <= keep) return null;
+  return c.units[id] ? SCRAP_UNIT[rarity(c, id)] : SCRAP_SPELL;
+}
+export function scrap(c: V4Content, m: Meta, id: string, key = META_KEY): boolean {
+  const v = scrapValue(c, m, id);
+  if (v === null) return false;
+  m.owned[id]--;
+  m.points += v;
+  saveMeta(m, key);
+  return true;
+}
+/** 덱 칸 목록 (지금 칸에는 m.deck을 씀) */
+export function deckSlots(m: Meta): string[][] {
+  const n = m.slots ?? 1, cur = m.slot ?? 0;
+  const ks = m.decks ?? [];
+  return Array.from({ length: n }, (_, i) => (i === cur ? m.deck : ks[i] ?? [...m.deck]));
+}
+/** 덱 칸 바꾸기 (지금 덱을 제 칸에 저장하고 다른 칸을 꺼냄) */
+export function switchSlot(m: Meta, i: number, key = META_KEY) {
+  const n = m.slots ?? 1;
+  if (i < 0 || i >= n) return;
+  m.decks = deckSlots(m).map((k) => [...k]);
+  m.slot = i;
+  m.deck = [...m.decks[i]];
+  saveMeta(m, key);
+}
+/** 다음 덱 칸 사기 (지금 덱을 복사해서 새 칸으로) */
+export function buySlot(m: Meta, key = META_KEY): boolean {
+  const n = m.slots ?? 1;
+  if (n >= DECK_SLOTS || m.points < SLOT_PRICE[n]) return false;
+  m.points -= SLOT_PRICE[n];
+  m.decks = deckSlots(m).map((k) => [...k]);
+  m.decks.push([...m.deck]);
+  m.slots = n + 1;
+  saveMeta(m, key);
+  return true;
 }

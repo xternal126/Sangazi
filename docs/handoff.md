@@ -3,6 +3,7 @@
 ## 튜토리얼 (12.15): `TUTS` 1편(나눗셈·산판·턴·일격, 6단계) · 2편(합치기·일격·기술·분노, 8단계). 정해진 주사위 `s.rng.dice`. 마친 편 `meta.tutDone` (번호 목록).
 
 ## 처음 볼 때 안내 (12.15): `FIRST_TIPS` (upgrade·shop·relic·event), `firstTip`, 닫으면 `meta.seen`.
+## 도전 과제·포인트 사용처 (12.15): `src/ui4/challenges.ts` 22개 (원정·솜씨·계열·누적, 합 820P), 원정 끝 `addLife`+`checkChallenges`, 타이틀 🏅 버튼. 카드함 "골라 사기·분해"(가진 카드 +1: 주문 12·유닛 50/80/130, 분해 4·12/20/35, 덱 칸 장수·기본 카드는 남김), 덱 칸 3개(2·3칸 40/80P). Meta에 `ach`,`life`,`slots`,`decks`,`slot` (버전 그대로, 선택 필드).
 
 ## 카드 뽑기 (12.15, `src/ui4/meta.ts`)
 - 카드함 한도 유닛 2·주문 4 (`got`, 계열 유닛이 모두 차면 그 계열 0으로 `resetFullFams`). 뽑기 연출 `.gacha`.

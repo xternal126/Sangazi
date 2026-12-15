@@ -26,11 +26,13 @@ import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
 import { EVENTS, NODE_SLOTS, SHOP, type Gain } from "../data/v4/events";
 import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../data/v4/axioms";
+import { COPY_SPELL, COPY_UNIT, DECK_SLOTS, SCRAP_SPELL, SCRAP_UNIT, SLOT_PRICE, buyCopy, buySlot, copyPrice, deckSlots, scrap, scrapValue, switchSlot } from "../ui4/meta";
 import { DECK_MAX, DECK_MIN, FAM_PUSH, PACK_PRICE, PACK_SIZE, PACK_UNIT, UNIT_CAP, SPELL_CAP, UNIT_FAMS, UNIT_PRICE, capOf, gotOf, inUnitFam, pullUnit, resetFullFams, unitPullPrice, RARITY_NAME, deckProblem, emptyRecord, freshMeta, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
 import { ROLE_COLOR, spellIcon } from "./icons";
 import { RELIC, RELIC_PRICE, RELICS, relicOptions, withRelics } from "../data/v4/relics";
 import { TIER_COLOR, TIER_NAME, relicSVG } from "./relicIcons";
+import { CHALLENGES, addLife, checkChallenges, lifeOf, type Challenge } from "../ui4/challenges";
 
 /** 고유 강화 실험: 시작 유닛 일격은 0단계(약함)부터 */
 const LAB_BASE = shrinkDefs(withLevels(BASE), 2); // 유닛 방어 수 인수 −2 (reports/v4-unitdef.md)
@@ -391,6 +393,7 @@ function renderTitle() {
           : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
       }).join("")}</div>
       <div class="seg"><button data-go="shop">상점<small>${cards.points}포인트</small></button><button data-go="coll">카드함 · 시작 덱<small>${cards.deck.length}장</small></button></div>
+      <button class="wide" data-go="ach">🏅 도전 과제 <small>${cards.ach?.length ?? 0}/${CHALLENGES.length}</small></button>
       <div class="seg tut">${TUTS.map((t, i) => { const done = tutDoneList().includes(i); return `<button data-tut="${i}" class="${done ? "" : "on"}">${done ? "✓" : "🎓"} 튜토리얼 ${i + 1}편<small>${esc(t.name.split(" · ")[1])}</small></button>`; }).join("")}</div>
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="mock">모의 전투 (테스트)</button>
@@ -1355,24 +1358,62 @@ function editDeck(cmd: string) {
   cards.deck.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   saveCards(cards, CARDS_KEY);
 }
+/** 카드함 화면: 덱 편집 또는 골라 사기·분해 */
+let collMode: "deck" | "trade" = "deck";
 function renderCollection() {
   cards = loadCards(LAB_BASE, CARDS_KEY);
   const y = scrollY;
   const prob = deckProblem(LAB_BASE, cards, cards.deck);
   const used = unitCostSum(LAB_BASE, cards.deck);
-  const ids = [...Object.keys(LAB_BASE.units), ...Object.keys(LAB_BASE.spells)].filter((id) => (cards.owned[id] ?? 0) > 0);
+  const all = [...Object.keys(LAB_BASE.units), ...Object.keys(LAB_BASE.spells)];
+  const ids = all.filter((id) => (cards.owned[id] ?? 0) > 0);
+  const trade = collMode === "trade";
   const row = (id: string) => {
     const n = cards.deck.filter((x) => x === id).length, have = cards.owned[id] ?? 0, u = LAB_BASE.units[id];
+    if (trade) {
+      const cp = copyPrice(LAB_BASE, cards, id), sv = scrapValue(LAB_BASE, cards, id);
+      return cardTile(id, `${RARITY_NAME[rarity(LAB_BASE, id)]} · 보유 ${have}/${capOf(LAB_BASE, id)}`, `<div class="dkb trade"><button data-cp="${id}" ${cp !== null && cards.points >= cp ? "" : "disabled"}>${cp === null ? "한도" : `+1<small>${cp}P</small>`}</button><button data-sc="${id}" ${sv === null ? "disabled" : ""}>${sv === null ? "분해×" : `분해<small>+${sv}P</small>`}</button></div>`);
+    }
     const full = n >= have || cards.deck.length >= DECK_MAX || (!!u && used + u.cost > LAB_BASE.rules.commandStart);
     return cardTile(id, `${RARITY_NAME[rarity(LAB_BASE, id)]} · 보유 ${have}`, `<div class="dkb"><button data-md="-${id}" ${n ? "" : "disabled"}>−</button><span>${n}</span><button data-md="+${id}" ${full ? "disabled" : ""}>+</button></div>`);
   };
+  const nSlots = cards.slots ?? 1, cur = cards.slot ?? 0;
+  const slots = `<div class="seg slots">${Array.from({ length: DECK_SLOTS }, (_, i) => i < nSlots
+    ? `<button data-slot="${i}" class="${i === cur ? "on" : ""}">덱 ${i + 1}<small>${deckSlots(cards)[i].length}장</small></button>`
+    : i === nSlots ? `<button data-buyslot ${cards.points >= SLOT_PRICE[i] ? "" : "disabled"}>🔒 덱 ${i + 1}<small>${SLOT_PRICE[i]}P로 열기</small></button>`
+    : `<button disabled>🔒 덱 ${i + 1}<small>${SLOT_PRICE[i]}P</small></button>`).join("")}</div>`;
   app.innerHTML = `<div class="h2" style="margin-top:14px">카드함 · 시작 덱</div>
-    <div class="axbar ${prob ? "" : "ok"}">덱 <b>${cards.deck.length}</b>장 · 지휘력 <b>${used}/${LAB_BASE.rules.commandStart}</b> · ${prob ? `⚠ ${prob}` : "✓ 원정에 쓸 수 있어요"}</div>
-    <div class="sub2">${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 들어가고 강화는 원정 안에서.</div>
-    <div class="seg"><button data-md="reset">기본 덱으로</button><button data-go="shop">상점</button><button data-go="title">타이틀</button></div>
+    <div class="seg"><button data-cm="deck" class="${trade ? "" : "on"}">덱 편집</button><button data-cm="trade" class="${trade ? "on" : ""}">골라 사기 · 분해<small>${cards.points}P</small></button></div>
+    ${trade ? `<div class="sub2">가진 카드를 한 장 더 사거나(한도까지), 남는 카드를 포인트로 바꿔요.<br>한 장 더: 주문 ${COPY_SPELL} · 유닛 ${COPY_UNIT.join("/")} (보통/고급/희귀)<br>분해: 주문 +${SCRAP_SPELL} · 유닛 +${SCRAP_UNIT.join("/")} · 덱 칸에 넣은 장수와 기본 카드는 남아요</div>`
+    : `${slots}<div class="axbar ${prob ? "" : "ok"}">덱 <b>${cards.deck.length}</b>장 · 지휘력 <b>${used}/${LAB_BASE.rules.commandStart}</b> · ${prob ? `⚠ ${prob}` : "✓ 원정에 쓸 수 있어요"}</div>
+    <div class="sub2">${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 들어가고 강화는 원정 안에서. 원정에는 고른 덱 칸이 나가요.</div>`}
+    <div class="seg">${trade ? "" : `<button data-md="reset">기본 덱으로</button>`}<button data-go="shop">상점</button><button data-go="title">타이틀</button></div>
     <div class="bl2">유닛</div>${ids.filter((id) => LAB_BASE.units[id]).map(row).join("")}
     <div class="bl2">주문</div>${ids.filter((id) => LAB_BASE.spells[id]).map(row).join("")}`;
   scrollTo(0, y);
+}
+
+/** 도전 과제 화면 */
+let achArmed = false;
+function renderChallenges() {
+  cards = loadCards(LAB_BASE, CARDS_KEY);
+  // 누적 과제는 화면을 열 때도 확인 (예전 기록으로 이미 이룬 것)
+  const got = checkChallenges(LAB_BASE, cards, null);
+  if (got.length) { saveCards(cards, CARDS_KEY); toast(`도전 과제 ${got.length}개 · +${got.reduce((a, x) => a + x.pts, 0)}P`); }
+  const done = cards.ach ?? [], l = lifeOf(cards);
+  const item = (ch: Challenge) => {
+    const ok = done.includes(ch.id);
+    const pr = ch.life?.(l);
+    const bar = pr && !ok ? `<div class="achbar"><i style="width:${Math.min(100, Math.round((pr[0] / pr[1]) * 100))}%"></i><span>${Math.min(pr[0], pr[1])}/${pr[1]}</span></div>` : "";
+    return `<div class="achi${ok ? " ok" : ""}"><span class="am">${ok ? "🏅" : "○"}</span><span class="at"><b>${esc(ch.name)}</b><small>${esc(ch.text)}</small>${bar}</span><span class="ap">${ok ? "✓" : `+${ch.pts}`}</span></div>`;
+  };
+  const groups = [...new Set(CHALLENGES.map((x) => x.group))];
+  const sum = CHALLENGES.filter((x) => done.includes(x.id)).reduce((a, x) => a + x.pts, 0), max = CHALLENGES.reduce((a, x) => a + x.pts, 0);
+  app.innerHTML = `<div class="h2" style="margin-top:14px">도전 과제</div>
+    <div class="axbar ok">이룬 과제 <b>${done.length}/${CHALLENGES.length}</b> · 받은 포인트 ${sum}/${max} · 보유 ${cards.points}P</div>
+    <div class="sub2">원정이 끝날 때 확인해서 처음 한 번 포인트를 줘요. 빠른 원정도 세요 (연습·모의 전투는 안 셈).</div>
+    ${groups.map((g) => `<div class="bl2">${g}</div>${CHALLENGES.filter((x) => x.group === g).map(item).join("")}`).join("")}
+    <button class="wide" data-go="shop">상점</button><button class="ghost wide" data-achreset>${achArmed ? "한 번 더 누르면 도전 과제·누적 기록 초기화" : "테스트: 도전 과제 초기화"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
 }
 
 function renderEnd(win: boolean, opened: string | null = null) {
@@ -1389,12 +1430,18 @@ function renderEnd(win: boolean, opened: string | null = null) {
     const pts = L.short ? Math.round(pts0 * SHORT_PTS) : pts0;
     cards = loadCards(LAB_BASE, CARDS_KEY);
     cards.points += pts; cards.runs++; if (win) cards.wins++; cards.best = Math.max(cards.best, pts);
+    const ctx = { win, short: !!L.short, diff: L.diff, boss: L.boss, rec: L.rec, deck: L.deck, relics: L.relics?.length ?? 0, weight: w };
+    addLife(cards, ctx);
+    const got = checkChallenges(LAB_BASE, cards, ctx);
     saveCards(cards, CARDS_KEY);
     L.practice = true; // 다시 그려도 두 번 더하지 않게
     score = `<div class="panel score">${items.map(([k, v]) => `<div class="sc"><span>${esc(k)}</span><b>+${v}</b></div>`).join("")}
       ${w ? `<div class="sc"><span>포기한 공리 무게 ${w} (×${(1 + w * WEIGHT_BONUS).toFixed(2)})</span><b>+${pts0 - base}</b></div>` : ""}
       ${L.short ? `<div class="sc"><span>빠른 원정 (×${SHORT_PTS})</span><b>−${pts0 - pts}</b></div>` : ""}
-      <div class="sc tot"><span>포인트</span><b>${pts}</b></div><div class="sc"><span>보유 포인트</span><b>${cards.points}</b></div></div>
+      <div class="sc tot"><span>포인트</span><b>${pts}</b></div>
+      ${got.map((ch) => `<div class="sc ach"><span>🏅 도전 과제: ${esc(ch.name)}</span><b>+${ch.pts}</b></div>`).join("")}
+      <div class="sc"><span>보유 포인트</span><b>${cards.points}</b></div></div>
+      ${got.length ? `<button class="wide" data-go="ach">도전 과제 보기</button>` : ""}
       <button class="wide" data-go="shop">상점 (유닛 뽑기 ${UNIT_PRICE} · 카드 팩 ${PACK_PRICE})</button>`;
   }
   app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
@@ -1591,7 +1638,7 @@ app.addEventListener("click", (ev) => {
     resetArmed = false;
     cards = loadCards(LAB_BASE, CARDS_KEY);
     const f = freshMeta(LAB_BASE);
-    cards.owned = f.owned; cards.deck = f.deck; cards.got = undefined;
+    cards.owned = f.owned; cards.deck = f.deck; cards.got = undefined; cards.decks = undefined; cards.slot = 0;
     saveCards(cards, CARDS_KEY);
     toast("카드함을 시작 카드로 되돌렸어요 (포인트·기록은 그대로)");
     lastPack = [];
@@ -1602,6 +1649,19 @@ app.addEventListener("click", (ev) => {
   if (d.pull !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); const id = pullUnit(LAB_BASE, cards, pullFam, pullPush, CARDS_KEY); lastPack = id ? [id] : []; gachaAnim = !!id; return renderShop(); }
   if (d.buy !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); lastPack = openPack(LAB_BASE, cards, CARDS_KEY) ?? []; gachaAnim = lastPack.length > 0; return renderShop(); }
   if (d.go === "coll") return renderCollection();
+  if (d.go === "ach") { achArmed = false; scrollTo(0, 0); return renderChallenges(); }
+  if (d.achreset !== undefined) {
+    if (!achArmed) { achArmed = true; return renderChallenges(); }
+    achArmed = false;
+    cards = loadCards(LAB_BASE, CARDS_KEY); cards.ach = []; cards.life = undefined; saveCards(cards, CARDS_KEY);
+    toast("도전 과제를 초기화했어요 (포인트는 그대로)");
+    return renderChallenges();
+  }
+  if (d.cm) { collMode = d.cm as "deck" | "trade"; return renderCollection(); }
+  if (d.slot !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); switchSlot(cards, +d.slot, CARDS_KEY); return renderCollection(); }
+  if (d.buyslot !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); if (buySlot(cards, CARDS_KEY)) { toast(`덱 ${cards.slots}칸을 열었어요 (지금 덱을 복사)`); switchSlot(cards, cards.slots! - 1, CARDS_KEY); } return renderCollection(); }
+  if (d.cp) { cards = loadCards(LAB_BASE, CARDS_KEY); if (buyCopy(LAB_BASE, cards, d.cp, CARDS_KEY)) { toast(`${cardName(d.cp)} +1`); sfx("skill"); } return renderCollection(); }
+  if (d.sc) { cards = loadCards(LAB_BASE, CARDS_KEY); const v = scrapValue(LAB_BASE, cards, d.sc); if (scrap(LAB_BASE, cards, d.sc, CARDS_KEY)) toast(`${cardName(d.sc)} 분해 · +${v}P`); return renderCollection(); }
   if (d.md) { editDeck(d.md); return renderCollection(); }
   if (d.go === "resume") return resumeLab();
   if (d.go === "title") return renderTitle();
