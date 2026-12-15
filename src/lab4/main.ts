@@ -59,7 +59,7 @@ interface Lab {
   /** 자리마다 간 곳 (지도 표시) */ picked: Kind[];
   /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
-  screen: Screen; practice?: boolean; /** 모의 전투 (practice와 함께) */ mock?: boolean;
+  screen: Screen; practice?: boolean; /** 모의 전투 (practice와 함께) */ mock?: boolean; /** 튜토리얼 전투 */ tut?: boolean;
   /** 냥, 지금 들른 상점·사건 (저장용) */ gold?: number;
   node?: { t: "shop"; stock: string[]; sold: number[]; did: string[]; relic?: string } | { t: "event"; id: string; done?: boolean };
   /** 가진 유물, 고르는 중인 유물 후보와 고른 뒤 갈 곳 (docs/relics.md) */ relics?: string[]; ropts?: string[]; rnext?: "reward" | "leave";
@@ -90,7 +90,8 @@ function gainRelic(id: string) {
 /* ── 기록: 열린 최종 우두머리, 난이도별로 깬 우두머리 (원정과 따로 저장) ── */
 const META_KEY = "sangazi_lab_meta";
 interface Meta { v: 1; unlocked: number; clears: Record<string, string[]>; diff: string; boss: string; axioms: string[];
-  /** 빠른 원정 고름, 빠른 원정으로 깬 우두머리 (난이도별) */ short?: boolean; quick?: Record<string, string[]> }
+  /** 빠른 원정 고름, 빠른 원정으로 깬 우두머리 (난이도별) */ short?: boolean; quick?: Record<string, string[]>;
+  /** 튜토리얼을 마쳤는가 */ tutDone?: boolean }
 function loadMeta(): Meta {
   const def: Meta = { v: 1, unlocked: 1, clears: {}, diff: "normal", boss: FINAL_BOSSES[0], axioms: [] };
   try { const j = JSON.parse(localStorage.getItem(META_KEY) ?? "null"); if (j?.v === 1) return { ...def, ...j }; } catch { /* 없음 */ }
@@ -377,6 +378,7 @@ function renderTitle() {
           : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
       }).join("")}</div>
       <div class="seg"><button data-go="shop">상점<small>${cards.points}포인트</small></button><button data-go="coll">카드함 · 시작 덱<small>${cards.deck.length}장</small></button></div>
+      <button class="wide ${meta.tutDone ? "ghost" : ""}" data-go="tut">${meta.tutDone ? "튜토리얼 다시 보기" : "🎓 튜토리얼 (처음이라면 여기부터)"}</button>
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="mock">모의 전투 (테스트)</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
@@ -645,6 +647,7 @@ function afterBattle() {
   }
   L.hp = Math.max(0, s.commander.hp);
   document.body.className = "";
+  if (L.tut) return renderTutEnd(s.phase === "won");
   if (L.mock) return renderMockEnd(s.phase === "won");
   if (L.practice) return renderEnd(s.phase === "won");
   if (s.phase !== "won") { L.screen = "end"; clearSave(); return renderEnd(false); }
@@ -912,6 +915,7 @@ function render() {
     <button class="dan grow" data-do="end" ${cast ? "disabled" : ""}>턴 종료</button></div>`;
   const h2 = app.querySelector(".hand");
   if (h2) h2.scrollLeft = sx;
+  if (L.tut) tutDraw();
   flush(mineBanner);
   mineBanner = false;
   schedulePopups();
@@ -1400,6 +1404,52 @@ const HELP = `<h2>규칙</h2><div class="help">
   <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
   <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 쓰러진 유닛은 이번 전투에서 돌아오지 않아요. 몇몇 강적은 <b>못 나누면 굴린 수만큼 빼요</b>. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
 
+/* ═════════════ 튜토리얼: 정해진 주사위로 한 판 (나눗셈 명중 → 산판 → 턴 종료 → 일격) ═════════════ */
+
+let tutStep = 0;
+interface TutStep { t: string; hl: string; next?: boolean; done?: () => boolean }
+const TUT: TutStep[] = [
+  { t: "적의 큰 숫자 <b>24</b>가 <b>방어 수</b>예요. 내 주사위 수로 <b>나눠떨어지면 명중</b>해서 몫이 새 방어 수가 되고, <b>1</b>이 되면 쓰러져요.", hl: ".t.e", next: true },
+  { t: "아래 손패에서 금색 <b>산가지</b>(유닛 카드)를 누르고 <b>[출격]</b>을 누르세요.", hl: ".mc.unit, [data-do=deploy]", done: () => s.field.length > 0 },
+  { t: "출격하면 바로 주사위를 굴려요 → 금색 <b>4</b>. 4를 누른 뒤 적을 누르세요. <b>24 ÷ 4 = 6</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 24 },
+  { t: "굴린 수는 <b>산판</b>에 쌓여요. 산판의 수는 주문·일격의 <b>재료</b>로 쓰고, 쓰면 사라져요. 붉은 수는 적이 굴린 수예요.", hl: ".rail", next: true },
+  { t: "이번 턴은 끝! <b>[턴 종료]</b>를 누르세요. 적 차례에는 <b>적이 굴린 수로 내 유닛 방어 수를 나눠요</b>. 진영이 비어 있으면 <b>지휘관 ♥</b>이 맞아요.", hl: "[data-do=end]", done: () => s.turn >= 2 },
+  { t: "새 턴, 유닛이 <b>5</b>를 굴렸어요. 5로는 6이 안 나눠지죠. 이럴 땐 <b>일격</b>: 유닛을 누르고 <b>[⚡ 일격]</b> → 산판의 <b>5</b> → <b>+1</b> → 적. 일격은 <b>AP</b>(파란 점)를 써요.", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"1\"], .t.e.can, .t.e.hit", done: () => false },
+];
+function startTut() {
+  if (L && !L.practice) saveLab();
+  useRules("easy", []);
+  L = { rng: createRng(7), deck: ["sangaji+2", "merge", "step"], hp: 5, maxHp: 5, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 99, screen: "battle", diff: "easy", boss: meta.boss, axioms: [], rec: emptyRecord(), practice: true, tut: true };
+  tutStep = 0;
+  popSeen = new Set(["intro"]);
+  startBattle(["drifter"], "battle", "튜토리얼");
+  s.rng.dice = [4, 5];
+  render();
+}
+function tutDraw() {
+  while (tutStep < TUT.length - 1 && TUT[tutStep].done?.()) tutStep++;
+  const st = TUT[tutStep];
+  if (!st || s.phase !== "player") return;
+  app.querySelector(".hud")?.insertAdjacentHTML("afterend", `<div class="coach"><span class="cn">${tutStep + 1}/${TUT.length}</span><div>${st.t}</div>${st.next ? `<button class="pri" data-tutn>다음</button>` : ""}</div>`);
+  app.querySelectorAll(st.hl).forEach((el) => el.classList.add("tut-hl"));
+}
+function renderTutEnd(win: boolean) {
+  document.body.className = "";
+  if (win) { meta.tutDone = true; saveMeta(); }
+  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 잘했어요" : "敗 다시 해 볼까요"}</div>
+    ${win ? `<div class="tutsum"><b>기억할 것</b><ul>
+      <li><b>나눠떨어지면 명중</b>: 몫이 새 방어 수, 1이 되면 쓰러짐</li>
+      <li>굴린 수는 <b>산판</b>에 쌓이고, <b>주문·일격·기술</b>의 재료가 됨</li>
+      <li><b>일격·기술</b>은 AP를 씀 (턴마다 +2). 유닛은 턴마다 한 번 공격</li>
+      <li><b>주문 카드</b>(합치기·한 걸음 등)는 산판의 수로 새 수를 지음</li>
+      <li>적 차례: 적이 굴린 수가 내 유닛을 나누면 맞음. 진영이 비면 지휘관 ♥이 맞음</li>
+      <li>적 이름 옆 <b>ⓘ</b>는 특수 능력, <b>🔥</b>는 분노(한 번 더 공격)</li>
+      <li>원정: 구역 고르기 → 전투 → 카드 보상 → 강화 → 막 끝 우두머리, 3막 최종 우두머리까지</li>
+    </ul></div>` : ""}
+    <button class="pri wide" data-go="start">원정 시작</button><button class="wide" data-go="tut">튜토리얼 다시</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
+  scrollTo(0, 0);
+}
+
 /* ═════════════ 모의 전투: 런·카드함과 상관없는 자유 덱 1회 전투 (테스트용) ═════════════ */
 
 const MOCK_KEY = "sangazi_lab_mock";
@@ -1517,6 +1567,8 @@ app.addEventListener("click", (ev) => {
   if (d.go === "title") return renderTitle();
   if (d.go === "help") return openOv(HELP);
   if (d.go === "mock") return renderMock();
+  if (d.go === "tut") return startTut();
+  if (d.tutn !== undefined) { tutStep++; return render(); }
   if (d.mk) return mockEdit(d.mk);
   if (d.ml) { mock!.lv[d.ml] = ((mock!.lv[d.ml] ?? 0) + 1) % 3; saveMock(); return renderMock(); }
   if (d.mf !== undefined) { mock!.foe = +d.mf; saveMock(); return renderMock(); }

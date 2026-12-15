@@ -479,3 +479,12 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 @keyframes gshine{0%{box-shadow:0 0 40px 10px rgba(226,176,74,.8)}100%{box-shadow:none}}
 .k.tp{background:#2c4a5a;color:#cdeeff}
 #pop li.tp{color:#9fd8f0}
+/* 튜토리얼 */
+.coach{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:10px;border-radius:12px;border:1.5px solid var(--jade);background:linear-gradient(170deg,#1d3328,#142019);font-size:13.5px;line-height:1.45}
+.coach .cn{flex-shrink:0;font-size:11px;color:var(--jade);font-weight:900}
+.coach div{flex:1}
+.coach button{flex-shrink:0}
+.tut-hl{outline:2.5px solid var(--jade)!important;outline-offset:2px;animation:tuthl 1.2s ease-in-out infinite}
+@keyframes tuthl{50%{outline-color:rgba(95,191,143,.25)}}
+.tutsum{text-align:left;margin:10px 0 14px;padding:12px;border:1px solid var(--edge2);border-radius:12px;background:var(--pan);font-size:13.5px;line-height:1.5}
+.tutsum ul{margin:6px 0 0;padding-left:18px}
