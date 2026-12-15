@@ -423,3 +423,9 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .score .sc.tot{border-top:1px solid #fff2;margin-top:4px;padding-top:6px;font-size:15px;color:var(--gold)}
 .axl{font-size:12.5px;text-align:left;margin:0 0 10px;padding:8px;border:1px solid var(--red);border-radius:10px;background:rgba(224,80,60,.08)}
 .axl div{margin-top:4px}
+/* 원정 중 상점·사건 */
+.hud .gold{font-size:12px;font-weight:900;color:var(--gold);background:#0005;border:1px solid var(--gold2);border-radius:10px;padding:1px 7px;white-space:nowrap}
+.fc .overc.price{background:var(--gold);color:#241a08;border-radius:8px;padding:0 7px}
+.evt{text-align:center;margin:10px 0 12px}
+.evt .evi{font-size:46px;line-height:1.1}
+.evt .sub2{margin-top:4px}

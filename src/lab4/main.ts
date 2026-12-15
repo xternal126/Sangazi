@@ -24,6 +24,7 @@ import { BUILD_FAMS, inFam, type BuildFam } from "../core/v4/nums";
 import type { Castable, Choice, Cost, V4Event, V4State, Zone } from "../core/v4/types";
 import { BASE, FINAL_BOSSES } from "../data/v4";
 import { shrinkDefs, withLevels } from "../data/v4/levels";
+import { EVENTS, NODE_SLOTS, SHOP, type Gain } from "../data/v4/events";
 import { AXIOMS, DIFFICULTIES, WEIGHT_BONUS, axiomWeight, withRules } from "../data/v4/axioms";
 import { DECK_MAX, DECK_MIN, PACK_PRICE, PACK_SIZE, RARITY_NAME, deckProblem, emptyRecord, loadMeta as loadCards, openPack, rarity, saveMeta as saveCards, scoreOf, total, type Meta as CardMeta, type RunRecord } from "../ui4/meta";
 import { emblemSVG } from "../ui/svg";
@@ -44,8 +45,8 @@ for (const ev of ["pointerdown", "touchend", "click"]) document.addEventListener
 
 /* ═════════════ 원정: 3막 × [구역, 구역, 구역, 우두머리] ═════════════ */
 
-type Kind = "battle" | "elite" | "boss";
-type Screen = "zone" | "battle" | "reward" | "upgrade" | "end";
+type Kind = "battle" | "elite" | "boss" | "shop" | "event";
+type Screen = "zone" | "battle" | "reward" | "upgrade" | "end" | "shop" | "event";
 interface Lab {
   rng: Rng; deck: string[]; hp: number; maxHp: number; won: number;
   /** 막(1~3)과 막 안의 자리(ACT_PLAN 번호) */ act: number; slot: number;
@@ -54,6 +55,8 @@ interface Lab {
   /** 고르는 중인 후보 (구역 id 또는 보상 카드 id) */ opts: string[];
   /** 남은 강화 횟수, 지휘력 */ ups: number; command: number;
   screen: Screen; practice?: boolean;
+  /** 냥, 지금 들른 상점·사건 (저장용) */ gold?: number;
+  node?: { t: "shop"; stock: string[]; sold: number[]; did: string[] } | { t: "event"; id: string; done?: boolean };
   /** 빠른 원정: 1·2·3막 구역 하나씩 + 최종 우두머리. rpk = 이번 보상에서 더 고를 장수 */ short?: boolean; rpk?: number;
   /** 난이도 id, 최종 우두머리 적 id */ diff: string; boss: string;
   /** 포기한 공리 id, 점수 기록 */ axioms: string[]; rec: RunRecord;
@@ -98,7 +101,7 @@ function newLab() {
   const hp = diffOf(meta.diff).hp;
   useRules(meta.diff, meta.axioms);
   cards = loadCards(LAB_BASE, CARDS_KEY);
-  L = { rng: createRng(seed), deck: [...cards.deck], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss, axioms: [...meta.axioms], rec: emptyRecord(), short: !!meta.short };
+  L = { rng: createRng(seed), deck: [...cards.deck], hp, maxHp: hp, won: 0, act: 1, slot: 0, zb: 0, used: [], picked: [], opts: [], ups: 1, command: c.rules.commandStart, screen: "upgrade", diff: meta.diff, boss: meta.boss, axioms: [...meta.axioms], rec: emptyRecord(), short: !!meta.short, gold: SHOP.start };
   showUpgrade();
 }
 const zoneOf = (id?: string) => (id ? c.zones!.find((z) => z.id === id) : undefined);
@@ -109,11 +112,14 @@ function enterSlot() {
   L.zb = 0;
   if (ACT_PLAN[L.slot] === "boss") return beginBattle();
   L.opts = zoneOptions(c, L.rng, L.act, L.used).map((z) => z.id);
+  // 막마다 정해진 자리에 상점이나 사건 문이 하나 더 (전투 대신 고를 수 있음)
+  if (NODE_SLOTS.includes(L.slot)) L.opts.push(nextFloat(L.rng) < 0.5 ? "@shop" : "@event");
   L.screen = "zone";
   saveLab();
   renderZonePick();
 }
 function chooseZone(i: number) {
+  if (L.opts[i][0] === "@") return enterNode(L.opts[i] === "@shop" ? "shop" : "event");
   const z = zoneOf(L.opts[i])!;
   L.zone = z.id;
   L.used.push(z.id);
@@ -138,6 +144,7 @@ function battleWon() {
   const zoneDone = boss || !z || L.zb + 1 >= z.encounters.length;
   if (z?.kind === "elite") L.command += 1;
   if (boss) L.command += 3;
+  L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle);
   if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
   if (L.short && zoneDone && !boss) L.command += SHORT_CMD;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
@@ -215,6 +222,8 @@ function resumeLab() {
   if (L.screen === "zone") return renderZonePick();
   if (L.screen === "reward") return renderReward();
   if (L.screen === "upgrade") return showUpgrade();
+  if (L.screen === "shop" && L.node) return renderShopNode();
+  if (L.screen === "event" && L.node) return (L.node as EventNode).done ? leaveNode() : renderEvent();
   enterSlot();
 }
 
@@ -311,7 +320,7 @@ function renderTitle() {
 /* ═════════════ 구역 고르기 ═════════════ */
 
 function towerHTML(): string {
-  const ic: Record<Kind, string> = { battle: "⚔", elite: "☠", boss: "👑" };
+  const ic: Record<Kind, string> = { battle: "⚔", elite: "☠", boss: "👑", shop: "🛒", event: "❓" };
   return `<div class="tower"><span class="actl">${L.short ? "빠른" : L.act + "막"}</span>${ACT_PLAN.map((p, i) => {
     const cls = i < L.slot ? "done" : i === L.slot ? "now" : "";
     const t = i < L.slot ? ic[L.picked[i]] ?? "✓" : p === "boss" ? "👑" : String(i + 1);
@@ -319,7 +328,7 @@ function towerHTML(): string {
   }).join("")}</div>`;
 }
 const hudLite = (mid: string) =>
-  `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="mid"><b>${mid}</b>v4 실험판</span>
+  `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="gold">${L.gold ?? 0}냥</span><span class="mid"><b>${mid}</b>v4 실험판</span>
   <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>`;
 
 function renderZonePick() {
@@ -333,7 +342,7 @@ function renderZonePick() {
   };
   app.innerHTML = `${hudLite(`${L.act}막 · ${L.slot + 1}번째 구역`)}${towerHTML()}
     <div class="h2">어디로 갈까</div><div class="sub2">큰 숫자는 적의 방어 수 · 구역을 끝내면 강화 1번</div>
-    ${L.opts.map((id, i) => zoneHTML(zoneOf(id)!, i)).join("")}`;
+    ${L.opts.map((id, i) => (id[0] === "@" ? nodeDoor(id, i) : zoneHTML(zoneOf(id)!, i))).join("")}`;
   scrollTo(0, 0);
 }
 
@@ -960,7 +969,7 @@ function renderReward() {
   const used = unitCostSum(c, L.deck);
   const over = (id: string) => !!c.units[id] && used + c.units[id].cost > L.command;
   let pick = -1;
-  const title = kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
+  const title = kind === "event" ? encName : kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
   const draw = () => {
     app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요${(L.rpk ?? 1) > 1 ? ` (${L.rpk}장 더)` : ""} · 지휘력 ${used}/${L.command}</div>
       ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
@@ -1012,6 +1021,147 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
   scrollTo(0, 0);
 }
 let rewardHandler: ((el: HTMLElement) => void) | null = null;
+
+/* ═════════════ 원정 중 상점 · 사건 ═════════════ */
+
+function nodeDoor(id: string, i: number) {
+  return id === "@shop"
+    ? `<button class="door rest" data-zone="${i}"><span class="ic">🛒<small>상점</small></span><span class="bd"><span class="ttl">떠돌이 상점</span><div class="rw">냥으로 카드·강화·회복을 사거나 카드를 뺀다 · 전투 없음 (강화 보상도 없음)</div></span></button>`
+    : `<button class="door rest" data-zone="${i}"><span class="ic">❓<small>사건</small></span><span class="bd"><span class="ttl">갈림길</span><div class="rw">무슨 일이 생길지 모른다 · 전투 없음 (강화 보상도 없음)</div></span></button>`;
+}
+function enterNode(t: "shop" | "event") {
+  L.zone = undefined;
+  L.picked[L.slot] = t;
+  kind = t;
+  if (t === "shop") {
+    L.node = { t, stock: rewardOptions(c, L.rng, 3), sold: [], did: [] };
+    L.screen = "shop";
+    saveLab();
+    return renderShopNode();
+  }
+  L.node = { t, id: EVENTS[nextInt(L.rng, EVENTS.length)].id };
+  L.screen = "event";
+  saveLab();
+  renderEvent();
+}
+/** 상점·사건을 마치고 다음 자리로 (남은 강화가 있으면 먼저) */
+function leaveNode() {
+  L.node = undefined;
+  rewardHandler = null;
+  afterReward();
+}
+type ShopNode = { t: "shop"; stock: string[]; sold: number[]; did: string[] };
+type EventNode = { t: "event"; id: string; done?: boolean };
+const unitPrice = (id: string) => (c.units[id] ? SHOP.card + Math.max(0, c.units[id].cost - 1) * SHOP.unitPerCommand : SHOP.card);
+const cardFace = (id: string) => `<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div>`;
+const cardCls = (id: string) => `fc ${c.units[id] ? "unit" : "spell"}`;
+const cardRc = (id: string) => `--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}`;
+const cardName = (id: string) => c.units[id]?.name ?? c.spells[id].name;
+function renderShopNode() {
+  document.body.className = "";
+  const n = L.node as ShopNode;
+  const g = L.gold ?? 0;
+  const used = unitCostSum(c, L.deck);
+  const btn = (key: string, price: number, label: string, ok = true) => {
+    const done = n.did.includes(key);
+    return `<button class="wide" data-buy-s="${key}" ${done || g < price || !ok ? "disabled" : ""}>${label} · ${done ? "삼" : `${price}냥`}</button>`;
+  };
+  app.innerHTML = `${hudLite(`${L.act}막 · 상점`)}${towerHTML()}
+    <div class="h2">떠돌이 상점</div><div class="sub2">가진 냥 <b>${g}</b> · 카드는 한 장씩, 나머지는 한 번씩 · 지휘력 ${used}/${L.command}</div>
+    ${n.stock.map((id, i) => { const sold = n.sold.includes(i), over = !!c.units[id] && used + c.units[id].cost > L.command, p = unitPrice(id);
+      return `<button class="${cardCls(id)}" style="${cardRc(id)}" data-buy-s="c${i}" ${sold || over || g < p ? "disabled" : ""}><span class="overc price">${sold ? "팔림" : over ? "지휘력 부족" : `${p}냥`}</span>${cardFace(id)}</button>`; }).join("")}
+    ${btn("remove", SHOP.remove, "카드 1장 빼기", L.deck.length > DECK_MIN)}
+    ${btn("upgrade", SHOP.upgrade, "강화 1번", upgradable(c, L.deck).length > 0)}
+    ${btn("heal", SHOP.heal, `♥${SHOP.healHp} 회복`, L.hp < L.maxHp)}
+    <button class="pri wide" data-leave>떠나기</button>`;
+}
+function buyShop(key: string) {
+  const n = L.node as ShopNode;
+  if (!n || n.t !== "shop") return;
+  const pay = (p: number) => { if ((L.gold ?? 0) < p) return false; L.gold = (L.gold ?? 0) - p; sfx("win"); return true; };
+  const back = () => { L.screen = "shop"; saveLab(); renderShopNode(); };
+  if (key[0] === "c") {
+    const i = +key.slice(1), id = n.stock[i];
+    if (n.sold.includes(i) || !pay(unitPrice(id))) return;
+    n.sold.push(i); L.deck.push(id); toast(`「${cardName(id)}」 덱에 넣음`);
+    return back();
+  }
+  if (n.did.includes(key)) return;
+  if (key === "heal") { if (!pay(SHOP.heal)) return; L.hp = Math.min(L.maxHp, L.hp + SHOP.healHp); n.did.push(key); return back(); }
+  if (key === "upgrade") {
+    if (!pay(SHOP.upgrade)) return;
+    n.did.push(key); saveLab();
+    return renderUpgrade("강화", "유닛 하나의 일격을 한 단계 강화 (상점)", back);
+  }
+  if (key === "remove") { if (!pay(SHOP.remove)) return; n.did.push(key); saveLab(); return renderRemove(1, back); }
+}
+/** 덱에서 n장 빼기 (최소 장수는 지킨다) */
+function renderRemove(n: number, done: () => void) {
+  let pick = -1;
+  const draw = () => {
+    const can = L.deck.length > DECK_MIN;
+    app.innerHTML = `${hudLite("카드 빼기")}<div class="h2" style="margin-top:14px">카드 빼기</div><div class="sub2">덱에서 뺄 카드를 고르세요${n > 1 ? ` (${n}장 남음)` : ""} · 덱 ${L.deck.length}장 (최소 ${DECK_MIN})</div>
+      ${L.deck.map((id, i) => `<button class="${cardCls(id)}${pick === i ? " picked" : ""}" style="${cardRc(id)}" data-pick-r="${i}" ${can ? "" : "disabled"}>${cardFace(id)}</button>`).join("")}
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${cardName(L.deck[pick])}」 빼기`}</button>
+      <button class="ghost wide" data-skip>그만두기</button>`;
+  };
+  rewardHandler = (el) => {
+    if (el.dataset.pickR !== undefined) { pick = +el.dataset.pickR; draw(); return; }
+    if (el.dataset.take !== undefined && pick >= 0) {
+      L.deck.splice(pick, 1); sfx("burn"); n--; pick = -1;
+      if (n > 0 && L.deck.length > DECK_MIN) { saveLab(); draw(); return; }
+    }
+    if (el.dataset.take !== undefined || el.dataset.skip !== undefined) { rewardHandler = null; done(); }
+  };
+  draw();
+  scrollTo(0, 0);
+}
+function renderEvent() {
+  document.body.className = "";
+  const ev = EVENTS.find((e) => e.id === (L.node as EventNode).id)!;
+  const afford = (k: { gold?: number; hp?: number } = {}) => (L.gold ?? 0) >= (k.gold ?? 0) && L.hp > (k.hp ?? 0);
+  const left = AXIOMS.filter((a) => !L.axioms.includes(a.id)).length;
+  app.innerHTML = `${hudLite(`${L.act}막 · 사건`)}${towerHTML()}
+    <div class="evt"><div class="evi">${ev.icon}</div><div class="h2">${ev.name}</div><div class="sub2">${ev.text}</div></div>
+    ${ev.choices.map((ch, i) => `<button class="wide" data-evc="${i}" ${afford(ch.cost) && (!ch.gain.axiom || left) ? "" : "disabled"}>${ch.label}</button>`).join("")}
+    <button class="ghost wide" data-leave>지나가기</button>`;
+  scrollTo(0, 0);
+}
+function chooseEvent(i: number) {
+  const n = L.node as EventNode;
+  if (!n || n.t !== "event" || n.done) return;
+  const ev = EVENTS.find((e) => e.id === n.id)!, ch = ev.choices[i];
+  if ((L.gold ?? 0) < (ch.cost?.gold ?? 0) || L.hp <= (ch.cost?.hp ?? 0)) return;
+  L.gold = (L.gold ?? 0) - (ch.cost?.gold ?? 0);
+  L.hp -= ch.cost?.hp ?? 0;
+  n.done = true;
+  encName = ev.name;
+  applyGain(ch.gain);
+}
+/** 사건 보상: 바로 받는 것 → 카드 빼기 → 카드 보상 → 강화 순서 */
+function applyGain(g: Gain) {
+  if (g.gamble) {
+    if (nextFloat(L.rng) < g.gamble.chance) { toast("성공!"); sfx("win"); return applyGain(g.gamble.win); }
+    toast("꽝"); sfx("lose"); return leaveNode();
+  }
+  L.gold = (L.gold ?? 0) + (g.gold ?? 0);
+  if (g.maxHp) L.maxHp += g.maxHp;
+  if (g.hp) L.hp = Math.min(L.maxHp, L.hp + g.hp);
+  if (g.command) L.command += g.command;
+  if (g.axiom) {
+    const left = AXIOMS.filter((a) => !L.axioms.includes(a.id));
+    const a = left[nextInt(L.rng, left.length)];
+    if (a) { L.axioms.push(a.id); useRules(L.diff, L.axioms); toast(`공리 포기: ${a.name} — ${a.lose}`); }
+  }
+  L.ups += g.ups ?? 0;
+  saveLab();
+  const next = () => {
+    if (g.cards) { L.opts = rewardOptions(c, L.rng, 3); L.rpk = 1; L.node = undefined; L.screen = "reward"; saveLab(); return renderReward(); }
+    leaveNode();
+  };
+  if (g.remove) return renderRemove(g.remove, next);
+  next();
+}
 
 /* ═════════════ 공리 고르기 · 상점 · 카드함 ═════════════ */
 
@@ -1139,6 +1289,9 @@ app.addEventListener("click", (ev) => {
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
   if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
+  if (d.buyS !== undefined) return buyShop(d.buyS);
+  if (d.evc !== undefined) return chooseEvent(+d.evc);
+  if (d.leave !== undefined) return leaveNode();
   if (d.diff) { meta.diff = d.diff; saveMeta(); return renderTitle(); }
   if (d.len) { meta.short = d.len === "short"; saveMeta(); return renderTitle(); }
   if (d.boss) { meta.boss = d.boss; saveMeta(); return renderTitle(); }
