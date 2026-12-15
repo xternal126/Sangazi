@@ -149,6 +149,10 @@ export const ENEMIES: EnemyDef[] = [
   E({ id: "triPriest", name: "삼각 사제", floor: 3, def: 210, dice: "tri(k)@4", diceLabel: "삼각[1d4]", rage: { when: { kind: "miss" } } }),
   E({ id: "pyramid", name: "피라미드", floor: 3, def: 1540, dice: "tri(k+1)@4", diceLabel: "삼각[1d4+1]", gimmick: { kind: "burn", what: "square" }, text: "제곱수를 태움", rage: { when: { kind: "low", frac: 0.25 } } }),
   E({ id: "sword23", name: "스물셋 검객", floor: 3, def: 1932, dice: "k@8", diceLabel: "1d8", tier: "elite", subtract: true, gimmick: { kind: "burn", what: "one" }, text: "산판의 1을 태움 · 못 나누면 뺌", rage: { when: { kind: "hit" } } }),
+  // 사건 「확률의 노름판」에서 지면 나오는 정예 (막마다 하나). 주사위 두 개의 합 2~12, 방어 수는 6의 거듭제곱 × 큰 소수
+  E({ id: "gambler1", name: "노름꾼", floor: 1, def: 4356, dice: "k+1@11", diceLabel: "2~12", tier: "elite", text: "4356 = 6²·11² · 주사위 두 개(2~12) · 3턴마다 분노", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "gambler2", name: "노름꾼 두목", floor: 2, def: 30888, dice: "k+1@11", diceLabel: "2~12", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "30888 = 6³·11·13 · 산판의 가장 큰 수를 태움 · 3턴마다 분노", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "gambler3", name: "노름판 주인", floor: 3, def: 87516, dice: "k+1@11", diceLabel: "2~12", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "87516 = 6²·11·13·17 · 산판의 가장 큰 수를 태움 · 2턴마다 분노", rage: { when: { kind: "every", n: 2 } } }),
   E({ id: "knight29", name: "스물아홉 기사", floor: 3, def: 696, dice: "k@6", diceLabel: "1d6", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움", rage: { when: { kind: "full" } } }),
 ];
 

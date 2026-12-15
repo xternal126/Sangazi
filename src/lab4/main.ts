@@ -142,10 +142,10 @@ function battleWon() {
   const z = zoneOf(L.zone);
   const boss = ACT_PLAN[L.slot] === "boss";
   const zoneDone = boss || !z || L.zb + 1 >= z.encounters.length;
-  if (z?.kind === "elite") L.command += 1;
+  if (z?.kind === "elite" || kind === "elite") L.command += 1;
   if (boss) L.command += 3;
-  L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle);
-  if (zoneDone) L.ups += z?.kind === "elite" ? 2 : 1;
+  L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" || kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle);
+  if (zoneDone) L.ups += z?.kind === "elite" || kind === "elite" ? 2 : 1;
   if (L.short && zoneDone && !boss) L.command += SHORT_CMD;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
   L.opts = rewardOptions(c, L.rng, gave("peano") ? 2 : 3);
@@ -1142,7 +1142,14 @@ function chooseEvent(i: number) {
 function applyGain(g: Gain) {
   if (g.gamble) {
     if (nextFloat(L.rng) < g.gamble.chance) { toast("성공!"); sfx("win"); return applyGain(g.gamble.win); }
-    toast("꽝"); sfx("lose"); return leaveNode();
+    sfx("lose");
+    if (g.gamble.lose === "fight") {
+      toast("졌다! 노름꾼이 덤벼든다");
+      L.node = undefined;
+      const id = `gambler${Math.min(L.act, 3)}`;
+      return startBattle([id], "elite", `${L.act}막 · ☠ ${c.enemies[id].name}`);
+    }
+    toast("꽝"); return leaveNode();
   }
   L.gold = (L.gold ?? 0) + (g.gold ?? 0);
   if (g.maxHp) L.maxHp += g.maxHp;

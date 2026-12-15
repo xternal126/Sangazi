@@ -8,8 +8,8 @@ export interface Gain {
   ups?: number; remove?: number; cards?: number;
   /** 아직 포기 안 한 공리 하나를 무작위로 더 포기 */
   axiom?: boolean;
-  /** chance 확률로 win을 받는다 */
-  gamble?: { chance: number; win: Gain };
+  /** chance 확률로 win을 받는다. lose: "fight"면 지면 노름꾼(정예, 막마다 gambler1~3)과 싸운다 */
+  gamble?: { chance: number; win: Gain; lose?: "fight" };
 }
 export interface EventChoice { label: string; cost?: { gold?: number; hp?: number }; gain: Gain }
 export interface LabEvent { id: string; name: string; icon: string; text: string; choices: EventChoice[] }
@@ -44,10 +44,10 @@ export const EVENTS: LabEvent[] = [
     choices: [
       { label: "공리 하나 더 포기 (무작위) → 강화 2번 · +40냥", gain: { axiom: true, ups: 2, gold: 40 } },
     ] },
-  { id: "dice", name: "확률의 노름판", icon: "🎲", text: "노름꾼이 주사위를 흔든다.",
+  { id: "dice", name: "확률의 노름판", icon: "🎲", text: "노름꾼이 주사위를 흔든다. 지면 순순히 보내 주지 않는다.",
     choices: [
-      { label: "20냥 걸기: 1/2 확률로 60냥", cost: { gold: 20 }, gain: { gamble: { chance: 0.5, win: { gold: 60 } } } },
-      { label: "♥1 걸기: 1/2 확률로 강화 2번", cost: { hp: 1 }, gain: { gamble: { chance: 0.5, win: { ups: 2 } } } },
+      { label: "20냥 걸기: 이기면 60냥 · 지면 노름꾼과 싸움", cost: { gold: 20 }, gain: { gamble: { chance: 0.5, win: { gold: 60 }, lose: "fight" } } },
+      { label: "맨손으로 한 판: 이기면 강화 2번 · 지면 노름꾼과 싸움", gain: { gamble: { chance: 0.5, win: { ups: 2 }, lose: "fight" } } },
     ] },
 ];
 
