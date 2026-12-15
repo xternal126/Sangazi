@@ -678,20 +678,20 @@ export function endTurn(c: V4Content, s: V4State): V4Event[] {
       for (let i = 0; i < s.board.length; i++) {
         if (s.board[i].pin) continue;
         const j = s.board.findIndex((b, k) => k > i && !b.pin && b.n === s.board[i].n && isPow2(b.n) && b.n >= 2);
-        if (j > 0) { const n = s.board[i].n * 2; burnIdx(s, [i, j], ev, u.uid); place(c, s, n, "ally", ev); break; }
+        if (j > 0) { const n = s.board[i].n * 2; ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${s.board[i].n} + ${s.board[i].n} → ${n}` }); burnIdx(s, [i, j], ev, u.uid); place(c, s, n, "ally", ev); break; }
       }
     }
     if (p === "pascal") {
       const ts = [...new Set(s.board.filter((b) => isTriangular(b.n)).map((b) => b.n))].sort((a, b) => a - b);
       for (let i = ts.length - 1; i > 0; i--) {
         const k = Math.round((Math.sqrt(8 * ts[i] + 1) - 1) / 2);
-        if (ts[i - 1] === tri(k - 1)) { place(c, s, ts[i] + ts[i - 1], "ally", ev); break; }
+        if (ts[i - 1] === tri(k - 1)) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${ts[i - 1]} + ${ts[i]} → ${ts[i] + ts[i - 1]}` }); place(c, s, ts[i] + ts[i - 1], "ally", ev); break; }
       }
     }
     if (p === "rabbit") {
       const fs = new Set(s.board.map((b) => b.n).filter((n) => isFibonacci(n)));
       for (let i = FIB.length - 2; i > 0; i--)
-        if (fs.has(FIB[i]) && fs.has(FIB[i - 1]) && !fs.has(FIB[i + 1])) { place(c, s, FIB[i + 1], "ally", ev); break; }
+        if (fs.has(FIB[i]) && fs.has(FIB[i - 1]) && !fs.has(FIB[i + 1])) { ev.push({ t: "info", text: `✨ ${c.units[u.id].name}: ${FIB[i - 1]} + ${FIB[i]} → ${FIB[i + 1]}` }); place(c, s, FIB[i + 1], "ally", ev); break; }
     }
   }
   s.discard.push(...s.hand);
