@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE } from "../src/data/v4";
-import { freshMeta, inUnitFam, openPack, pullUnit, unitPullPrice, PACK_PRICE, PACK_SIZE, UNIT_PRICE } from "../src/ui4/meta";
+import { freshMeta, gotOf, resetFullFams, SPELL_CAP, UNIT_CAP, inUnitFam, openPack, pullUnit, unitPullPrice, PACK_PRICE, PACK_SIZE, UNIT_PRICE } from "../src/ui4/meta";
 
 let seed = 1;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -27,5 +27,15 @@ describe("카드 뽑기", () => {
     const m = freshMeta(BASE);
     expect(pullUnit(BASE, m, null, 0, "t")).toBeNull();
     expect(openPack(BASE, m, "t")).toBeNull();
+  });
+  it("한도: 유닛 2장·주문 4장, 계열이 모두 차면 초기화", () => {
+    const m = rich();
+    for (let i = 0; i < 200; i++) pullUnit(BASE, m, null, 0, "t", rnd);
+    for (let i = 0; i < 200; i++) openPack(BASE, m, "t", rnd);
+    for (const id of Object.keys(m.owned)) expect(gotOf(m, id)).toBeLessThanOrEqual(BASE.units[id] ? UNIT_CAP : SPELL_CAP);
+    const f = Object.keys(BASE.units).filter((id) => !BASE.units[id].base && inUnitFam(BASE, id, "피보"));
+    for (const id of f) m.got![id] = UNIT_CAP;
+    expect(resetFullFams(BASE, m)).toContain("피보");
+    for (const id of f) expect(gotOf(m, id)).toBe(0);
   });
 });

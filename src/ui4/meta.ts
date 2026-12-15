@@ -16,6 +16,8 @@ export const UNIT_PRICE = 40;
 export const FAM_PUSH = [{ cost: 10, p: 0.5 }, { cost: 25, p: 0.85 }];
 /** 밀 수 있는 계열 (유닛 fam 글자에 들어 있으면 그 계열: 파스칼 "삼각→제곱"은 삼각·제곱 둘 다) */
 export const UNIT_FAMS = ["중립", "2ⁿ", "소수", "제곱", "삼각", "피보"];
+/** 카드함 한도: 같은 유닛 2장, 같은 주문 4장 (뽑기에서 한도에 닿은 카드는 안 나옴) */
+export const UNIT_CAP = 2, SPELL_CAP = 4;
 /** 시작 덱 조건 */
 export const DECK_MIN = 6, DECK_MAX = 12;
 
@@ -28,6 +30,8 @@ export interface Meta {
   deck: string[];
   /** 기록 */
   runs: number; wins: number; best: number;
+  /** 뽑기 한도에 세는 장수 (계열이 모두 한도에 닿으면 그 계열은 0으로 초기화). 없으면 owned로 채움 */
+  got?: Record<string, number>;
 }
 
 /** 원정 하나의 기록 (전투가 끝날 때마다 더한다) */
@@ -103,6 +107,25 @@ const unitPool = (c: V4Content) => Object.keys(c.units).filter((id) => !c.units[
 const spellPool = (c: V4Content) => Object.keys(c.spells).filter((id) => !id.endsWith("_ctrl"));
 const pick = <T>(a: T[], rnd: () => number) => a[Math.floor(rnd() * a.length)];
 export const inUnitFam = (c: V4Content, id: string, fam: string) => (fam === "중립" ? c.units[id].fam === "중립" : c.units[id].fam.includes(fam));
+/** 한도에 세는 장수 */
+export function gotOf(m: Meta, id: string): number {
+  m.got ??= Object.fromEntries(Object.entries(m.owned).map(([k, v]) => [k, v]));
+  return m.got[id] ?? 0;
+}
+export const capOf = (c: V4Content, id: string) => (c.units[id] ? UNIT_CAP : SPELL_CAP);
+const open = (c: V4Content, m: Meta, id: string) => gotOf(m, id) < capOf(c, id);
+/** 계열의 유닛이 모두 한도에 닿았으면 그 계열 한도를 초기화. 초기화한 계열 이름들 */
+export function resetFullFams(c: V4Content, m: Meta): string[] {
+  const out: string[] = [];
+  for (const f of UNIT_FAMS) {
+    const ids = unitPool(c).filter((id) => inUnitFam(c, id, f));
+    if (ids.length && ids.every((id) => !open(c, m, id))) { for (const id of ids) m.got![id] = 0; out.push(f); }
+  }
+  const sp = spellPool(c);
+  if (sp.every((id) => !open(c, m, id))) for (const id of sp) m.got![id] = 0;
+  return out;
+}
+const give = (m: Meta, id: string) => { m.owned[id] = (m.owned[id] ?? 0) + 1; m.got![id] = (m.got![id] ?? 0) + 1; };
 /** 희귀도 가중치로 유닛 하나 (후보에 그 희귀도가 없으면 후보 아무거나) */
 function rollUnit(c: V4Content, cand: string[], rnd: () => number): string {
   let r = rnd() * 100, tier = 0;
@@ -116,8 +139,12 @@ export function openPack(c: V4Content, m: Meta, key = META_KEY, rnd: () => numbe
   if (m.points < PACK_PRICE) return null;
   m.points -= PACK_PRICE;
   const out: string[] = [];
-  for (let i = 0; i < PACK_SIZE; i++) out.push(rnd() < PACK_UNIT ? rollUnit(c, unitPool(c), rnd) : pick(spellPool(c), rnd));
-  for (const id of out) m.owned[id] = (m.owned[id] ?? 0) + 1;
+  for (let i = 0; i < PACK_SIZE; i++) {
+    resetFullFams(c, m);
+    const id = rnd() < PACK_UNIT ? rollUnit(c, unitPool(c).filter((x) => open(c, m, x)), rnd) : pick(spellPool(c).filter((x) => open(c, m, x)), rnd);
+    out.push(id);
+    give(m, id);
+  }
   saveMeta(m, key);
   return out;
 }
@@ -128,10 +155,11 @@ export function pullUnit(c: V4Content, m: Meta, fam: string | null, push: number
   const price = unitPullPrice(fam ? push : -1);
   if (m.points < price) return null;
   m.points -= price;
-  const all = unitPool(c);
+  resetFullFams(c, m);
+  const all = unitPool(c).filter((id) => open(c, m, id));
   const famPool = fam ? all.filter((id) => inUnitFam(c, id, fam)) : [];
   const id = famPool.length && rnd() < (FAM_PUSH[push]?.p ?? 0) ? rollUnit(c, famPool, rnd) : rollUnit(c, all, rnd);
-  m.owned[id] = (m.owned[id] ?? 0) + 1;
+  give(m, id);
   saveMeta(m, key);
   return id;
 }

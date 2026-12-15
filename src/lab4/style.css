@@ -464,3 +464,16 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 .rc .rt{color:var(--tc);font-size:11px}
 .rc .rcost{color:var(--red);font-size:12px}
 .seg.fam{flex-wrap:wrap}.seg.fam button{flex:1 0 22%;padding:4px 2px}
+/* 뽑기 연출: 뒷면이 떨리다 빛나며 뒤집히고 앞면이 튀어나옴. g0 주문 · g1 보통 · g2 고급 · g3 희귀 */
+.gacha{position:relative;perspective:900px;--gc:#a99c84}
+.gacha.g2{--gc:#6fa8e0}.gacha.g3{--gc:#e2b04a}.gacha.g1{--gc:#d8c79a}
+.gacha .gfront{opacity:0;transform:rotateY(-90deg) scale(.9);animation:gfront .45s ease-out forwards;animation-delay:calc(var(--d) + .7s)}
+.gacha .gback{position:absolute;inset:0 0 10px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--gc);
+  background:repeating-linear-gradient(45deg,#2a2218 0 8px,#1f1912 8px 16px);box-shadow:0 0 0 0 var(--gc);
+  animation:gback .7s ease-in forwards,gout .3s ease-in forwards;animation-delay:var(--d),calc(var(--d) + .55s)}
+.gacha .gback span{font-family:var(--serif);font-size:44px;color:var(--gc);text-shadow:0 0 12px var(--gc)}
+.gacha.g3 .gfront .fc{animation:gshine 1.2s ease-out;animation-delay:calc(var(--d) + .7s)}
+@keyframes gback{0%{transform:scale(.9)}20%{transform:scale(1) rotate(-2deg)}40%{transform:rotate(2deg)}60%{transform:rotate(-1.5deg);box-shadow:0 0 18px 4px var(--gc)}80%{transform:rotate(1deg)}100%{transform:none;box-shadow:0 0 30px 8px var(--gc)}}
+@keyframes gout{to{transform:rotateY(90deg);opacity:0}}
+@keyframes gfront{to{opacity:1;transform:none}}
+@keyframes gshine{0%{box-shadow:0 0 40px 10px rgba(226,176,74,.8)}100%{box-shadow:none}}
