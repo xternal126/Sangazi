@@ -1296,7 +1296,7 @@ app.addEventListener("click", (ev) => {
   if (d.go === "help") return openOv(HELP);
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.buyS !== undefined) return buyShop(d.buyS);
   if (d.evc !== undefined) return chooseEvent(+d.evc);
   if (d.leave !== undefined) return leaveNode();
@@ -1325,7 +1325,7 @@ ov.addEventListener("click", (ev) => {
     const deck = [...(L?.deck ?? c.starter)];
     for (let i = 0; i < deck.length; i++) while (c.units[deck[i]]?.next) deck[i] = c.units[deck[i]].next!;
     L = { ...(L ?? { rng: createRng(1), hp: 3, maxHp: 3, won: 0, zb: 0, used: [], picked: [], opts: [], ups: 0, command: 10, screen: "battle" as Screen, diff: meta.diff, boss: meta.boss, axioms: meta.axioms, rec: emptyRecord() }), deck, act: 3, slot: 3, zone: undefined, practice: true };
-    startBattle([pid], a === "sword" ? "elite" : "boss", c.enemies[pid].name);
+    startBattle([pid], c.enemies[pid].tier === "elite" ? "elite" : "boss", c.enemies[pid].name);
   }
 });
 
