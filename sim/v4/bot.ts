@@ -29,6 +29,8 @@ export const W = {
 const lg = Math.log2;
 
 /** 굴린 값 배정: 탐욕 (평가용). 남은 적 방어 수 배열을 돌려준다 */
+/** 지금 평가 중인 적들의 작은 수 면역 (evaluate가 채움) */
+let MINS: number[] = [];
 function greedyAssign(vals: number[], defs: number[]): number[] {
   const d = defs.slice();
   const v = vals.filter((x) => x > 1);
@@ -36,7 +38,7 @@ function greedyAssign(vals: number[], defs: number[]): number[] {
     let bi = -1, bj = -1, bs = 0;
     for (let i = 0; i < v.length; i++)
       for (let j = 0; j < d.length; j++)
-        if (d[j] > 1 && d[j] % v[i] === 0) {
+        if (d[j] > 1 && d[j] % v[i] === 0 && v[i] >= (MINS[j] ?? 0)) {
           const sc = lg(v[i]) + (d[j] === v[i] ? W.kill : 0);
           if (sc > bs) { bs = sc; bi = i; bj = j; }
         }
@@ -92,6 +94,7 @@ export function evaluate(c: V4Content, s: V4State, ctx: BotCtx): number {
   if (s.phase === "won") return 1000 + s.commander.hp;
   if (s.phase === "lost") return -1000;
   const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
+  MINS = s.enemies.map((e) => c.enemies[e.id].minDiv ?? 0);
   const defs = greedyAssign(vals, s.enemies.map((e) => e.def));
   let v = -enemyScore(defs);
   // 지어서 공격 잠재력
@@ -264,7 +267,7 @@ export function botTurn(c: V4Content, s: V4State, ctx: BotCtx, m?: BotMetrics, t
       }
     }
     if (phase === 0) {
-      for (const [uid, v, eid] of planAttacks(s)) {
+      for (const [uid, v, eid] of planAttacks(s, c)) {
         const u = s.field.find((x) => x.uid === uid);
         if (!u || !s.enemies.some((e) => e.uid === eid)) continue;
         const pi = u.pending.findIndex((p) => p.v === v);

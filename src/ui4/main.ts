@@ -528,7 +528,7 @@ app.addEventListener("click", (ev) => {
     return startCast(sp, sp.name, { spellUid: card.uid });
   }
   if (d.act === "auto") {
-    const plan = planAttacks(s);
+    const plan = planAttacks(s, c);
     if (!plan.length) return toast("나눠떨어지는 공격이 없어요");
     for (const [uid, v, eid] of plan) {
       const u = s.field.find((x) => x.uid === uid);

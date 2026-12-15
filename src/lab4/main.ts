@@ -14,7 +14,7 @@ import { boardFromEmpty, enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
-  skillReady, strikeReady, subtracts, summon, enemyRollCount, useSkill, useStrike,
+  canDivide, skillReady, strikeReady, subtracts, summon, enemyRollCount, useSkill, useStrike,
 } from "../core/v4/battle";
 import { planAttacks } from "../core/v4/plan";
 import { ACT_PLAN, ACTS, pickEncounter, rewardOptions, unitCostSum, upgradable, upgradeAt, zoneOptions } from "../core/v4/run";
@@ -397,6 +397,9 @@ function gimmickLines(id: string): string[] {
   if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b> 방어 수 × 그 곱만큼 회복 (원래 값까지)`);
   if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
   if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목해 산판의 그 계열 수를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")})`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (g?.kind === "mirror") out.push(`적 차례에 산판의 <b>두 자리 수 ${g.n}개를 뒤집음</b> (12 → 21, 10 → 1)`);
+  if (g?.kind === "summon") out.push(`<b>${g.every}턴마다</b> ${c.enemies[g.id].name}(${c.enemies[g.id].def})을 부름 (적 3마리까지)`);
+  if (d.minDiv) out.push(`<b>굴린 수 ${d.minDiv} 미만은 튕겨냄</b> — 산판으로 지은 수는 통함`);
   if (g?.kind === "coin") out.push(`적 차례마다 <b>동전</b>: 앞면이면 방어 수 <b>×${g.mul}</b> (원래 값까지), 뒷면이면 <b>내 다음 턴 AP +1</b>`);
   if (d.subtract) out.push(`<b>못 나누면 굴린 수만큼 뺌</b> — 1 이하가 되면 유닛이 쓰러짐`);
   return out;
@@ -478,6 +481,9 @@ function addLog(ev: V4Event[], fx = true) {
       case "heal": t = `방어 수 → ${e.def}`; break;
       case "info": t = e.text; break;
       case "coin": t = e.heads ? `🪙 앞면 — ${uname(e.src)} 방어 수 ×${e.mul}${e.same ? " (이미 원래 값)" : ` → ${e.def}`}` : `🪙 뒷면 — 다음 턴 AP +1`; break;
+      case "mirror": t = `🪞 ${uname(e.by)}: 산판의 ${e.from} → ${e.to}`; break;
+      case "summon": t = `📯 ${uname(e.src)}가 ${c.enemies[e.id].name}을(를) 부름`; break;
+      case "immune": t = `${uname(e.target)}: ${e.v}는 튕겨냄 (굴린 수 ${c.enemies[s.enemies.find((x) => x.uid === e.target)?.id ?? ""]?.minDiv ?? 6} 미만 면역)`; break;
       case "grow": t = `${uname(e.target)} 방어 수 ×${e.mul} → <b>${e.def}</b>`; break;
       case "eroll": t = `🎲 ${uname(e.src)} ${e.rage ? "분노 " : ""}${e.v}`; break;
       case "rage": t = `🔥 ${uname(e.src)} 분노!`; break;
@@ -629,7 +635,7 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
   let cls = "t e" + (d.tier === "boss" ? " boss" : "") + (rg ? " raging" : "") + (inspect === e.uid ? " insp" : "");
   let bottom: string;
   if (av !== undefined) {
-    const ok = av > 1 && e.def % av === 0;
+    const ok = canDivide(c, e, av);
     cls += ok ? " hit" : " dim";
     const q = e.def / av;
     bottom = ok ? `<div class="pv ${q === 1 ? "kill" : "ok"}">÷${av} → ${q}${q === 1 ? " 처치!" : ""}</div>` : `<div class="pv no">${av}로 안 나눠짐</div>`;
@@ -702,7 +708,7 @@ function hint(): string {
   const units = s.hand.filter((h) => c.units[h.id] && !s.deployed?.includes(h.uid));
   if (!s.field.length) return units.length ? "진영이 비었어요! 아래 <b>유닛 카드</b>를 눌러 출격하세요. 비어 있으면 <b>지휘관</b>이 맞아요." : "진영이 비었어요. 다음 턴까지 버티세요 (<b>턴 종료</b>).";
   const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
-  if (vals.some((v) => v > 1 && s.enemies.some((e) => e.def % v === 0))) return "내 유닛의 <b>금색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
+  if (vals.some((v) => v > 1 && s.enemies.some((e) => canDivide(c, e, v)))) return "내 유닛의 <b>금색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
   if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. <b>유닛 카드</b>로 더 출격할 수 있어요.";
   return "굴린 수로는 더 못 나눠요. 유닛을 눌러 <b>일격</b>(산판의 수로 공격)을 쓰거나 <b>턴 종료</b>.";
 }
@@ -914,7 +920,7 @@ function battleClick(el: HTMLElement) {
   }
   if (d.do === "deploy" || d.do === "cast") return selHand !== null ? useHand(selHand) : undefined;
   if (d.do === "auto") {
-    const plan = planAttacks(s);
+    const plan = planAttacks(s, c);
     if (!plan.length) return toast("나눠떨어지는 공격이 없어요");
     for (const [uid, v, eid] of plan) {
       const u = s.field.find((x) => x.uid === uid);

@@ -153,6 +153,25 @@ export const ENEMIES: EnemyDef[] = [
   E({ id: "gambler1", name: "노름꾼", floor: 1, def: 4356, dice: "k+1@11", diceLabel: "2~12", tier: "elite", gimmick: { kind: "coin", mul: 2 }, text: "4356 = 6²·11² · 동전: 앞면이면 방어 수 ×2, 뒷면이면 내 AP +1 · 3턴마다 분노", rage: { when: { kind: "every", n: 3 } } }),
   E({ id: "gambler2", name: "노름꾼 두목", floor: 2, def: 30888, dice: "k+1@11", diceLabel: "2~12", tier: "elite", gimmick: { kind: "coin", mul: 6 }, text: "30888 = 6³·11·13 · 동전: 앞면이면 방어 수 ×6, 뒷면이면 내 AP +1 · 3턴마다 분노", rage: { when: { kind: "every", n: 3 } } }),
   E({ id: "gambler3", name: "노름판 주인", floor: 3, def: 87516, dice: "k+1@11", diceLabel: "2~12", tier: "elite", gimmick: { kind: "coin", mul: 11 }, text: "87516 = 6²·11·13·17 · 동전: 앞면이면 방어 수 ×11, 뒷면이면 내 AP +1 · 2턴마다 분노", rage: { when: { kind: "every", n: 2 } } }),
+  // ── 12.15 로스터 확장 (docs/roster2.md) ──
+  // 1막
+  E({ id: "mirrorfairy", name: "거울 요정", floor: 1, def: 121, dice: "k+9@4", diceLabel: "1d4+9", gimmick: { kind: "mirror", n: 1 }, text: "121 = 11² · 산판의 두 자리 수 하나를 뒤집음", rage: { when: { kind: "alone" } } }),
+  E({ id: "mirrortoad", name: "거울 두꺼비", floor: 1, def: 242, dice: "k@6", diceLabel: "1d6", rage: { when: { kind: "hit" } } }),
+  E({ id: "bean8", name: "콩알 둘", floor: 1, def: 8, dice: "k@2", diceLabel: "1d2", rage: { when: { kind: "alone" } } }),
+  E({ id: "bean9", name: "콩알 셋", floor: 1, def: 9, dice: "k@2", diceLabel: "1d2", rage: { when: { kind: "alone" } } }),
+  E({ id: "bean10", name: "콩알 다섯", floor: 1, def: 10, dice: "k@2", diceLabel: "1d2", rage: { when: { kind: "alone" } } }),
+  // 2막
+  E({ id: "cubebat", name: "세제곱 박쥐", floor: 2, def: 216, dice: "k^3@3", diceLabel: "(1d3)³", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "cubespider", name: "세제곱 거미", floor: 2, def: 1000, dice: "k^3@3", diceLabel: "(1d3)³", gimmick: { kind: "growEvery", every: 3, mul: 10 }, text: "1000 = 10³ · 3턴마다 방어 수 ×10 (원래 값까지)", rage: { when: { kind: "low", frac: 0.25 } } }),
+  E({ id: "drummer", name: "북 고수", floor: 2, def: 180, dice: "k@6", diceLabel: "1d6", gimmick: { kind: "summon", every: 3, id: "evensoldier" }, text: "180 = 2²·3²·5 · 3턴마다 짝수 병정을 부름", rage: { when: { kind: "alone" } } }),
+  E({ id: "trumpeter", name: "나팔수", floor: 2, def: 98, dice: "k@4", diceLabel: "1d4", gimmick: { kind: "summon", every: 2, id: "ghost13" }, text: "98 = 2·7² · 2턴마다 열세 귀신을 부름", rage: { when: { kind: "hit" } } }),
+  E({ id: "mirrorqueen", name: "거울 여왕", floor: 2, def: 12100, dice: "k+9@4", diceLabel: "1d4+9", tier: "elite", gimmick: { kind: "mirror", n: 2 }, text: "12100 = 2²·5²·11² · 산판의 두 자리 수 2개를 뒤집음", rage: { when: { kind: "every", n: 3 } } }),
+  // 3막
+  E({ id: "gatekeeper", name: "서로소 수문장", floor: 3, def: 3465, dice: "2*k+1@5", diceLabel: "2×1d5+1", minDiv: 6, text: "3465 = 3²·5·7·11 · 굴린 수 6 미만은 튕겨냄(지은 수는 통함)", rage: { when: { kind: "miss" } } }),
+  E({ id: "oddpriest", name: "홀수 사제", floor: 3, def: 315, dice: "2*k+1@5", diceLabel: "2×1d5+1", minDiv: 6, text: "315 = 3²·5·7 · 굴린 수 6 미만은 튕겨냄(지은 수는 통함)", rage: { when: { kind: "every", n: 3 } } }),
+  E({ id: "lucasmage", name: "루카스 마법사", floor: 3, def: 319, dice: "lucas(k+4)@4", diceLabel: "루카스[1d4+4]", text: "319 = 11·29 · 적이 굴린 29를 빌려 쳐야 함", rage: { when: { kind: "hit" } } }),
+  E({ id: "slime", name: "분열 슬라임", floor: 3, def: 36864, dice: "2^k@4", diceLabel: "2^(1d4)", tier: "elite", gimmick: { kind: "summon", every: 1, id: "slimelet" }, text: "36864 = 2¹²·3² · 매 턴 꼬마 슬라임을 부름", rage: { when: { kind: "alone" } } }),
+  E({ id: "slimelet", name: "꼬마 슬라임", floor: 3, def: 96, dice: "2^k@2", diceLabel: "2^(1d2)" }),
   E({ id: "knight29", name: "스물아홉 기사", floor: 3, def: 696, dice: "k@6", diceLabel: "1d6", tier: "elite", gimmick: { kind: "burn", what: "max" }, text: "산판의 가장 큰 수를 태움", rage: { when: { kind: "full" } } }),
 ];
 
@@ -163,6 +182,8 @@ export const ZONES: Zone[] = [
   { id: "barracks", name: "짝수 병영", act: 1, kind: "zone", battles: 2, text: "짝수 주사위 · 2의 거듭제곱 방어", encounters: [["evensoldier", "evensoldier"], ["evenarcher", "evensoldier"]] },
   { id: "forest", name: "홀수 숲", act: 1, kind: "zone", battles: 2, text: "홀수 주사위 · 3과 5의 방어", encounters: [["oddscout"], ["oddwolf", "oddwolf"]] },
   { id: "tomb", name: "귀신 무덤", act: 1, kind: "zone", battles: 2, text: "7·11·13 — 주사위로 안 나오는 소수", encounters: [["ghost13", "drifter"], ["ghost7", "ghost11"]] },
+  { id: "lake", name: "거울 호수", act: 1, kind: "zone", battles: 2, text: "두 자리 수가 뒤집히는 호수 · 11의 방어", encounters: [["mirrorfairy", "drifter"], ["mirrortoad", "mirrorfairy"]] },
+  { id: "beans", name: "콩밭", act: 1, kind: "zone", battles: 2, text: "작은 콩 셋 · 혼자 남은 콩은 분노", encounters: [["bean8", "bean9", "bean10"], ["bean9", "bean10", "imp12"]] },
   { id: "e_general", name: "열하나 장군", act: 1, kind: "elite", battles: 1, text: "1452 = 2²·3·11² · 산판의 1을 없앰", encounters: [["general11"]] },
   { id: "e_ghostking", name: "귀신 왕", act: 1, kind: "elite", battles: 1, text: "169 = 13² · 2턴마다 분노", encounters: [["ghostking"]] },
   { id: "e_centurion", name: "백부장", act: 1, kind: "elite", battles: 1, text: "4900 = 2²·5²·7² + 짝수 병정 호위 · 가장 큰 수를 없앰", encounters: [["centurion", "evensoldier"]] },
@@ -172,6 +193,9 @@ export const ZONES: Zone[] = [
   { id: "market", name: "소수 시장", act: 2, kind: "zone", battles: 2, text: "산판의 소수를 먹고 회복", encounters: [["merchant"], ["changer"]] },
   { id: "fortress", name: "합성 요새", act: 2, kind: "zone", battles: 3, text: "약수가 많은 큰 수들. 3전투", encounters: [["giant"], ["golem", "evensoldier"], ["divshield"]] },
   { id: "graveyard", name: "망령 묘지", act: 2, kind: "zone", battles: 2, text: "13·19 — 지어서 쳐야 하는 소수", encounters: [["wraith19", "ghost13"], ["wraith19", "ghost7"]] },
+  { id: "cave", name: "세제곱 동굴", act: 2, kind: "zone", battles: 2, text: "세제곱수 주사위(1·8·27) · 다시 자라는 거미", encounters: [["cubebat", "cubebat"], ["cubespider"]] },
+  { id: "camp", name: "소환 진지", act: 2, kind: "zone", battles: 2, text: "북소리·나팔 소리에 졸개가 몰려옴", encounters: [["drummer", "evensoldier"], ["trumpeter", "drummer"]] },
+  { id: "e_mirrorqueen", name: "거울 여왕", act: 2, kind: "elite", battles: 1, text: "12100 = 2²·5²·11² · 두 자리 수 2개를 뒤집음", encounters: [["mirrorqueen"]] },
   { id: "e_knight17", name: "열일곱 기사", act: 2, kind: "elite", battles: 1, text: "1428 = 2²·3·7·17 · 산판의 1을 없앰", encounters: [["knight17"]] },
   { id: "e_sqgiant", name: "제곱 거인", act: 2, kind: "elite", battles: 1, text: "6084 = 2²·3²·13² · 3턴마다 ×4", encounters: [["sqgiant"]] },
   { id: "e_bigmerchant", name: "소수 대상인", act: 2, kind: "elite", battles: 1, text: "30030 = 2·3·5·7·11·13 · 소수를 먹고 회복", encounters: [["bigmerchant"]] },
@@ -180,6 +204,8 @@ export const ZONES: Zone[] = [
   { id: "plaza", name: "혼돈 광장", act: 3, kind: "zone", battles: 2, text: "앞 막의 강적 두 마리씩", encounters: [["giant", "merchant"], ["golem", "tower"]] },
   { id: "garden", name: "피보나치 정원", act: 3, kind: "zone", battles: 2, text: "피보나치 주사위 · 13이 숨어 있음", encounters: [["rabbits", "rabbits"], ["spiral"]] },
   { id: "temple", name: "삼각 신전", act: 3, kind: "zone", battles: 2, text: "삼각수 주사위 · 제곱수를 없앰", encounters: [["triPriest"], ["pyramid"]] },
+  { id: "gatefort", name: "홀수 요새", act: 3, kind: "zone", battles: 2, text: "굴린 수 6 미만은 튕겨냄 · 29는 적의 주사위에서", encounters: [["gatekeeper"], ["oddpriest", "lucasmage"]] },
+  { id: "e_slime", name: "분열 슬라임", act: 3, kind: "elite", battles: 1, text: "36864 = 2¹²·3² · 매 턴 꼬마 슬라임(96)", encounters: [["slime"]] },
   { id: "e_monk31", name: "서른하나 수도사", act: 3, kind: "elite", battles: 1, text: "930 = 2·3·5·31 · 제곱수를 없앰", encounters: [["monk31"]] },
   { id: "e_sword23", name: "스물셋 검객", act: 3, kind: "elite", battles: 1, text: "1932 = 2²·3·7·23 · 산판의 1을 없앰 · 못 나누면 베어 냄(뺌)", encounters: [["sword23"]] },
   { id: "e_knight29", name: "스물아홉 기사", act: 3, kind: "elite", battles: 1, text: "696 = 2³·3·29 · 가장 큰 수를 없앰", encounters: [["knight29"]] },

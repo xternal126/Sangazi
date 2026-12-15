@@ -38,6 +38,7 @@ export function createBattle(c: V4Content, o: V4Setup): { s: V4State; ev: V4Even
     }
   }
   s.enemyStart = s.enemies.length;
+  s.spawned = s.enemies.length;
   startTurn(c, s, ev);
   return { s, ev };
 }
@@ -191,7 +192,15 @@ export function retreat(c: V4Content, s: V4State, unitUid: string): string | nul
 }
 
 // ── 공격 판정 ──
+/** 굴린 값 v로 이 적을 나눌 수 있나 (작은 수 면역: 굴린 수만 막힘, 지어서 친 수는 통함) */
+export const canDivide = (c: V4Content, e: V4Enemy, v: number) => v > 1 && Number.isInteger(v) && e.def % v === 0 && v >= (c.enemies[e.id].minDiv ?? 0);
 function dealTo(c: V4Content, s: V4State, e: V4Enemy, v: number, src: string, ev: V4Event[], built: boolean, owner?: V4Unit) {
+  const md = c.enemies[e.id].minDiv;
+  if (md && !built && v > 1 && v < md && Number.isInteger(v) && e.def % v === 0) {
+    ev.push({ t: "immune", src, target: e.uid, v });
+    checkEnd(s);
+    return;
+  }
   if (v > 1 && Number.isInteger(v) && e.def % v === 0 && c.rules.evade && nextFloat(s.rng) < c.rules.evade) {
     ev.push({ t: "evade", src, target: e.uid, v });
     return;
@@ -657,6 +666,27 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
         ev.push({ t: "coin", src: e.uid, heads: false, mul: g.mul, def: e.def, same: false });
       }
       return;
+    case "mirror": {
+      const rev = (n: number) => +String(n).split("").reverse().join("");
+      const ix = s.board.map((b, i) => (!b.pin && b.n >= 10 && b.n <= 99 && rev(b.n) !== b.n ? i : -1)).filter((i) => i >= 0);
+      for (let k = 0; k < g.n && ix.length; k++) {
+        const i = ix.splice(nextInt(s.rng, ix.length), 1)[0];
+        if (useEraser()) return;
+        const b = s.board[i], to = rev(b.n);
+        ev.push({ t: "mirror", id: b.id, from: b.n, to, by: e.uid });
+        b.n = to;
+      }
+      return;
+    }
+    case "summon": {
+      if (s.turn % g.every !== 0 || s.enemies.length >= 3 || !c.enemies[g.id]) return;
+      const uid = "e" + (s.spawned = (s.spawned ?? s.enemies.length) + 1);
+      const def = c.enemies[g.id].def;
+      s.enemies.push({ uid, id: g.id, def, maxDef: def, turnDef: def });
+      s.enemyStart = (s.enemyStart ?? 0) + 1;
+      ev.push({ t: "summon", src: e.uid, uid, id: g.id });
+      return;
+    }
     case "boss": {
       if (s.turn % g.every === 0) { e.def *= g.shell; ev.push({ t: "grow", target: e.uid, mul: g.shell, def: e.def }); }
       const fam = g.order[(s.turn - 1) % g.order.length];

@@ -94,7 +94,11 @@ export type EnemyGimmick =
   | { kind: "burn"; what: "one" | "max" | "square" }
   | { kind: "boss"; shell: number; every: number; order: BuildFam[] }
   /** 적 차례마다 동전: 앞면이면 방어 수 ×mul (원래 값까지), 뒷면이면 내 다음 턴 AP +1 */
-  | { kind: "coin"; mul: number };
+  | { kind: "coin"; mul: number }
+  /** 적 차례마다 산판의 두 자리 수 n개를 뒤집음 (12→21, 10→1) */
+  | { kind: "mirror"; n: number }
+  /** every턴마다 졸개 id를 부름 (적이 3마리 미만일 때) */
+  | { kind: "summon"; every: number; id: string };
 /** 분노 조건: 맞으면 이번 적 턴에 평소 공격 뒤 분노 주사위를 한 번 더 굴린다 */
 export type RageWhen =
   | { kind: "hit" }                 // 이번 턴에 내게 맞았으면
@@ -109,6 +113,8 @@ export interface EnemyRage { when: RageWhen; dice?: string }
 export interface EnemyDef {
   id: string; name: string; floor: number; def: number; dice: string; diceLabel: string;
   tier?: "elite" | "boss"; gimmick?: EnemyGimmick; text?: string; rage?: EnemyRage;
+  /** 이 수 미만으로는 나눌 수 없음 (작은 수 면역) */
+  minDiv?: number;
   /** 예고 공격 주기 (rules.omen.every 대신) */
   omen?: number;
   /** 기믹: 내 유닛을 못 나누면 굴린 수만큼 뺀다 (특정 보스·정예만) */
@@ -203,6 +209,8 @@ export interface V4State {
   stats: { built: number; builtHits: number; rollHits: number; rolls: number; commanderHits: number; rages?: number; unitsLost?: number; omens?: number; omensBlocked?: number };
   /** 전투 시작 때 적 수 (분노 조건 alone) */
   enemyStart?: number;
+  /** 지금까지 만든 적 수 (소환된 적 uid용) */
+  spawned?: number;
 }
 
 export interface Choice {
@@ -227,6 +235,12 @@ export type V4Event =
   | { t: "push"; n: number; id: number }
   /** 노름꾼 동전: 앞면이면 방어 수 ×mul (same: 이미 원래 값), 뒷면이면 다음 턴 AP +1 */
   | { t: "coin"; src: string; heads: boolean; mul: number; def: number; same: boolean }
+  /** 거울: 산판의 수 id가 from → to */
+  | { t: "mirror"; id: number; from: number; to: number; by: string }
+  /** 소환: src가 새 적 uid(id)를 부름 */
+  | { t: "summon"; src: string; uid: string; id: string }
+  /** 작은 수 면역으로 막힘 */
+  | { t: "immune"; src: string; target: string; v: number }
   /** 기믹으로 적 방어 수가 늘어남 */
   | { t: "grow"; target: string; mul: number; def: number }
   | { t: "draw"; n: number }

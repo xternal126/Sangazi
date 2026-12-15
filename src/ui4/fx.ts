@@ -142,7 +142,7 @@ export function flush(mine = false, rendered = true) {
   const at = (ms: number, f: () => void) => setTimeout(f, ms);
   // 산판 연출: 행동 직전 칸으로 되돌려 놓고 사건 순서대로 바꿔 간다. 끝나면 실제로 그린 칸으로
   const board = animBoard();
-  const bev = ev.some((e) => (e.t === "add" && e.id !== undefined) || (e.t === "burn" && e.id !== undefined) || e.t === "push");
+  const bev = ev.some((e) => (e.t === "add" && e.id !== undefined) || (e.t === "burn" && e.id !== undefined) || e.t === "push" || e.t === "mirror");
   let boardDone: (() => void) | null = null;
   if (board && boardBefore && bev) {
     const finalHTML = rendered ? board.innerHTML : null;
@@ -242,6 +242,29 @@ export function flush(mine = false, rendered = true) {
         t += 1200;
         break;
       }
+      case "mirror": {
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        const { id, to, by } = e;
+        at(t, () => {
+          spawn("pop bad", rectOf(by), "🪞 거울", 900);
+          const cell = B?.querySelector<HTMLElement>(`[data-fid="${id}"]`);
+          if (!cell) return;
+          cell.animate?.([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)", offset: 0.5 }, { transform: "rotateY(0)" }], { duration: 520, easing: "ease-in-out" });
+          setTimeout(() => { cell.textContent = String(to); cell.classList.add("fxnew"); }, 260);
+          sfx("skill");
+        });
+        t += 600;
+        break;
+      }
+      case "summon":
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        at(t, () => { spawn("pop bad big", rectOf(e.src), "📯 소환!", 1000); bump(e.src, "shake"); sfx("hurt"); });
+        t += 500;
+        break;
+      case "immune":
+        at(t, () => { spawn("pop miss", rectOf(e.target), `${e.v} 면역`, 900); bump(e.target, "bump"); sfx("deny"); });
+        t += 300;
+        break;
       case "grow":
         if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
         at(t, () => { spawn("pop bad big", rectOf(e.target), `×${e.mul}`, 1000); const dv = document.querySelector(`${sel(e.target)} .def`); if (dv) dv.textContent = String(e.def); bump(e.target, "shake"); sfx("hurt"); });

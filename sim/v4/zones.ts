@@ -6,7 +6,12 @@ import { BASE } from "../../src/data/v4";
 
 const RUNS = +(process.argv[2] ?? 300);
 async function main() {
-  const logs = await runPar({ set: "base", from: 0, to: RUNS, hp: 3, picker: "heuristic", patch: process.env.PATCH });
+  // LAB=1: 실험판 설정 (고유 강화·구역마다 강화·유닛 방어 −2·쓰러지면 사라짐, 보통 ♥5)
+  const LAB = "c.starter = c.starter.map((x, i) => (i === 3 ? 'abacus+1' : x));c.rules.fallen = 'gone';"
+    + "for (const u of Object.values(c.units)) for (let i = 0; i < 2; i++) { let p = 2; while (u.def % p) p++; if (u.def / p >= 4) u.def /= p; }";
+  const logs = process.env.LAB
+    ? await runPar({ set: "upg", from: 0, to: RUNS, hp: 5, picker: "heuristic", upgrade: "zone", patch: LAB + (process.env.PATCH ?? ""), diff: "normal", axioms: [] } as Parameters<typeof runPar>[0])
+    : await runPar({ set: "base", from: 0, to: RUNS, hp: 3, picker: "heuristic", patch: process.env.PATCH });
   const bs = logs.flatMap((r) => r.battles);
   const L = [`# 구역별 난이도 (원정 ${RUNS}, 체력 3, 봇은 구역 무작위)`, "",
     `- 완주 **${((logs.filter((r) => r.won).length / RUNS) * 100).toFixed(0)}%**, 평균 전투 ${(bs.length / RUNS).toFixed(1)}, 평균 승리 ${(logs.reduce((a, r) => a + r.battlesWon, 0) / RUNS).toFixed(1)}`, "",
