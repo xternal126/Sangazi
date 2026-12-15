@@ -488,3 +488,4 @@ button.bn{padding:0;min-height:42px;font-size:17px}
 @keyframes tuthl{50%{outline-color:rgba(95,191,143,.25)}}
 .tutsum{text-align:left;margin:10px 0 14px;padding:12px;border:1px solid var(--edge2);border-radius:12px;background:var(--pan);font-size:13.5px;line-height:1.5}
 .tutsum ul{margin:6px 0 0;padding-left:18px}
+.seg.tut button{font-size:12.5px;padding:4px 6px}
