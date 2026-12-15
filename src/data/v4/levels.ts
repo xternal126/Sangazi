@@ -31,6 +31,34 @@ export const LEVELS: Record<string, StrikeLv[]> = {
   ],
 };
 
+/**
+ * 나머지 유닛: 0단계 = 지금 일격 그대로, 강화할 때마다 아래 변화를 차례로 더한다.
+ * 원칙: 명중 가능한 합을 넓히거나(재료 조건 완화·주사위 면 늘리기) AP를 줄이거나 1장 뽑기를 붙인다.
+ */
+type Up = (u: UnitDef) => void;
+const apDown: Up = (u) => { u.strikeAp = Math.max(1, u.strikeAp - 1); };
+const draw1: Up = (u) => { u.strike.ops = [...u.strike.ops, { op: "draw", n: 1 }]; u.strikeText += ", 1장 뽑기"; };
+const dice = (expr: string, label: string): Up => (u) => { u.dice = expr; u.diceLabel = label; };
+const cost = (patch: Record<string, unknown>, text: string): Up => (u) => { u.strike.cost = { ...u.strike.cost!, ...patch } as UnitDef["strike"]["cost"]; u.strikeText = text; };
+export const UPS: Record<string, [Up, Up]> = {
+  evenknight: [dice("2*k@5", "2×1d5"), draw1],
+  doubler: [apDown, cost({ count: [1, 3] }, "2ⁿ 최대 3개 → 곱으로 공격")],
+  mersenne: [apDown, dice("2^k-1@5", "2^(1d5)−1")],
+  sieve: [cost({ fam: "any", min: 2 }, "수 1개(2 이상) → 가장 큰 소인수로 공격"), draw1],
+  twin: [dice("6*k-1@5", "6×1d5−1"), cost({ fam: "any" }, "수 1개 → +2로 공격")],
+  euclid: [apDown, apDown],
+  sqshield: [draw1, dice("k^2@5", "(1d5)²")],
+  pythagoras: [apDown, cost({ max: 20 }, "수 2개(≤20) a, b → a²+b²로 공격")],
+  lagrange: [apDown, draw1],
+  surveyor: [cost({ max: 30 }, "수 n(≤30) → 삼각수 T(n)로 공격"), draw1],
+  pascal: [cost({ count: [1, 2] }, "삼각수 1~2개 → 합으로 공격"), cost({ count: [1, 3] }, "삼각수 1~3개 → 합으로 공격")],
+  gauss: [apDown, cost({ count: [1, 4] }, "삼각수 최대 4개 → 합으로 공격")],
+  rabbit: [cost({ min: 1 }, "피보나치 수 → 다음 피보나치 수로 공격 (1 → 2 포함)"), draw1],
+  lucas: [cost({ count: [1, 2] }, "수 1~2개 → 합 + 1로 공격"), cost({ count: [1, 3] }, "수 1~3개 → 합 + 1로 공격")],
+  zeckendorf: [apDown, draw1],
+  cube: [apDown, cost({ max: 6 }, "수 n(2~6) → n³로 공격")],
+};
+
 const MARK = ["", "+", "++"];
 
 /** base 로스터에 단계 카드를 더한 로스터. table로 단계 정의를 바꿔 볼 수 있다 */
@@ -45,6 +73,22 @@ export function withLevels(base: V4Content, table: Record<string, StrikeLv[]> = 
       if (lv) { u.base = id; u.lv = lv; } else { delete u.base; u.lv = 0; }
       if (lv + 1 < lvs.length) u.next = `${id}+${lv + 1}`; else delete u.next;
       c.units[uid] = u;
+    });
+  }
+  for (const [id, ups] of Object.entries(UPS)) {
+    const u0 = c.units[id];
+    if (!u0 || table[id]) continue;
+    let prev: UnitDef = { ...u0, lv: 0, next: `${id}+1` };
+    delete prev.base;
+    c.units[id] = prev;
+    ups.forEach((up, k) => {
+      const lv = k + 1, uid = `${id}+${lv}`;
+      const u: UnitDef = JSON.parse(JSON.stringify(prev));
+      up(u);
+      u.id = uid; u.name = u0.name + MARK[lv]; u.base = id; u.lv = lv;
+      if (lv < ups.length) u.next = `${id}+${lv + 1}`; else delete u.next;
+      c.units[uid] = u;
+      prev = u;
     });
   }
   return c;

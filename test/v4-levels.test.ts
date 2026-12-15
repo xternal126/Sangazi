@@ -85,3 +85,23 @@ describe("토끼 사육사 일격 (다음 피보나치)", () => {
     expect(builtValue("nextFib", [8])).toBe(13);
   });
 });
+
+describe("고유 강화: 나머지 유닛", () => {
+  const c = withLevels(BASE);
+  it("보상 후보 유닛은 모두 2단계까지 있고, 주사위 면이 맞다", async () => {
+    const { facesOf } = await import("../src/core/v4/nums");
+    for (const id of poolIds(c).filter((x) => c.units[x])) {
+      expect(c.units[id].next, id).toBe(id + "+1");
+      expect(c.units[id + "+2"]?.lv, id).toBe(2);
+      for (const k of [id, id + "+1", id + "+2"]) {
+        const f = facesOf(c.units[k].dice);
+        expect(f.length, k).toBeGreaterThan(0);
+        expect(f.every((n) => Number.isInteger(n) && n > 0), k).toBe(true);
+      }
+    }
+    expect(facesOf(c.units["twin+1"].dice)).toContain(29);
+    expect(c.units["euclid+2"].strikeAp).toBe(1);
+    expect(c.units["sieve+2"].strike.ops.some((o) => o.op === "draw")).toBe(true);
+    expect(BASE.units.evenknight.dice).toBe("2*k@4"); // 원본은 그대로
+  });
+});

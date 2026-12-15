@@ -1005,7 +1005,7 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
       ${ix.map((i, k) => { const id = L.deck[i], u = c.units[id], nx = c.units[u.next!];
         return `<button class="fc unit upg${pick === k ? " picked" : ""}" data-pick-u="${k}"><div class="l">${lock(u.def, GOLD, "n")}<span class="die">${u.diceLabel}</span></div>
           <div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0"><h3>${u.name} → ${nx.name} ${stars(nx.lv ?? 0, maxLv(id))}</h3>
-          <div class="ln was">${strikeLn(id)}</div><div class="ln now">▼ ${strikeLn(nx.id)}</div></div></button>`; }).join("")}
+          ${u.diceLabel !== nx.diceLabel ? `<div class="ln now">주사위 ${u.diceLabel} → <b>${nx.diceLabel}</b></div>` : ""}<div class="ln was">${strikeLn(id)}</div><div class="ln now">▼ ${strikeLn(nx.id)}</div></div></button>`; }).join("")}
       <button class="pri wide" data-up ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유닛을 고르세요" : `「${c.units[L.deck[ix[pick]]].name}」 강화`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
