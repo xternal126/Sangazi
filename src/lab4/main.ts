@@ -11,7 +11,7 @@
 import "./fonts.css";
 import "./style.css";
 import "./theme.css";
-import { boardFromEmpty, enqueue, flush, remaining, snapshot } from "../ui4/fx";
+import { boardFromEmpty, enqueue, flush, remaining, setCellInner, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
   attack, bossFam, builtValue, costRange, createBattle, endTurn, enemyTarget, faces, hitChance, needs, payOptions, playSpell, rageDice, rageReady, rageText, redraw, retreat,
@@ -372,6 +372,9 @@ function rods(n: number, h = 10): string {
 }
 /** 유닛 관리 화면의 큰 지휘력 명패 (카드 왼쪽 칸) */
 const cmdPlate = (n: number) => `<span class="cmdl"><small>지휘력</small><b>${n}</b></span>`;
+/** 산판 칸 안쪽: 수 + 두 자리까지 산가지 표기 (연출 중 칸도 같게) */
+const cellInner = (t: string) => { const n = +t; return `${t}${n > 0 && n < 100 ? `<span class="rd">${rods(n, 9)}</span>` : ""}`; };
+setCellInner(cellInner);
 /** 지휘관 체력 막대 */
 const hpPips = (hp: number, max: number) => max <= 12 ? `<span class="hpbar">${Array.from({ length: max }, (_, i) => `<i class="${i < hp ? "" : "x"}"></i>`).join("")}</span>` : "";
 const facesHTML = (dice: string) => `<div class="faces">${faces(dice).map((f) => `<i>${f}</i>`).join("")}</div>`;
@@ -933,7 +936,7 @@ function render() {
     if (st === "pay" && !cast!.pay.includes(i) && !payPossible(i)) cls += " no";
     if (st === "x" && cast!.pay.includes(i)) cls += " no";
     if (b.pin) cls += " pinned";
-    board += `<button class="${cls}" data-b="${i}" data-bid="${b.id}">${b.n}${b.n < 100 ? `<span class="rd">${rods(b.n, 9)}</span>` : ""}</button>`;
+    board += `<button class="${cls}" data-b="${i}" data-bid="${b.id}">${cellInner(String(b.n))}</button>`;
   }
   const handEl = app.querySelector(".hand");
   const sx = handEl ? handEl.scrollLeft : 0;

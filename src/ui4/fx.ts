@@ -69,7 +69,10 @@ function bump(uid: string, cls: string) {
 }
 
 /* ── 산판: 들어오기(날아와 쌓임) · 태워짐 · 밀려남. 칸은 자리를 바꿀 때 미끄러진다(FLIP) ── */
-const cellHTML = (c: Cell) => `<div class="bn ${c.cls}" data-fid="${c.id}">${c.n}</div>`;
+/** 산판 칸 안쪽 그리기 (화면마다 바꿀 수 있음: 실험판은 산가지 표기를 덧붙임) */
+let cellInner: (n: string) => string = (n) => n;
+export function setCellInner(f: (n: string) => string) { cellInner = f; }
+const cellHTML = (c: Cell) => `<div class="bn ${c.cls}" data-fid="${c.id}">${cellInner(c.n)}</div>`;
 function flip(board: HTMLElement, mutate: () => void) {
   const kids = [...board.querySelectorAll<HTMLElement>("[data-fid]")];
   const r0 = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
@@ -86,7 +89,7 @@ function boardAdd(board: HTMLElement, id: number, n: number, enemy: boolean, src
   const cell = document.createElement("div");
   cell.className = "bn fxnew" + (enemy ? " en" : "");
   cell.dataset.fid = String(id);
-  cell.textContent = String(n);
+  cell.innerHTML = cellInner(String(n));
   flip(board, () => {
     const empty = board.querySelector(".bn.empty");
     if (empty) { board.insertBefore(cell, empty); empty.remove(); } else board.appendChild(cell);
@@ -250,7 +253,7 @@ export function flush(mine = false, rendered = true) {
           const cell = B?.querySelector<HTMLElement>(`[data-fid="${id}"]`);
           if (!cell) return;
           cell.animate?.([{ transform: "rotateY(0)" }, { transform: "rotateY(90deg)", offset: 0.5 }, { transform: "rotateY(0)" }], { duration: 520, easing: "ease-in-out" });
-          setTimeout(() => { cell.textContent = String(to); cell.classList.add("fxnew"); }, 260);
+          setTimeout(() => { cell.innerHTML = cellInner(String(to)); cell.classList.add("fxnew"); }, 260);
           sfx("skill");
         });
         t += 600;
