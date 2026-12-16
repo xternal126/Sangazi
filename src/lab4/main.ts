@@ -539,6 +539,8 @@ function soonWhy(e: V4State["enemies"][number]): string {
 }
 /** 분노 경고 켜기/끄기 (기기에 저장) */
 let rageWarn = (() => { try { return localStorage.getItem("sangazi_lab_ragewarn") !== "off"; } catch { return true; } })();
+let hintFold = (() => { try { return localStorage.getItem("sangazi_lab_hintfold") === "1"; } catch { return false; } })();
+function setHintFold(on: boolean) { hintFold = on; try { localStorage.setItem("sangazi_lab_hintfold", on ? "1" : "0"); } catch { /* 저장 못 함 */ } }
 function setRageWarn(on: boolean) { rageWarn = on; try { localStorage.setItem("sangazi_lab_ragewarn", on ? "on" : "off"); } catch { /* 저장 못 함 */ } }
 function schedulePopups() {
   if (locked || cast || s.phase !== "player") return;
@@ -872,7 +874,8 @@ function inspectorHTML(st: Step | null): string {
       ${bf ? `<div class="ln"><span class="k gm">지목: </span>이번 턴 종료 시 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="row"><button class="ghost" data-pc="cancel">닫기</button></div></div>`;
   }
-  return `<div class="insp-p"><div class="q">${hint()}</div><div class="hint" style="margin-top:4px">적이나 유닛을 누르면 자세히 볼 수 있습니다. 유닛을 누르면 일격과 기술을 사용할 수 있습니다.</div></div>`;
+  if (hintFold) return `<button class="insp-p fold" data-pc="fold" aria-label="안내 펼치기"><span class="q">${hint()}</span><span class="fa">▾</span></button>`;
+  return `<div class="insp-p"><button class="foldb" data-pc="fold" aria-label="안내 접기">▴ 접기</button><div class="q">${hint()}</div><div class="hint" style="margin-top:4px">적이나 유닛을 누르면 자세히 볼 수 있습니다. 유닛을 누르면 일격과 기술을 사용할 수 있습니다.</div></div>`;
 }
 
 function promptHTML(st: Step | null): string {
@@ -970,6 +973,7 @@ function render() {
 function battleClick(el: HTMLElement) {
   const d = el.dataset;
   const st = curStep();
+  if (d.pc === "fold") { setHintFold(!hintFold); return render(); }
   if (d.pc === "cancel") { cast = null; selRoll = null; selHand = null; inspect = null; return render(); }
   if (d.relic) {
     const fc = c.rules.freeCasts?.find((k) => k.id === d.relic);

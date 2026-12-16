@@ -401,3 +401,11 @@ button:disabled{opacity:.45}
 .tutsum li{margin:3px 0;line-height:1.5}
 .tutsum li b{color:#7a5418}
 .seg.tut button.on{box-shadow:inset 0 -3px 0 var(--jadeC);border-color:var(--jadeC);color:#a9dcc4;background:rgba(101,169,139,.12)}
+
+/* ── 안내 문구 접기 ── */
+.insp-p .foldb{position:absolute;top:0;right:0;min-height:40px;min-width:64px;padding:0 10px;background:none;border:0;clip-path:none;box-shadow:none;color:var(--soft);font-size:11.5px;font-weight:600}
+.insp-p:has(.foldb) .q{padding-right:58px}
+.insp-p.fold{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:4px 10px;text-align:left;clip-path:none;font:inherit;font-size:12px;color:var(--ivory);cursor:pointer}
+.insp-p.fold .q{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--soft)}
+.insp-p.fold .q b{color:var(--soft);font-weight:600}
+.insp-p.fold .fa{color:var(--brass);font-size:13px}
