@@ -380,3 +380,9 @@ button:disabled{opacity:.45}
 /* 손패 유닛: 왼쪽 위 '지휘 n' 꼬리표 */
 .mc.unit .cost{top:0;left:0;width:auto;height:auto;padding:2px 5px 2px 4px;clip-path:none;border-radius:0;font:900 14px/1 var(--serif);display:flex;align-items:baseline;gap:2px}
 .mc.unit .cost::before{content:"지휘";font:800 9.5px/1 "LevelUp",system-ui,sans-serif}
+/* 유닛 관리 화면: 카드 왼쪽 칸에 큰 지휘력 명패 (전투 중에는 표시 안 함) */
+.fc .cmdb{display:none}
+.cmdl{display:flex;flex-direction:column;align-items:center;margin-top:4px;min-width:54px;padding:3px 4px 4px;background:var(--brass);color:var(--ink);line-height:1}
+.cmdl small{font-size:10px;font-weight:800;letter-spacing:.06em}
+.cmdl b{font:900 22px/1.05 var(--serif)}
+.fc:disabled .cmdl{background:var(--vermil);color:var(--ivory)}

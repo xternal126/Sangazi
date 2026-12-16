@@ -370,6 +370,8 @@ function rods(n: number, h = 10): string {
   w = Math.max(1, w - gap);
   return `<svg width="${w.toFixed(1)}" height="${h}" viewBox="0 0 ${w.toFixed(1)} ${h}" stroke="currentColor" stroke-width="${sw.toFixed(1)}" stroke-linecap="square" aria-hidden="true">${L.join("")}</svg>`;
 }
+/** 유닛 관리 화면의 큰 지휘력 명패 (카드 왼쪽 칸) */
+const cmdPlate = (n: number) => `<span class="cmdl"><small>지휘력</small><b>${n}</b></span>`;
 /** 지휘관 체력 막대 */
 const hpPips = (hp: number, max: number) => max <= 12 ? `<span class="hpbar">${Array.from({ length: max }, (_, i) => `<i class="${i < hp ? "" : "x"}"></i>`).join("")}</span>` : "";
 const facesHTML = (dice: string) => `<div class="faces">${faces(dice).map((f) => `<i>${f}</i>`).join("")}</div>`;
@@ -789,7 +791,7 @@ function miniCard(id: string, uid: number): string {
   if (u) {
     const off = s.field.length >= c.rules.fieldSize || !!s.deployed?.includes(uid);
     const card = s.hand.find((h) => h.uid === uid);
-    return `<div class="mc unit${sel}${off ? " off" : ""}" data-h="${uid}"><div class="cost">${u.cost}</div>${lock(card?.def ?? u.def, GOLD, "n")}<div class="nm">${u.name}</div>
+    return `<div class="mc unit${sel}${off ? " off" : ""}" data-h="${uid}">${lock(card?.def ?? u.def, GOLD, "n")}<div class="nm">${u.name}</div>
       <div class="facesm">${faces(u.dice).join("·")}</div><div class="fam">${u.fam}</div></div>`;
   }
   const sp = c.spells[id];
@@ -799,10 +801,11 @@ function miniCard(id: string, uid: number): string {
 }
 
 /** 카드 전문 (보상·살펴보기) */
-function cardBody(id: string, def?: number): string {
+/** cmd: 지휘력 명패를 보일지 (전투 중에는 안 보임) */
+function cardBody(id: string, def?: number, cmd = false): string {
   const u = c.units[id];
   if (u) {
-    return `<h3>${u.name}<span class="cmdb">지휘력 <b>${u.cost}</b></span><span class="sub">유닛 · ${u.fam}</span></h3>
+    return `<h3>${u.name}${cmd ? `<span class="cmdb">지휘력 <b>${u.cost}</b></span>` : ""}<span class="sub">유닛 · ${u.fam}</span></h3>
       <div class="ln">방어 <b>${def ?? u.def}</b>${fac(def ?? u.def) ? ` = ${fac(def ?? u.def)}` : ""} · 주사위 ${u.diceLabel} → <b>${faces(u.dice).join(" · ")}</b></div>
       <div class="ln"><span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}</div>
       ${u.skill ? `<div class="ln"><span class="k sk">기술 AP${u.skillAp ?? 1}</span>${effText(u.skill.cost, u.skillText!)}</div>` : ""}
@@ -1099,7 +1102,7 @@ function renderReward() {
   const title = kind === "event" ? encName : kind === "elite" ? "☠ 정예 격파" : kind === "boss" ? "👑 우두머리 격파" : "승리";
   const draw = () => {
     app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요${(L.rpk ?? 1) > 1 ? ` (${L.rpk}장 더)` : ""} · 지휘력 ${used}/${L.command}</div>
-      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div></button>`).join("")}
+      ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>${cmdPlate(c.units[id].cost)}` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id, undefined, true)}</div></button>`).join("")}
       <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
@@ -1183,7 +1186,7 @@ const pr = (p: number) => (has("crown") ? Math.round(p * 1.5) : p);
 const relicPrice = (id: string) => pr(RELIC[id].tier === "rare" ? RELIC_PRICE.rare : RELIC_PRICE.common);
 type EventNode = { t: "event"; id: string; done?: boolean };
 const unitPrice = (id: string) => pr(c.units[id] ? SHOP.card + Math.max(0, c.units[id].cost - 1) * SHOP.unitPerCommand : SHOP.card);
-const cardFace = (id: string) => `<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div>`;
+const cardFace = (id: string) => `<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>${cmdPlate(c.units[id].cost)}` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id, undefined, true)}</div>`;
 const cardCls = (id: string) => `fc ${c.units[id] ? "unit" : "spell"}`;
 const cardRc = (id: string) => `--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}`;
 const cardName = (id: string) => c.units[id]?.name ?? c.spells[id].name;
@@ -1370,7 +1373,7 @@ function renderShop() {
 /** 보상 카드 모양 (상점·카드함) */
 function cardTile(id: string, tag: string, side = "") {
   const u = LAB_BASE.units[id], sp = LAB_BASE.spells[id];
-  return `<div class="fc ${u ? "unit" : "spell"} r${rarity(LAB_BASE, id)}" style="--rc:${sp ? ROLE_COLOR[sp.role] : ""}"><span class="rtag">${tag}</span><div class="l">${u ? lock(u.def, GOLD, "n") + `<span class="die">${u.diceLabel}</span>` : `<div class="glyph">${spellIcon(id, sp.role, 46)}</div><span class="die" style="color:${ROLE_COLOR[sp.role]}">${sp.role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id)}</div>${side}</div>`;
+  return `<div class="fc ${u ? "unit" : "spell"} r${rarity(LAB_BASE, id)}" style="--rc:${sp ? ROLE_COLOR[sp.role] : ""}"><span class="rtag">${tag}</span><div class="l">${u ? lock(u.def, GOLD, "n") + `<span class="die">${u.diceLabel}</span>${cmdPlate(u.cost)}` : `<div class="glyph">${spellIcon(id, sp.role, 46)}</div><span class="die" style="color:${ROLE_COLOR[sp.role]}">${sp.role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id, undefined, true)}</div>${side}</div>`;
 }
 function editDeck(cmd: string) {
   cards = loadCards(LAB_BASE, CARDS_KEY);
@@ -1700,10 +1703,10 @@ app.addEventListener("click", (ev) => {
   if (d.ml) { mock!.lv[d.ml] = ((mock!.lv[d.ml] ?? 0) + 1) % 3; saveMock(); return renderMock(); }
   if (d.mf !== undefined) { mock!.foe = +d.mf; saveMock(); return renderMock(); }
   if (d.mh !== undefined) { mock!.hp = +d.mh; saveMock(); return renderMock(); }
-  if (d.mi) { useRules("easy", []); return openOv(`<div class="insp-p" style="min-height:0">${cardBody(d.mi)}</div>`); }
+  if (d.mi) { useRules("easy", []); return openOv(`<div class="insp-p" style="min-height:0">${cardBody(d.mi, undefined, true)}</div>`); }
   if (d.mgo !== undefined) { mock ??= loadMock(); return startMock(); }
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
-  if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id)}</div>`).join("")}`);
+  if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id, undefined, true)}</div>`).join("")}`);
   if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.buyS !== undefined) return buyShop(d.buyS);
   if (d.evc !== undefined) return chooseEvent(+d.evc);
