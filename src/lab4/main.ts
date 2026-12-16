@@ -822,7 +822,7 @@ function hint(): string {
   const units = s.hand.filter((h) => c.units[h.id] && !s.deployed?.includes(h.uid));
   if (!s.field.length) return units.length ? "진영이 비었어요! 아래 <b>유닛 카드</b>를 눌러 출격하세요. 비어 있으면 <b>지휘관</b>이 맞아요." : "진영이 비었어요. 다음 턴까지 버티세요 (<b>턴 종료</b>).";
   const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
-  if (vals.some((v) => v > 1 && s.enemies.some((e) => canDivide(c, e, v)))) return "내 유닛의 <b>금색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
+  if (vals.some((v) => v > 1 && s.enemies.some((e) => canDivide(c, e, v)))) return "내 유닛의 <b>상아색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
   if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. <b>유닛 카드</b>로 더 출격할 수 있어요.";
   return "굴린 수로는 더 못 나눠요. 유닛을 눌러 <b>일격</b>(산판의 수로 공격)을 쓰거나 <b>턴 종료</b>.";
 }
@@ -832,7 +832,7 @@ function inspectorHTML(st: Step | null): string {
   if (cast) return `<div class="insp-p prompt">${promptHTML(st)}</div>`;
   if (selRoll) {
     const v = attackValue();
-    return `<div class="insp-p prompt"><div class="q"><b>${v}</b>로 나눌 적을 누르세요 · 초록 테두리가 나눠떨어지는 적</div><div class="opts"><button class="ghost" data-pc="cancel">취소</button></div></div>`;
+    return `<div class="insp-p prompt"><div class="q"><b>${v}</b>로 나눌 적을 누르세요 · 비취색 테두리가 나눠떨어지는 적</div><div class="opts"><button class="ghost" data-pc="cancel">취소</button></div></div>`;
   }
   if (selHand !== null) {
     const card = s.hand.find((h) => h.uid === selHand);
@@ -892,7 +892,7 @@ function promptHTML(st: Step | null): string {
       opts += BUILD_FAMS.filter((f) => inFam(f, b.n)).map((f) => `<button data-fam="${f}">${BF[f]}</button>`).join("");
       break;
     }
-    case "roll": q = "바꿀 굴린 수(내 유닛의 금색 숫자)를 누르세요"; break;
+    case "roll": q = "바꿀 굴린 수(내 유닛의 상아색 숫자)를 누르세요"; break;
     case "sign": {
       if (k.k.ops.some((o) => o.op === "atk" && o.f === "pm")) {
         const v = k.pay.length ? s.board[k.pay[0]].n : 0;
@@ -911,7 +911,7 @@ function promptHTML(st: Step | null): string {
       opts += (split ? ds.filter((d) => d * d <= v) : ds).map((d) => `<button data-pick="${d}">${split ? `${d}×${v / d}` : d}</button>`).join("") || "<span>쪼갤 수 없음</span>";
       break;
     }
-    case "enemy": { const v = attackValue(); q = v !== undefined ? `<b>${v}</b>로 공격할 적을 누르세요 · 초록 테두리가 나눠떨어지는 적` : "공격할 적을 누르세요"; break; }
+    case "enemy": { const v = attackValue(); q = v !== undefined ? `<b>${v}</b>로 공격할 적을 누르세요 · 비취색 테두리가 나눠떨어지는 적` : "공격할 적을 누르세요"; break; }
     case "ally": q = "대상이 될 내 유닛을 누르세요"; break;
   }
   return `<div class="q">【${esc(k.name)}】 ${q}</div><div class="opts">${opts}<button class="ghost" data-pc="cancel">취소</button></div>`;
@@ -1491,7 +1491,7 @@ function openOv(html: string) {
 const HELP = `<h2>규칙</h2><div class="help">
   <p><b>목표</b> — 적의 숫자(방어 수)를 <b>1</b>로 만들면 쓰러져요. 방어 수가 곧 생명이에요.</p>
   <p><b>출격</b> — 손패의 유닛 카드를 눌러 [출격]. 진영은 3칸.</p>
-  <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(금색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
+  <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(유닛 칸의 상아색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
   <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓여요. 주문·일격·기술은 산판의 수를 <b>재료로 써서</b> 효과를 내요.</p>
   <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
   <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 쓰러진 유닛은 이번 전투에서 돌아오지 않아요. 몇몇 강적은 <b>못 나누면 굴린 수만큼 빼요</b>. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
@@ -1508,10 +1508,10 @@ const TUTS: { name: string; steps: TutStep[]; setup: () => void; sum: string[] }
     steps: [
       { t: "적의 큰 숫자 <b>24</b>가 <b>방어 수</b>예요. 내 주사위 수로 <b>나눠떨어지면 명중</b>해서 몫이 새 방어 수가 되고, <b>1</b>이 되면 쓰러져요.", hl: ".t.e", next: true },
       { t: "아래 손패에서 금색 <b>산가지</b>(유닛 카드)를 누르고 <b>[출격]</b>을 누르세요.", hl: ".mc.unit, [data-do=deploy]", done: () => s.field.length > 0 },
-      { t: "출격하면 바로 주사위를 굴려요 → 금색 <b>4</b>. 4를 누른 뒤 적을 누르세요. <b>24 ÷ 4 = 6</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 24 },
+      { t: "출격하면 바로 주사위를 굴려요 → 상아색 <b>4</b>. 4를 누른 뒤 적을 누르세요. <b>24 ÷ 4 = 6</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 24 },
       { t: "굴린 수는 <b>산판</b>에 쌓여요. 산판의 수는 주문·일격의 <b>재료</b>로 쓰고, 쓰면 사라져요. 붉은 수는 적이 굴린 수예요.", hl: ".rail", next: true },
       { t: "이번 턴은 끝! <b>[턴 종료]</b>를 누르세요. 적 차례에는 <b>적이 굴린 수로 내 유닛 방어 수를 나눠요</b>. 진영이 비어 있으면 <b>지휘관 ♥</b>이 맞아요.", hl: "[data-do=end]", done: () => s.turn >= 2 },
-      { t: "새 턴, 유닛이 <b>5</b>를 굴렸어요. 5로는 6이 안 나눠지죠. 이럴 땐 <b>일격</b>: 유닛을 누르고 <b>[⚡ 일격]</b> → 산판의 <b>5</b> → <b>+1</b> → 적. 일격은 <b>AP</b>(파란 점)를 써요.", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"1\"], .t.e.can, .t.e.hit" },
+      { t: "새 턴, 유닛이 <b>5</b>를 굴렸어요. 5로는 6이 안 나눠지죠. 이럴 땐 <b>일격</b>: 유닛을 누르고 <b>[⚡ 일격]</b> → 산판의 <b>5</b> → <b>+1</b> → 적. 일격은 <b>AP</b>(금색 막대)를 써요.", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"1\"], .t.e.can, .t.e.hit" },
     ],
     sum: ["<b>나눠떨어지면 명중</b>: 몫이 새 방어 수, 1이 되면 쓰러짐", "굴린 수는 <b>산판</b>에 쌓이고, <b>주문·일격·기술</b>의 재료가 됨", "<b>일격·기술</b>은 AP를 씀 (턴마다 +2). 유닛은 턴마다 한 번 공격", "적 차례: 적이 굴린 수가 내 유닛을 나누면 맞음. 진영이 비면 지휘관 ♥이 맞음"] },
   { name: "2편 · 짓기·기술·분노",
