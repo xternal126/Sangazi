@@ -53,16 +53,16 @@ export const emptyRecord = (): RunRecord => ({ kills: 0, elites: 0, bosses: 0, b
 /** 점수 항목: [이름, 점수] */
 export function scoreOf(r: RunRecord): [string, number][] {
   const out: [string, number][] = [];
-  out.push([`격파한 적 ${r.kills}`, r.kills]);
-  if (r.elites) out.push([`⚔ 정예 격파 ${r.elites}`, r.elites * 8]);
-  if (r.bosses) out.push([`막 보스 격파 ${r.bosses}`, r.bosses * 12]);
-  if (r.won) out.push(["완주", 30]);
+  out.push([`쓰러뜨린 적 ${r.kills}`, r.kills]);
+  if (r.elites) out.push([`⚔ 쓰러뜨린 정예 ${r.elites}`, r.elites * 8]);
+  if (r.bosses) out.push([`쓰러뜨린 막 우두머리 ${r.bosses}`, r.bosses * 12]);
+  if (r.won) out.push(["원정 완주", 30]);
   // 빠르기: 전투당 4턴보다 빨리 끝낸 만큼
   const speed = Math.max(0, Math.round((r.battles * 4 - r.turns) / 2));
-  if (speed) out.push([`빠르기 (전투 ${r.battles}번에 ${r.turns}턴)`, speed]);
+  if (speed) out.push([`속도 (전투 ${r.battles}회 · ${r.turns}턴)`, speed]);
   // 깔끔함: 유닛을 덜 잃을수록
   const clean = Math.max(0, 10 - 2 * r.unitsLost);
-  if (r.battles && clean) out.push([`깔끔함 (잃은 유닛 ${r.unitsLost})`, clean]);
+  if (r.battles && clean) out.push([`전투 손실 (쓰러진 유닛 ${r.unitsLost})`, clean]);
   // 지휘관: 입은 피해가 적을수록 (완주했을 때만)
   if (r.won) out.push([`지휘관 피해 ${r.damage}`, Math.max(0, 15 - 5 * r.damage)]);
   return out.filter(([, v]) => v > 0);
@@ -96,11 +96,11 @@ export function saveMeta(m: Meta, key = META_KEY) {
 
 /** 시작 덱이 쓸 수 없으면 이유 */
 export function deckProblem(c: V4Content, m: Meta, deck: string[]): string | null {
-  if (deck.length < DECK_MIN) return `덱은 ${DECK_MIN}장 이상`;
-  if (deck.length > DECK_MAX) return `덱은 ${DECK_MAX}장 이하`;
-  if (!deck.some((id) => c.units[id])) return "유닛 1장 이상";
-  if (unitCostSum(c, deck) > c.rules.commandStart) return `유닛 지휘력 합 ${c.rules.commandStart} 이하`;
-  for (const id of new Set(deck)) if (deck.filter((x) => x === id).length > (m.owned[id] ?? 0)) return "카드함보다 많이 넣음";
+  if (deck.length < DECK_MIN) return `덱은 ${DECK_MIN}장 이상이어야 합니다.`;
+  if (deck.length > DECK_MAX) return `덱은 ${DECK_MAX}장 이하여야 합니다.`;
+  if (!deck.some((id) => c.units[id])) return "유닛을 1장 이상 넣으세요.";
+  if (unitCostSum(c, deck) > c.rules.commandStart) return `유닛 지휘력 합은 ${c.rules.commandStart} 이하여야 합니다.`;
+  for (const id of new Set(deck)) if (deck.filter((x) => x === id).length > (m.owned[id] ?? 0)) return "카드함에 있는 수보다 많이 넣을 수 없습니다.";
   return null;
 }
 

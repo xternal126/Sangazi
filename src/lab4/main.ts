@@ -77,7 +77,7 @@ const diffOf = (id: string) => DIFFICULTIES.find((d) => d.id === id) ?? DIFFICUL
 const SHORT_PTS = 0.4, SHORT_CMD = 2, SHORT_PICKS = 2;
 /** 포기해야 하는 최소 무게 (빠른 원정은 절반) */
 const minWeightOf = (id: string, short = meta.short) => { const m = diffOf(id).minWeight; return short ? Math.ceil(m / 2) : m; };
-const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` · 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${minWeightOf(id)} 이상 포기`; };
+const diffText = (id: string) => { const d = diffOf(id); return `지휘관 ♥${d.hp}${d.defMul > 1 ? ` 적 방어 수 ×${d.defMul}` : ""} · 공리 무게 ${minWeightOf(id)} 이상 포기`; };
 /** 런의 로스터를 다시 만든다 */
 function useRules(diff: string, axioms: string[], relics: string[] = []) { c = withRelics(withRules(LAB_BASE, diff, axioms), relics); }
 const has = (id: string) => !!L?.relics?.includes(id);
@@ -86,7 +86,7 @@ function gainRelic(id: string) {
   (L.relics ??= []).includes(id) || L.relics.push(id);
   useRules(L.diff, L.axioms, L.relics);
   if (id === "goldabacus") { L.maxHp = Math.max(1, L.maxHp - 2); L.hp = Math.min(L.hp, L.maxHp); }
-  toast(`유물: ${RELIC[id].name}`);
+  toast(`유물 획득: ${RELIC[id].name}`);
   sfx("win");
 }
 
@@ -165,7 +165,7 @@ function battleWon() {
   if (z?.kind === "elite" || kind === "elite") L.command += 1;
   if (boss) L.command += 3;
   L.gold = (L.gold ?? 0) + (boss ? SHOP.earn.boss : z?.kind === "elite" || kind === "elite" ? SHOP.earn.elite : SHOP.earn.battle) + (has("pouch") ? 6 : 0) + (s?.relicGold ?? 0);
-  if (boss && has("herb") && L.act < ACTS) { L.maxHp++; L.hp++; toast("약초: 최대 ♥ +1"); }
+  if (boss && has("herb") && L.act < ACTS) { L.maxHp++; L.hp++; toast("약초 효과: 최대 ♥ +1"); }
   if (zoneDone) L.ups += z?.kind === "elite" || kind === "elite" ? 2 : 1;
   if (L.short && zoneDone && !boss) L.command += SHORT_CMD;
   if (boss && L.act === ACTS) { L.screen = "end"; clearSave(); return renderEnd(true, recordClear()); }
@@ -185,9 +185,9 @@ function renderRelicPick() {
   let pick = -1;
   const title = L.rnext === "leave" ? encName : kind === "boss" ? "👑 우두머리 유물" : "☠ 정예 유물";
   const draw = () => {
-    app.innerHTML = `${hudLite(encName)}${firstTip("relic")}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">유물 하나를 고르세요 · 원정 내내 효과가 이어져요</div>
+    app.innerHTML = `${hudLite(encName)}${firstTip("relic")}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">유물 하나를 고르세요 · 원정이 끝날 때까지 효과가 이어집니다</div>
       ${opts.map((id, i) => relicCard(id, `data-pick-r="${i}"`, pick === i)).join("")}
-      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유물을 고르세요" : `「${RELIC[opts[pick]].name}」 갖기`}</button>
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유물을 고르세요" : `「${RELIC[opts[pick]].name}」 획득`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
   rewardHandler = (el) => {
@@ -252,7 +252,7 @@ function afterReward() {
 }
 function showUpgrade() {
   const start = L.won === 0;
-  renderUpgrade(start ? "시작 강화" : "강화", start ? "유닛 하나의 일격을 강화하고 출발하세요" : `유닛 하나의 일격을 한 단계 강화${L.ups > 1 ? ` (남은 강화 ${L.ups}번)` : ""}`, () => {
+  renderUpgrade(start ? "시작 강화" : "강화", start ? "유닛 하나의 일격을 강화하고 출발하세요" : `유닛 하나의 일격을 한 단계 강화${L.ups > 1 ? ` (남은 강화 ${L.ups}회)` : ""}`, () => {
     L.ups = Math.max(0, L.ups - 1);
     if (start) { L.ups = 0; return enterSlot(); }
     afterReward();
@@ -261,14 +261,14 @@ function showUpgrade() {
 
 /* ── 처음 볼 때 안내 (원정에서 한 번씩, 「알겠어요」로 닫음) ── */
 const FIRST_TIPS: Record<string, string> = {
-  upgrade: "<b>강화</b>: 유닛 하나의 <b>일격</b>을 한 단계 올려요. AP가 줄거나 더 좋은 방식으로 칠 수 있게 돼요(●가 단계). 구역을 끝낼 때마다 1번, 정예 구역은 2번. 같은 카드가 여러 장이면 한 장만 바뀌어요.",
-  shop: "<b>떠돌이 상점</b>: 전투로 번 <b>냥</b>을 써요. 카드 사기, 덱에서 <b>카드 빼기</b>(덱이 얇을수록 좋은 카드가 자주 손에 옴), 강화, 회복, 유물. 냥은 원정이 끝나면 사라지니 아끼지 마세요.",
-  relic: "<b>유물</b>: 원정이 끝날 때까지 늘 켜져 있는 효과예요. 화면 위쪽에 기호로 보이고, 누르면 설명이 나와요. <b>보라색으로 빛나는</b> 유물은 전투 중 턴당 1번 눌러 쓸 수 있어요. 우두머리 유물은 강한 대신 <b>대가</b>가 있어요.",
-  event: "<b>사건</b>: 전투 없이 무언가를 얻거나 내주는 칸이에요. 고르기 전에 대가(♥·냥)를 잘 보세요. 「지나가기」로 그냥 갈 수도 있어요.",
+  upgrade: "<b>강화</b>: 유닛 하나의 <b>일격</b>을 한 단계 올립니다. 단계가 오르면 AP 소모가 줄거나 더 강한 공격을 할 수 있습니다 (●가 강화 단계). 구역을 마칠 때마다 1회, 정예 구역에서는 2회 강화할 수 있습니다. 같은 카드가 여러 장 있어도 강화되는 것은 한 장뿐입니다.",
+  shop: "<b>떠돌이 상점</b>: 전투에서 얻은 <b>냥</b>으로 카드 구입, <b>카드 제거</b>, 강화, 회복, 유물 구입을 할 수 있습니다. 덱이 얇을수록 좋은 카드가 손에 들어올 가능성이 높아집니다. 냥은 원정이 끝나면 사라지니 아끼지 말고 쓰세요.",
+  relic: "<b>유물</b>: 원정이 끝날 때까지 효과가 유지되는 물건입니다. 화면 위쪽의 기호를 누르면 설명을 볼 수 있습니다. <b>보라색으로 빛나는</b> 유물은 전투 중 턴당 1회 사용할 수 있습니다. 우두머리 유물은 강력하지만 <b>대가</b>가 따릅니다.",
+  event: "<b>사건</b>: 전투 없이 보상이나 대가를 얻는 자리입니다. 선택하기 전에 ♥와 냥을 확인하세요. 원하지 않으면 [지나가기]를 선택해도 됩니다.",
 };
 function firstTip(key: string): string {
   if (!L || L.practice || meta.seen?.includes(key) || !FIRST_TIPS[key]) return "";
-  return `<div class="coach first" data-tipbox="${key}"><span class="cn">처음</span><div>${FIRST_TIPS[key]}</div><button class="pri" data-tip="${key}">알겠어요</button></div>`;
+  return `<div class="coach first" data-tipbox="${key}"><span class="cn">처음</span><div>${FIRST_TIPS[key]}</div><button class="pri" data-tip="${key}">확인</button></div>`;
 }
 
 /* ── 저장: 화면이 바뀔 때와 내 턴마다 ── */
@@ -328,15 +328,16 @@ const FAM: Record<string, string> = {
 const BF: Record<BuildFam, string> = { square: "제곱수", tri: "삼각수", fib: "피보나치", pow2: "2ⁿ", prime: "소수" };
 function costText(k: Cost | null): string {
   if (!k) return "비용 없음";
-  if (k.rule === "allNonPrime") return "소수 아닌 수 전부";
-  if (k.rule === "run3") return "연속한 수 3개";
-  if (k.rule === "twin") return "쌍둥이 소수 2개";
-  if (k.rule === "sameTwo") return "같은 수 2개";
+  if (k.rule === "allNonPrime") return "산판의 소수가 아닌 수 모두";
+  if (k.rule === "run3") return "산판의 연속한 수 3개";
+  if (k.rule === "twin") return "산판의 쌍둥이 소수 2개";
+  if (k.rule === "sameTwo") return "산판의 같은 수 2개";
   const [lo, hi] = costRange(k);
   const cnt = lo === hi ? `${lo}개` : lo <= 1 ? `최대 ${hi}개` : `${lo}~${hi}개`;
-  if (k.fam === "one") return `1을 ${cnt}`;
+  if (k.fam === "one") return `산판의 1 ${lo === hi && lo <= 4 ? ["", "한", "두", "세", "네"][lo] + " 개" : cnt}`;
+  if (k.fam === "enemy") return `적이 굴린 수 ${cnt}`;
   const rng = k.min !== undefined || k.max !== undefined ? `(${k.min ?? 1}~${k.max ?? ""})` : "";
-  return `${k.fam === "any" ? "아무 " : FAM[k.fam] + " "}수${rng} ${cnt}${k.rule === "zeck" ? " (이웃하지 않게)" : ""}`;
+  return `산판의 ${k.fam === "any" ? "수" : FAM[k.fam]}${rng} ${cnt}${k.rule === "zeck" ? " (서로 이웃하지 않게)" : ""}`;
 }
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/태워/g, "써서").replace(/태움/g, "없앰").replace(/태우는/g, "없애는");
 function effText(cost: Cost | null, text: string) {
@@ -406,16 +407,16 @@ function renderTitle() {
     <div class="trods">${rods(144, 24)}<span>144 = 2<sup>4</sup> · 3<sup>2</sup> <i>÷ 9</i> → 16</span></div>
     <div class="menu">
       ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.short ? "빠른 · " : ""}${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
-      <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
-      <div class="seg len"><button data-len="long" class="${meta.short ? "" : "on"}">긴 원정<small>3막 · 전투 20번쯤</small></button><button data-len="short" class="${meta.short ? "on" : ""}">빠른 원정<small>구역 3 + 최종 · 전투 7번쯤</small></button></div>
+      <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 출발"}</button>
+      <div class="seg len"><button data-len="long" class="${meta.short ? "" : "on"}">긴 원정<small>3막 · 전투 약 20회</small></button><button data-len="short" class="${meta.short ? "on" : ""}">빠른 원정<small>구역 3곳 + 최종 전투 · 전투 약 7회</small></button></div>
       <div class="seg diff">${DIFFICULTIES.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<span class="pips">${"<i></i>".repeat(d.hp)}</span><small>♥${d.hp}</small></button>`).join("")}</div>
       <div class="dtx">${diffText(meta.diff)}</div>
       <div class="bosses"><div class="bl">최종 우두머리</div>${FINAL_BOSSES.map((id, i) => {
         const open = i < meta.unlocked, e = LAB_BASE.enemies[id];
         const marks = DIFFICULTIES.filter((d) => meta.clears[d.id]?.includes(id)).map((d) => d.name).join("·")
-          + (DIFFICULTIES.some((d) => meta.quick?.[d.id]?.includes(id)) ? ` (빠른: ${DIFFICULTIES.filter((d) => meta.quick?.[d.id]?.includes(id)).map((d) => d.name).join("·")})` : "");
-        return open ? `<button class="bo${meta.boss === id ? " on" : ""}" data-boss="${id}">${lock(e.def, RED, "n")}<span><b>${e.name}</b><small>${marks ? `깬 난이도: ${marks}` : "아직 못 깸"}</small></span></button>`
-          : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞 우두머리를 깨면 열림</small></span></button>`;
+          + (DIFFICULTIES.some((d) => meta.quick?.[d.id]?.includes(id)) ? ` (빠른 원정: ${DIFFICULTIES.filter((d) => meta.quick?.[d.id]?.includes(id)).map((d) => d.name).join("·")})` : "");
+        return open ? `<button class="bo${meta.boss === id ? " on" : ""}" data-boss="${id}">${lock(e.def, RED, "n")}<span><b>${e.name}</b><small>${marks ? `깬 난이도: ${marks}` : "아직 완주 기록 없음"}</small></span></button>`
+          : `<button class="bo locked" disabled><span class="lk">🔒</span><span><b>???</b><small>앞선 우두머리를 쓰러뜨리면 열림</small></span></button>`;
       }).join("")}</div>
       <div class="seg"><button data-go="shop">상점<small>${cards.points}포인트</small></button><button data-go="coll">카드함 · 시작 덱<small>${cards.deck.length}장</small></button></div>
       <button class="wide" data-go="ach">🏅 도전 과제 <small>${cards.ach?.length ?? 0}/${CHALLENGES.length}</small></button>
@@ -424,7 +425,7 @@ function renderTitle() {
       <button class="wide ghost" data-go="mock">모의 전투 (테스트)</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
     </div>
-    <div class="lab">v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장<br>고유 강화 · 쓰러진 유닛은 그 전투에서 돌아오지 않음<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
+    <div class="lab">v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장<br>고유 강화 · 쓰러진 유닛은 해당 전투에서 돌아오지 않음<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
 }
 
 /* ═════════════ 구역 고르기 ═════════════ */
@@ -439,7 +440,7 @@ function towerHTML(): string {
 }
 const hudLite = (mid: string) =>
   `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small>${hpPips(L.hp, L.maxHp)}</span><span class="gold">${L.gold ?? 0}냥</span><span class="mid"><b>${mid}</b>v4 실험판</span>
-  <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>${relicBar(false)}`;
+  <button class="ghost" data-go="deck">덱 ${L.deck.length}장</button><button class="ghost" data-go="menu">☰</button></div>${relicBar(false)}`;
 
 function renderZonePick() {
   document.body.className = "";
@@ -448,10 +449,10 @@ function renderZonePick() {
     const enc = z.encounters[0];
     const ems = enc.map((id) => `<span class="em">${lock(c.enemies[id].def, RED, "n")}${c.enemies[id].name}</span>`).join("");
     return `<button class="door ${elite ? "elite" : ""}" data-zone="${i}"><span class="ic">${elite ? "☠" : "⚔"}<small>${elite ? "정예" : "구역"}</small></span>
-      <span class="bd"><span class="ttl">${z.name}${z.encounters.length > 1 ? ` <small>${z.encounters.length}전투</small>` : ""}</span><div class="ems">${ems}</div><div class="rw">${esc(z.text)}${elite ? " · <b>이기면 강화 2번 · 지휘력 +1</b>" : ""}</div></span></button>`;
+      <span class="bd"><span class="ttl">${z.name}${z.encounters.length > 1 ? ` <small>${z.encounters.length}전투</small>` : ""}</span><div class="ems">${ems}</div><div class="rw">${esc(z.text)}${elite ? " · <b>승리 시 강화 2회 · 지휘력 +1</b>" : ""}</div></span></button>`;
   };
   app.innerHTML = `${hudLite(`${L.act}막 · ${L.slot + 1}번째 구역`)}${towerHTML()}
-    <div class="h2">어디로 갈까</div><div class="sub2">큰 숫자는 적의 방어 수 · 구역을 끝내면 강화 1번</div>
+    <div class="h2">어디로 갈까?</div><div class="sub2">큰 수는 적의 방어 수입니다. 구역을 마치면 1회 강화할 수 있습니다.</div>
     ${L.opts.map((id, i) => (id[0] === "@" ? nodeDoor(id, i) : zoneHTML(zoneOf(id)!, i))).join("")}`;
   scrollTo(0, 0);
 }
@@ -502,15 +503,15 @@ function gimmickLines(id: string): string[] {
   const d = c.enemies[id];
   const out: string[] = [];
   const g = d.gimmick;
-  if (g?.kind === "growEvery") out.push(`<b>${g.every}턴마다</b> 방어 수 <b>×${g.mul}</b> (원래 값까지) — 그 전에 깎아 두세요`);
-  if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b> 방어 수 × 그 곱만큼 회복 (원래 값까지)`);
+  if (g?.kind === "growEvery") out.push(`<b>${g.every}턴마다</b> 방어 수 <b>×${g.mul}</b> (최대 방어 수까지 회복) — 그 전에 방어 수를 깎아 두세요`);
+  if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b>, 그 곱만큼 방어 수를 회복함 (최대 방어 수까지)`);
   if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
-  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목(✂)해 적 차례에 산판의 그 계열 수 <b>2개</b>를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")} 순서)`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목(✂). 적 차례에 그 계열의 산판 수 <b>2개</b>를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")} 순서)`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
   if (g?.kind === "mirror") out.push(`적 차례에 산판의 <b>두 자리 수 ${g.n}개를 뒤집음</b> (12 → 21, 10 → 1)`);
-  if (g?.kind === "summon") out.push(`<b>${g.every}턴마다</b> ${c.enemies[g.id].name}(${c.enemies[g.id].def})을 부름 (적 3마리까지)`);
-  if (d.minDiv) out.push(`<b>굴린 수 ${d.minDiv} 미만은 튕겨냄</b> — 산판으로 지은 수는 통함`);
-  if (g?.kind === "coin") out.push(`적 차례마다 <b>동전</b>: 앞면이면 방어 수 <b>×${g.mul}</b> (원래 값까지), 뒷면이면 <b>내 다음 턴 AP +1</b>`);
-  if (d.subtract) out.push(`<b>못 나누면 굴린 수만큼 뺌</b> — 1 이하가 되면 유닛이 쓰러짐`);
+  if (g?.kind === "summon") out.push(`<b>${g.every}턴마다</b> ${c.enemies[g.id].name}(${c.enemies[g.id].def})을 불러냄 (적 최대 3마리)`);
+  if (d.minDiv) out.push(`<b>굴린 수가 ${d.minDiv} 미만이면 튕겨냄</b> — 산판에서 지은 수는 통함`);
+  if (g?.kind === "coin") out.push(`적 차례마다 <b>동전</b> 던지기: 앞면이면 방어 수 <b>×${g.mul}</b> (최대 방어 수까지), 뒷면이면 <b>다음 턴 내 AP +1</b>`);
+  if (d.subtract) out.push(`<b>나누지 못하면 굴린 수만큼 방어 수를 깎음</b> — 1 이하가 되면 유닛이 쓰러짐`);
   return out;
 }
 const plain = (h: string) => h.replace(/<[^>]+>/g, "");
@@ -552,7 +553,7 @@ function schedulePopups() {
       if (ids.length) {
         openPop(`<div class="pk">⚠ 특수 능력</div>${ids.map((x) => { const d = c.enemies[x];
           return `<div class="pe"><div class="pn">${esc(d.name)} <small>${d.def}${fac(d.def) ? " = " + fac(d.def) : ""}</small></div><ul>${gimmickLines(x).map((t) => `<li>${t}</li>`).join("")}${d.rage ? `<li class="rg">🔥 ${esc(rageText(d.rage))}</li>` : ""}${d.hint ? `<li class="tp">💡 ${esc(d.hint)}</li>` : ""}</ul></div>`; }).join("")}
-          <button class="pri wide" data-pop="close">알겠어요</button>`, true);
+          <button class="pri wide" data-pop="close">확인</button>`, true);
         return;
       }
     }
@@ -584,19 +585,19 @@ function addLog(ev: V4Event[], fx = true) {
   for (const e of ev) {
     let t = "";
     switch (e.t) {
-      case "hit": t = e.v < 0 ? `<b>${uname(e.src)}</b> ${uname(e.target)}에서 ${-e.v} 뺌 → <b>${e.def}</b>` : `<b>${uname(e.src)}</b> ${e.v}로 ${uname(e.target)} 나눔 → <b>${e.def}</b>`; break;
-      case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)} ${e.v} 빗나감`; break;
+      case "hit": t = e.v < 0 ? `<b>${uname(e.src)}</b>이(가) ${uname(e.target)}의 방어 수를 ${-e.v} 깎음 → <b>${e.def}</b>` : `<b>${uname(e.src)}</b>이(가) ${e.v}로 ${uname(e.target)}을(를) 나눔 → <b>${e.def}</b>`; break;
+      case "miss": if (!e.src.startsWith("u")) t = `${uname(e.src)}의 ${e.v} 공격이 빗나감`; break;
       case "evade": t = `${uname(e.target)}이(가) ${e.v}를 피함 (배중률 포기)`; break;
-      case "kill": t = e.target.startsWith("u") && c.rules.fallen === "gone" ? `✝ 유닛 쓰러짐 — 이번 전투에서 돌아오지 않음` : `✖ 쓰러짐`; break;
-      case "commander": t = `<b class="hitc">지휘관 −${e.dmg}</b>`; break;
-      case "blocked": t = `방패가 ${e.v}를 막음`; break;
+      case "kill": t = e.target.startsWith("u") && c.rules.fallen === "gone" ? `✝ 유닛 쓰러짐 — 이번 전투에서는 돌아오지 않음` : `✖ 쓰러짐`; break;
+      case "commander": t = `<b class="hitc">지휘관 ♥ −${e.dmg}</b>`; break;
+      case "blocked": t = `방패가 ${e.v} 공격을 막음`; break;
       case "heal": t = `방어 수 → ${e.def}`; break;
       case "info": t = e.text; break;
-      case "coin": t = e.heads ? `🪙 앞면 — ${uname(e.src)} 방어 수 ×${e.mul}${e.same ? " (이미 원래 값)" : ` → ${e.def}`}` : `🪙 뒷면 — 다음 턴 AP +1`; break;
+      case "coin": t = e.heads ? `🪙 앞면 — ${uname(e.src)}의 방어 수 ×${e.mul}${e.same ? " (이미 최대 방어 수)" : ` → ${e.def}`}` : `🪙 뒷면 — 다음 턴 AP +1`; break;
       case "mirror": t = `🪞 ${uname(e.by)}: 산판의 ${e.from} → ${e.to}`; break;
-      case "summon": t = `📯 ${uname(e.src)}가 ${c.enemies[e.id].name}을(를) 부름`; break;
+      case "summon": t = `📯 ${uname(e.src)}가 ${c.enemies[e.id].name}을(를) 불러냄`; break;
       case "immune": t = `${uname(e.target)}: ${e.v}는 튕겨냄 (굴린 수 ${c.enemies[s.enemies.find((x) => x.uid === e.target)?.id ?? ""]?.minDiv ?? 6} 미만 면역)`; break;
-      case "grow": t = `${uname(e.target)} 방어 수 ×${e.mul} → <b>${e.def}</b>`; break;
+      case "grow": t = `${uname(e.target)}의 방어 수 ×${e.mul} → <b>${e.def}</b>`; break;
       case "eroll": t = `🎲 ${uname(e.src)} ${e.rage ? "분노 " : ""}${e.v}`; break;
       case "rage": t = `🔥 ${uname(e.src)} 분노!`; break;
       case "burn": if (e.by?.startsWith("e")) t = `${uname(e.by)}가 ${e.n}을 없앰`; break;
@@ -632,7 +633,7 @@ function payPossible(i: number): boolean {
   return payOptions(s, cast.k.cost, 3000).some((o) => want.every((j) => o.includes(j)));
 }
 function startCast(k: Castable, name: string, from: { spellUid?: number; unitUid?: string; strike?: boolean; free?: string }) {
-  if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 낼 수가 없어요: " + costText(k.cost));
+  if (k.cost && !payOptions(s, k.cost, 1).length) return toast("산판에 놓을 수 없는 수입니다: " + costText(k.cost));
   selRoll = null;
   selHand = null;
   inspect = null;
@@ -683,7 +684,7 @@ function afterBattle() {
       const gone = new Set(s.fallen.map((f) => f.uid - 1));
       const names = s.fallen.map((f) => c.units[f.id]?.name ?? f.id);
       L.deck = L.deck.filter((_, i) => !gone.has(i));
-      if (s.phase === "won") toast(`영구히 잃음: ${names.join(", ")}`);
+      if (s.phase === "won") toast(`영구히 이탈한 유닛: ${names.join(", ")}`);
     }
   }
   L.hp = Math.max(0, s.commander.hp);
@@ -751,12 +752,12 @@ function enemyTile(e: V4State["enemies"][number], av: number | undefined, st: St
     const ok = canDivide(c, e, av);
     cls += ok ? " hit" : " dim";
     const q = e.def / av;
-    bottom = ok ? `<div class="pv ${q === 1 ? "kill" : "ok"}">÷${av} → ${q}${q === 1 ? " 처치!" : ""}</div>` : `<div class="pv no">${av}로 안 나눠짐</div>`;
+    bottom = ok ? `<div class="pv ${q === 1 ? "kill" : "ok"}">÷${av} → ${q}${q === 1 ? " 처치!" : ""}</div>` : `<div class="pv no">${av}로 나누어지지 않음</div>`;
   } else {
     if (st === "enemy") cls += " can";
     if (rg) bottom = `<div class="intent rage">🔥 분노 · ${t ? c.units[t.id].name : "지휘관"}</div>`;
-    else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 −${enemyRollCount(c, e.id)}</div>`;
-    else if (t) { const p = hitChance(c, s, e, t); bottom = subtracts(c, e) ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 못 맞힘</div>`; }
+    else if (!s.field.length) bottom = `<div class="intent charge">▼ 지휘관 피해 −${enemyRollCount(c, e.id)}</div>`;
+    else if (t) { const p = hitChance(c, s, e, t); bottom = subtracts(c, e) ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${p > 0 ? `÷ ${Math.round(p * 100)}%` : "빼기"}</span></div>` : p > 0 ? `<div class="intent unit">🎯 ${c.units[t.id].name} <span class="pct">${Math.round(p * 100)}%</span></div>` : `<div class="intent safe">🎯 ${c.units[t.id].name} · 공격 실패</div>`; }
     else bottom = `<div class="intent safe">—</div>`;
   }
   const rolled = e.rolled?.length ? e.rolled.map((v, i) => `<span class="edie${i ? " rage" : ""}">${v}</span>`).join("") : "";
@@ -777,15 +778,15 @@ function unitTile(u: V4State["field"][number], st: Step | null): string {
     const sel = (selRoll && selRoll[0] === u.uid && selRoll[1] === i) || (cast?.ch.roll?.[0] === u.uid && cast.ch.roll[1] === i);
     rolls += `<button class="${sel ? "sel" : ""}" data-r="${u.uid}:${i}">${p.v}</button>`;
   });
-  if (!u.pending.length) rolls = `<span class="spent">공격 끝</span>`;
+  if (!u.pending.length) rolls = `<span class="spent">공격 완료</span>`;
   const risk = unitRisk(u.uid);
   const sub = s.enemies.some((e) => subtracts(c, e) && enemyTarget(c, s, e)?.uid === u.uid);
   const kr = sub ? unitKillRisk(u.uid) : null;
-  const bottom = sub ? (kr === null ? `<div class="intent safe">안전</div>` : `<div class="intent ${kr > 0 ? "risk" : "aim"}">🎯 ${kr > 0 ? `쓰러짐 <span class="pct">${Math.round(kr * 100)}%</span>` : "노림"}</div>`)
-    : risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">노림 · 못 맞힘</div>`;
+  const bottom = sub ? (kr === null ? `<div class="intent safe">안전</div>` : `<div class="intent ${kr > 0 ? "risk" : "aim"}">🎯 ${kr > 0 ? `쓰러질 확률 <span class="pct">${Math.round(kr * 100)}%</span>` : "표적"}</div>`)
+    : risk === null ? `<div class="intent safe">안전</div>` : risk > 0 ? `<div class="intent risk">🎯 피격 확률 <span class="pct">${Math.round(risk * 100)}%</span></div>` : `<div class="intent safe">표적 · 공격 실패</div>`;
   return `<div class="${cls}" data-u="${u.uid}"><div class="nm">${d.name}</div>${lock(u.def, GOLD)}<div class="fac">${fac(u.def) ? "= " + fac(u.def) : "&nbsp;"}</div>
     <div class="rolls">${rolls}</div>
-    <div class="acts"><b class="${sready ? "on" : "off"}">⚡일격</b>${d.skill ? `<b class="${kready ? "sk" : "off"}">⚙기술</b>` : ""}</div>${bottom}</div>`;
+    <div class="acts"><b class="${sready ? "on" : "off"}">⚡일격</b>${d.skill ? `<b class="${kready ? "sk" : "off"}">⚙ 기술</b>` : ""}</div>${bottom}</div>`;
 }
 
 function miniCard(id: string, uid: number): string {
@@ -800,7 +801,7 @@ function miniCard(id: string, uid: number): string {
   const sp = c.spells[id];
   const off = (!!sp.cost && !payOptions(s, sp.cost, 1).length) || (sp.oncePerTurn && s.once.includes(sp.id));
   return `<div class="mc spell${sel}${off ? " off" : ""}" style="--rc:${ROLE_COLOR[sp.role] ?? "#888"}" data-h="${uid}"><div class="kind">${sp.role}</div>
-    <div class="glyph">${spellIcon(sp.id, sp.role)}</div><div class="nm">${sp.name}</div><div class="pay${sp.cost ? "" : " free"}">${sp.cost ? costText(sp.cost) : "비용 없음"}</div></div>`;
+    <div class="glyph">${spellIcon(sp.id, sp.role)}</div><div class="nm">${sp.name}</div><div class="pay${sp.cost ? "" : " free"}">${sp.cost ? costText(sp.cost).replace(/^산판의 /, "") : "비용 없음"}</div></div>`;
 }
 
 /** 카드 전문 (보상·살펴보기) */
@@ -812,27 +813,27 @@ function cardBody(id: string, def?: number, cmd = false): string {
       <div class="ln">방어 <b>${def ?? u.def}</b>${fac(def ?? u.def) ? ` = ${fac(def ?? u.def)}` : ""} · 주사위 ${u.diceLabel} → <b>${faces(u.dice).join(" · ")}</b></div>
       <div class="ln"><span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}</div>
       ${u.skill ? `<div class="ln"><span class="k sk">기술 AP${u.skillAp ?? 1}</span>${effText(u.skill.cost, u.skillText!)}</div>` : ""}
-      ${u.passiveText ? `<div class="ln"><span class="k pa">항상</span>${esc(u.passiveText)}</div>` : ""}`;
+      ${u.passiveText ? `<div class="ln"><span class="k pa">상시 능력 </span>${esc(u.passiveText)}</div>` : ""}`;
   }
   const sp = c.spells[id];
-  return `<h3>${sp.name}<span class="sub">주문 · ${sp.role}</span></h3><div class="ln"><span class="payline${sp.cost ? "" : " free"}">${sp.cost ? "재료: " + costText(sp.cost) : "비용 없음"}</span></div><div class="ln">${esc(sp.text)}</div>`;
+  return `<h3>${sp.name}<span class="sub">주문 · ${sp.role}</span></h3><div class="ln"><span class="payline${sp.cost ? "" : " free"}">${sp.cost ? "재료 " + costText(sp.cost) : "비용 없음"}</span></div><div class="ln">${esc(sp.text)}</div>`;
 }
 
 function hint(): string {
   const units = s.hand.filter((h) => c.units[h.id] && !s.deployed?.includes(h.uid));
-  if (!s.field.length) return units.length ? "진영이 비었어요! 아래 <b>유닛 카드</b>를 눌러 출격하세요. 비어 있으면 <b>지휘관</b>이 맞아요." : "진영이 비었어요. 다음 턴까지 버티세요 (<b>턴 종료</b>).";
+  if (!s.field.length) return units.length ? "아군 진영이 비어 있습니다. 아래 <b>유닛 카드</b>를 눌러 출격하세요. 진영이 비어 있으면 <b>지휘관</b>이 공격받습니다." : "아군 진영이 비어 있습니다. 다음 턴까지 버텨야 합니다. (<b>턴 종료</b>)";
   const vals = s.field.flatMap((u) => u.pending.map((p) => p.v));
-  if (vals.some((v) => v > 1 && s.enemies.some((e) => canDivide(c, e, v)))) return "내 유닛의 <b>상아색 숫자</b>(굴린 수)를 누르고 <b>적</b>을 누르세요. 나눠떨어지면 나눠져요.";
-  if (s.field.length < c.rules.fieldSize && units.length) return "빈 칸이 있어요. <b>유닛 카드</b>로 더 출격할 수 있어요.";
-  return "굴린 수로는 더 못 나눠요. 유닛을 눌러 <b>일격</b>(산판의 수로 공격)을 쓰거나 <b>턴 종료</b>.";
+  if (vals.some((v) => v > 1 && s.enemies.some((e) => canDivide(c, e, v)))) return "<b>상아색 숫자</b>(굴린 수)를 누른 다음 <b>적</b>을 누르세요. 나누어떨어지면 공격이 적중합니다.";
+  if (s.field.length < c.rules.fieldSize && units.length) return "빈 진영 칸이 있습니다. <b>유닛 카드</b>를 눌러 더 출격시킬 수 있습니다.";
+  return "굴린 수로는 더 나눌 수 없습니다. 유닛의 <b>[일격]</b>으로 산판의 수를 사용하거나 <b>턴을 마치세요</b>.";
 }
 
 function inspectorHTML(st: Step | null): string {
-  if (s.phase !== "player") return `<div class="insp-p"><div class="q">전투 끝</div></div>`;
+  if (s.phase !== "player") return `<div class="insp-p"><div class="q">전투 종료</div></div>`;
   if (cast) return `<div class="insp-p prompt">${promptHTML(st)}</div>`;
   if (selRoll) {
     const v = attackValue();
-    return `<div class="insp-p prompt"><div class="q"><b>${v}</b>로 나눌 적을 누르세요 · 비취색 테두리가 나눠떨어지는 적</div><div class="opts"><button class="ghost" data-pc="cancel">취소</button></div></div>`;
+    return `<div class="insp-p prompt"><div class="q"><b>${v}</b>로 나눌 적을 누르세요. 비취색 테두리가 적중 가능한 적입니다.</div><div class="opts"><button class="ghost" data-pc="cancel">취소</button></div></div>`;
   }
   if (selHand !== null) {
     const card = s.hand.find((h) => h.uid === selHand);
@@ -840,11 +841,11 @@ function inspectorHTML(st: Step | null): string {
       const u = c.units[card.id];
       let btn: string;
       if (u) {
-        const why = s.field.length >= c.rules.fieldSize ? "진영이 가득 참" : s.deployed?.includes(card.uid) ? "이번 턴엔 다시 출격 불가" : "";
+        const why = s.field.length >= c.rules.fieldSize ? "진영이 가득 참" : s.deployed?.includes(card.uid) ? "이번 턴에는 더 출격할 수 없음" : "";
         btn = `<button class="pri" data-do="deploy" ${why ? "disabled" : ""}>${why || "출격"}</button>`;
       } else {
         const sp = c.spells[card.id];
-        const why = sp.oncePerTurn && s.once.includes(sp.id) ? "턴당 1회" : sp.cost && !payOptions(s, sp.cost, 1).length ? "산판에 재료 없음" : "";
+        const why = sp.oncePerTurn && s.once.includes(sp.id) ? "턴당 1회" : sp.cost && !payOptions(s, sp.cost, 1).length ? "산판에 쓸 재료가 없음" : "";
         btn = `<button class="pri" data-do="cast" ${why ? "disabled" : ""}>${why || "사용"}</button>`;
       }
       return `<div class="insp-p ${u ? "card" : "spell"}">${cardBody(card.id, card.def)}<div class="row">${btn}<button class="ghost" data-pc="cancel">닫기</button></div></div>`;
@@ -865,13 +866,13 @@ function inspectorHTML(st: Step | null): string {
     const rg = rageReady(c, s, ie);
     return `<div class="insp-p enemy"><h3>${d.name}<span class="sub">${d.tier === "elite" ? "정예 · " : d.tier === "boss" ? "우두머리 · " : ""}방어 ${ie.def}/${ie.maxDef}${fac(ie.def) ? " = " + fac(ie.def) : ""}</span></h3>
       <div class="ln">주사위 ${d.diceLabel} → <b>${faces(d.dice).join(" · ")}</b></div>
-      ${gimmickLines(ie.id).map((t) => `<div class="ln"><span class="k gm">특수</span>${t}</div>`).join("")}
-      ${d.hint ? `<div class="ln"><span class="k tp">팁</span>${esc(d.hint)}</div>` : ""}
+      ${gimmickLines(ie.id).map((t) => `<div class="ln"><span class="k gm">특수 능력</span>${t}</div>`).join("")}
+      ${d.hint ? `<div class="ln"><span class="k tp">공략 팁</span>${esc(d.hint)}</div>` : ""}
       ${d.rage ? `<div class="ln"><span class="k rg">분노</span>${esc(rageText(d.rage).replace(/^분노: /, ""))}${rg ? ` · <b class="hitc">이번 적 차례!</b> 분노 주사위 ${faces(rageDice(c, s, ie) ?? "[1]").join("·")}` : ""}</div>` : ""}
-      ${bf ? `<div class="ln"><span class="k gm">지목</span>이번 턴 끝에 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
+      ${bf ? `<div class="ln"><span class="k gm">지목: </span>이번 턴 종료 시 산판의 ${BF[bf]} 2개를 없앰</div>` : ""}
       <div class="row"><button class="ghost" data-pc="cancel">닫기</button></div></div>`;
   }
-  return `<div class="insp-p"><div class="q">${hint()}</div><div class="hint" style="margin-top:4px">적·유닛을 누르면 자세히 · 유닛을 누르면 일격/기술</div></div>`;
+  return `<div class="insp-p"><div class="q">${hint()}</div><div class="hint" style="margin-top:4px">적이나 유닛을 누르면 자세히 볼 수 있습니다. 유닛을 누르면 일격과 기술을 사용할 수 있습니다.</div></div>`;
 }
 
 function promptHTML(st: Step | null): string {
@@ -923,8 +924,8 @@ function render() {
   const apDots = Array.from({ length: c.rules.ap.max }, (_, i) => `<i class="${i < s.ap ? "on" : ""}"></i>`).join("");
   const cmd = commanderThreat();
   const lethal = cmd >= s.commander.hp && cmd > 0;
-  const badge = cmd ? `<span class="threat${lethal ? " lethal" : ""}">${lethal ? "☠ 치명 " : "지휘관 "}−${cmd}</span>` : `<span class="threat zero">진영이 막는 중</span>`;
-  const ribbon = kind === "elite" ? `<div class="ribbon elite">精銳 · 정 예</div>` : kind === "boss" ? `<div class="ribbon boss">首 · 우 두 머 리</div>` : "";
+  const badge = cmd ? `<span class="threat${lethal ? " lethal" : ""}">${lethal ? "☠ 치명 " : "지휘관 "}−${cmd}</span>` : `<span class="threat zero">아군이 대신 막는 중</span>`;
+  const ribbon = kind === "elite" ? `<div class="ribbon elite">정예</div>` : kind === "boss" ? `<div class="ribbon boss">우두머리</div>` : "";
   // 산판
   let board = "";
   for (let i = 0; i < c.rules.boardSize; i++) {
@@ -946,7 +947,7 @@ function render() {
   ${relicBar(true)}${ribbon}
   <div class="zone en">적 진영</div>
   <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => enemyTile(e, av, st)).join("")}</div>
-  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문·일격의 재료 · 붉은 수는 적이 굴림</small></span><div class="board" data-anim style="grid-template-columns:repeat(${c.rules.boardSize > 10 ? Math.ceil(c.rules.boardSize / 2) : c.rules.boardSize},1fr)">${board}</div></div>
+  <div class="rail"><span class="lbl">산판 ${s.board.length}/${c.rules.boardSize} <small>· 주문과 일격의 재료 · 붉은 수는 적이 굴린 수</small></span><div class="board" data-anim style="grid-template-columns:repeat(${c.rules.boardSize > 10 ? Math.ceil(c.rules.boardSize / 2) : c.rules.boardSize},1fr)">${board}</div></div>
   <div class="last">${log.length ? log[log.length - 1] : "&nbsp;"}</div>
   <div class="zone me" style="justify-content:space-between">내 진영 ${s.field.length}/${c.rules.fieldSize}<span class="ap">AP ${apDots}</span></div>
   <div class="field">${s.field.map((u) => unitTile(u, st)).join("")}${'<div class="slot">빈 칸</div>'.repeat(Math.max(0, c.rules.fieldSize - s.field.length))}</div>
@@ -981,12 +982,12 @@ function battleClick(el: HTMLElement) {
   if (d.pick && cast) { cast.ch.pick = +d.pick; return advance(); }
   if (d.b !== undefined) {
     const i = +d.b;
-    if (!cast) { const n = s.board[i]?.n; if (n) toast(`${n}${fac(n) ? " = " + fac(n) : ""} · ${BUILD_FAMS.filter((f) => inFam(f, n)).map((f) => BF[f]).join("·") || "특별한 계열 없음"}`); return; }
+    if (!cast) { const n = s.board[i]?.n; if (n) toast(`${n}${fac(n) ? " = " + fac(n) : ""} · ${BUILD_FAMS.filter((f) => inFam(f, n)).map((f) => BF[f]).join("·") || "해당 계열의 수가 없음"}`); return; }
     if (st === "pay") {
       if (cast.k.cost?.rule === "allNonPrime") return;
       if (cast.pay.includes(i)) cast.pay = cast.pay.filter((x) => x !== i);
       else if (payPossible(i)) cast.pay.push(i);
-      else return toast("이 수는 재료로 못 써요");
+      else return toast("이 수는 재료로 사용할 수 없음");
       return advance();
     }
     if (st === "x" && !cast.pay.includes(i)) { cast.ch.x = s.board[i].id; return advance(); }
@@ -1042,7 +1043,7 @@ function battleClick(el: HTMLElement) {
   if (d.do === "deploy" || d.do === "cast") return selHand !== null ? useHand(selHand) : undefined;
   if (d.do === "auto") {
     const plan = planAttacks(s, c);
-    if (!plan.length) return toast("나눠떨어지는 공격이 없어요");
+    if (!plan.length) return toast("적중 가능한 공격이 없음");
     for (const [uid, v, eid] of plan) {
       const u = s.field.find((x) => x.uid === uid);
       const pi = u ? u.pending.findIndex((p) => p.v === v) : -1;
@@ -1084,7 +1085,7 @@ function useHand(uid: number) {
   if (!card) return;
   if (c.units[card.id]) {
     const r = summon(c, s, uid);
-    if (typeof r === "string") return toast(r === "진영이 가득 참" ? "진영이 가득 찼어요. 유닛을 퇴각시키세요" : r);
+    if (typeof r === "string") return toast(r === "진영이 가득 참" ? "진영이 가득 찼습니다. 유닛을 퇴각시키세요." : r);
     sfx("deploy");
     addLog(r);
     selHand = null;
@@ -1106,7 +1107,7 @@ function renderReward() {
   const draw = () => {
     app.innerHTML = `${hudLite(encName)}<div class="h2" style="margin-top:14px">${title}</div><div class="sub2">카드 1장을 골라 덱에 넣으세요${(L.rpk ?? 1) > 1 ? ` (${L.rpk}장 더)` : ""} · 지휘력 ${used}/${L.command}</div>
       ${opts.map((id, i) => `<button class="fc ${c.units[id] ? "unit" : "spell"}${pick === i ? " picked" : ""}" style="--rc:${c.spells[id] ? ROLE_COLOR[c.spells[id].role] : ""}" data-pick-r="${i}" ${over(id) ? "disabled" : ""}>${over(id) ? `<span class="overc">지휘력 부족</span>` : ""}<div class="l">${c.units[id] ? lock(c.units[id].def, GOLD, "n") + `<span class="die">${c.units[id].diceLabel}</span>${cmdPlate(c.units[id].cost)}` : `<div class="glyph">${spellIcon(id, c.spells[id].role, 46)}</div><span class="die" style="color:${ROLE_COLOR[c.spells[id].role]}">${c.spells[id].role}</span>`}</div><div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0">${cardBody(id, undefined, true)}</div></button>`).join("")}
-      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 넣기`}</button>
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${c.units[opts[pick]]?.name ?? c.spells[opts[pick]].name}」 덱에 넣기`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
   rewardHandler = (el) => {
@@ -1139,7 +1140,7 @@ function renderUpgrade(title: string, sub: string, done: () => void) {
         return `<button class="fc unit upg${pick === k ? " picked" : ""}" data-pick-u="${k}"><div class="l">${lock(u.def, GOLD, "n")}<span class="die">${u.diceLabel}</span></div>
           <div class="r insp-p" style="border:none;background:none;padding:0;min-height:0;margin:0"><h3>${u.name} → ${nx.name} ${stars(nx.lv ?? 0, maxLv(id))}</h3>
           ${u.diceLabel !== nx.diceLabel ? `<div class="ln now">주사위 ${u.diceLabel} → <b>${nx.diceLabel}</b></div>` : ""}<div class="ln was">${strikeLn(id)}</div><div class="ln now">▼ ${strikeLn(nx.id)}</div></div></button>`; }).join("")}
-      <button class="pri wide" data-up ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "유닛을 고르세요" : `「${c.units[L.deck[ix[pick]]].name}」 강화`}</button>
+      <button class="pri wide" data-up ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "강화할 유닛을 고르세요" : `「${c.units[L.deck[ix[pick]]].name}」 강화`}</button>
       <button class="ghost wide" data-skip>건너뛰기</button>`;
   };
   rewardHandler = (el) => {
@@ -1159,8 +1160,8 @@ let rewardHandler: ((el: HTMLElement) => void) | null = null;
 
 function nodeDoor(id: string, i: number) {
   return id === "@shop"
-    ? `<button class="door rest" data-zone="${i}"><span class="ic">🛒<small>상점</small></span><span class="bd"><span class="ttl">떠돌이 상점</span><div class="rw">냥으로 카드·강화·회복을 사거나 카드를 뺀다 · 전투 없음 (강화 보상도 없음)</div></span></button>`
-    : `<button class="door rest" data-zone="${i}"><span class="ic">❓<small>사건</small></span><span class="bd"><span class="ttl">갈림길</span><div class="rw">무슨 일이 생길지 모른다 · 전투 없음 (강화 보상도 없음)</div></span></button>`;
+    ? `<button class="door rest" data-zone="${i}"><span class="ic">🛒 <small>상점</small></span><span class="bd"><span class="ttl">떠돌이 상점</span><div class="rw">전투 없이 냥으로 카드·강화·회복을 사고 카드를 덱에서 뺄 수 있습니다. 강화 보상은 없습니다.</div></span></button>`
+    : `<button class="door rest" data-zone="${i}"><span class="ic">❓ <small>사건</small></span><span class="bd"><span class="ttl">갈림길</span><div class="rw">무슨 일이 기다릴지 모릅니다. 전투는 없습니다.</div></span></button>`;
 }
 function enterNode(t: "shop" | "event") {
   L.zone = undefined;
@@ -1200,15 +1201,15 @@ function renderShopNode() {
   const used = unitCostSum(c, L.deck);
   const btn = (key: string, price: number, label: string, ok = true) => {
     const done = n.did.includes(key);
-    return `<button class="wide" data-buy-s="${key}" ${done || g < price || !ok ? "disabled" : ""}>${label} · ${done ? "삼" : `${price}냥`}</button>`;
+    return `<button class="wide" data-buy-s="${key}" ${done || g < price || !ok ? "disabled" : ""}>${label} · ${done ? "구입 완료" : `${price}냥`}</button>`;
   };
   app.innerHTML = `${hudLite(`${L.act}막 · 상점`)}${towerHTML()}${firstTip("shop")}
-    <div class="h2">떠돌이 상점</div><div class="sub2">가진 냥 <b>${g}</b> · 카드는 한 장씩, 나머지는 한 번씩 · 지휘력 ${used}/${L.command}</div>
+    <div class="h2">떠돌이 상점</div><div class="sub2">보유 냥 <b>${g}</b> · 카드는 종류마다 한 장씩, 나머지는 한 번씩 살 수 있습니다 · 지휘력 ${used}/${L.command}</div>
     ${n.stock.map((id, i) => { const sold = n.sold.includes(i), over = !!c.units[id] && used + c.units[id].cost > L.command, p = unitPrice(id);
-      return `<button class="${cardCls(id)}" style="${cardRc(id)}" data-buy-s="c${i}" ${sold || over || g < p ? "disabled" : ""}><span class="overc price">${sold ? "팔림" : over ? "지휘력 부족" : `${p}냥`}</span>${cardFace(id)}</button>`; }).join("")}
-    ${n.relic ? relicCard(n.relic, `data-buy-s="relic" ${n.did.includes("relic") || g < relicPrice(n.relic) ? "disabled" : ""}`, false, `<span class="overc price">${n.did.includes("relic") ? "팔림" : `${relicPrice(n.relic)}냥`}</span>`) : ""}
-    ${btn("remove", pr(SHOP.remove), "카드 1장 빼기", L.deck.length > DECK_MIN)}
-    ${btn("upgrade", pr(SHOP.upgrade), "강화 1번", upgradable(c, L.deck).length > 0)}
+      return `<button class="${cardCls(id)}" style="${cardRc(id)}" data-buy-s="c${i}" ${sold || over || g < p ? "disabled" : ""}><span class="overc price">${sold ? "품절" : over ? "지휘력 부족" : `${p}냥`}</span>${cardFace(id)}</button>`; }).join("")}
+    ${n.relic ? relicCard(n.relic, `data-buy-s="relic" ${n.did.includes("relic") || g < relicPrice(n.relic) ? "disabled" : ""}`, false, `<span class="overc price">${n.did.includes("relic") ? "품절" : `${relicPrice(n.relic)}냥`}</span>`) : ""}
+    ${btn("remove", pr(SHOP.remove), "카드 1장 제거", L.deck.length > DECK_MIN)}
+    ${btn("upgrade", pr(SHOP.upgrade), "강화 1회", upgradable(c, L.deck).length > 0)}
     ${btn("heal", pr(SHOP.heal), `♥${SHOP.healHp} 회복`, L.hp < L.maxHp)}
     <button class="pri wide" data-leave>떠나기</button>`;
 }
@@ -1220,7 +1221,7 @@ function buyShop(key: string) {
   if (key[0] === "c") {
     const i = +key.slice(1), id = n.stock[i];
     if (n.sold.includes(i) || !pay(unitPrice(id))) return;
-    n.sold.push(i); L.deck.push(id); toast(`「${cardName(id)}」 덱에 넣음`);
+    n.sold.push(i); L.deck.push(id); toast(`「${cardName(id)}」을(를) 덱에 넣음`);
     return back();
   }
   if (n.did.includes(key)) return;
@@ -1233,14 +1234,14 @@ function buyShop(key: string) {
   }
   if (key === "remove") { if (!pay(pr(SHOP.remove))) return; n.did.push(key); saveLab(); return renderRemove(1, back); }
 }
-/** 덱에서 n장 빼기 (최소 장수는 지킨다) */
+/** 덱에서 n장 제거 (최소 장수는 지킨다) */
 function renderRemove(n: number, done: () => void) {
   let pick = -1;
   const draw = () => {
     const can = L.deck.length > DECK_MIN;
-    app.innerHTML = `${hudLite("카드 빼기")}<div class="h2" style="margin-top:14px">카드 빼기</div><div class="sub2">덱에서 뺄 카드를 고르세요${n > 1 ? ` (${n}장 남음)` : ""} · 덱 ${L.deck.length}장 (최소 ${DECK_MIN})</div>
+    app.innerHTML = `${hudLite("카드 제거")}<div class="h2" style="margin-top:14px">카드 제거</div><div class="sub2">덱에서 뺄 제거할 카드를 고르세요${n > 1 ? ` (${n}장 남음)` : ""} · 덱 ${L.deck.length}장 (최소 ${DECK_MIN})</div>
       ${L.deck.map((id, i) => `<button class="${cardCls(id)}${pick === i ? " picked" : ""}" style="${cardRc(id)}" data-pick-r="${i}" ${can ? "" : "disabled"}>${cardFace(id)}</button>`).join("")}
-      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${cardName(L.deck[pick])}」 빼기`}</button>
+      <button class="pri wide" data-take ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${cardName(L.deck[pick])}」 제거`}</button>
       <button class="ghost wide" data-skip>그만두기</button>`;
   };
   rewardHandler = (el) => {
@@ -1265,7 +1266,7 @@ function renderEvent() {
       const ok = afford(ch.cost) && (!ch.gain.axiom || left);
       const k = ch.cost ?? {};
       const chip = k.hp ? `<span class="evc hp">♥${k.hp}</span>` : k.gold ? `<span class="evc gold">${k.gold}냥</span>` : `<span class="evc free">무료</span>`;
-      const why = ok ? "" : `<small>${(L.gold ?? 0) < (k.gold ?? 0) ? "냥이 모자라요" : L.hp <= (k.hp ?? 0) ? "♥가 모자라요" : "버릴 공리가 없어요"}</small>`;
+      const why = ok ? "" : `<small>${(L.gold ?? 0) < (k.gold ?? 0) ? "냥이 부족합니다" : L.hp <= (k.hp ?? 0) ? "♥가 부족합니다" : "포기할 공리가 없습니다"}</small>`;
       return `<button class="evch" data-evc="${i}" ${ok ? "" : "disabled"}>${chip}<span class="evl">${ch.label}${why}</span></button>`;
     }).join("")}</div>
     <button class="ghost wide" data-leave>지나가기</button>`;
@@ -1288,7 +1289,7 @@ function applyGain(g: Gain) {
     if (nextFloat(L.rng) < g.gamble.chance) { toast("성공!"); sfx("win"); return applyGain(g.gamble.win); }
     sfx("lose");
     if (g.gamble.lose === "fight") {
-      toast("졌다! 노름꾼이 덤벼든다");
+      toast("패배! 노름꾼이 달려든다.");
       L.node = undefined;
       const id = `gambler${Math.min(L.act, 3)}`;
       return startBattle([id], "elite", `${L.act}막 · ☠ ${c.enemies[id].name}`);
@@ -1326,11 +1327,11 @@ function renderAxioms() {
   const d = diffOf(meta.diff), w = axiomWeight(meta.axioms), mw = minWeightOf(meta.diff), ok = w >= mw;
   const y = scrollY;
   app.innerHTML = `<div class="h2" style="margin-top:14px">공리 포기</div>
-    <div class="sub2">${meta.short ? "빠른 원정 · " : ""}${d.name}: 무게 <b>${mw}</b> 이상 포기해야 출발 · 포기한 무게마다 포인트 +${WEIGHT_BONUS * 100}%</div>
+    <div class="sub2">${meta.short ? "빠른 원정 · " : ""}${d.name}: 무게 <b>${mw}</b> 이상 포기해야 출발할 수 있습니다 · 포기한 무게마다 포인트 +${WEIGHT_BONUS * 100}%</div>
     <div class="axbar ${ok ? "ok" : ""}">포기한 무게 <b>${w}</b> / ${mw} · 포인트 ×${(1 + w * WEIGHT_BONUS).toFixed(2)}</div>
     ${AXIOMS.map((a) => { const on = meta.axioms.includes(a.id);
       return `<button class="ax${on ? " on" : ""}" data-ax="${a.id}"><span class="aw">${"●".repeat(a.weight)}</span><span class="ab"><b>${a.name}</b><small>${on ? `<s>${a.keep}</s><br>✖ ${a.lose}` : a.keep}</small></span></button>`; }).join("")}
-    <button class="pri wide" data-go="depart" ${ok ? "" : "disabled"}>${ok ? "출발" : `무게 ${mw - w} 더 포기해야 해요`}</button>
+    <button class="pri wide" data-go="depart" ${ok ? "" : "disabled"}>${ok ? "출발" : `무게 ${mw - w}만큼 더 포기해야 합니다.`}</button>
     <button class="ghost wide" data-go="title">타이틀</button>`;
   scrollTo(0, y);
 }
@@ -1356,17 +1357,17 @@ function renderShop() {
     return anim ? `<div class="gacha g${LAB_BASE.units[id] ? rarity(LAB_BASE, id) + 1 : 0}" style="--d:${(i * 0.55).toFixed(2)}s"><div class="gfront">${t}</div><div class="gback"><span>算</span></div></div>` : t;
   };
   app.innerHTML = `<div class="h2" style="margin-top:14px">상점</div>
-    <div class="axbar ok">보유 포인트 <b>${cards.points}</b> · 최고 ${cards.best} · 원정 ${cards.runs}회 (완주 ${cards.wins})</div>
+    <div class="axbar ok">보유 포인트 <b>${cards.points}</b> · 최고 기록 ${cards.best} · 원정 ${cards.runs}회 (완주 ${cards.wins})</div>
     <div class="bl2">유닛 뽑기 · 1기 ${UNIT_PRICE}포인트</div>
-    <div class="sub2" style="margin:0 0 6px">희귀도 보통 70% · 고급 24% · 희귀 6% · 계열을 고르고 포인트를 더 내면 그 계열 쪽으로 밀 수 있어요<br>같은 유닛은 ${UNIT_CAP}장, 같은 주문은 ${SPELL_CAP}장까지 · 한 계열 유닛이 모두 한도에 닿으면 그 계열 한도가 초기화돼요</div>
+    <div class="sub2" style="margin:0 0 6px">희귀도 보통 70% · 고급 24% · 희귀 6% · 계열을 고르고 포인트를 더 내면 해당 계열이 나올 확률이 높아집니다<br>같은 유닛은 ${UNIT_CAP}장, 같은 주문은 ${SPELL_CAP}장까지<br>한 계열 유닛이 모두 한도에 도달하면 그 계열의 한도가 초기화됩니다.</div>
     <div class="seg fam"><button data-pf="" class="${pullFam ? "" : "on"}">무작위</button>${UNIT_FAMS.map((f) => `<button data-pf="${f}" class="${pullFam === f ? "on" : ""}">${f}<small>남은 ${famN(f)}/${famIds(f).length}종</small></button>`).join("")}</div>
     ${pullFam ? `<div class="seg">${FAM_PUSH.map((x, i) => `<button data-pp="${i}" class="${pullPush === i ? "on" : ""}">+${x.cost} · ${pullFam} ${Math.round(x.p * 100)}%</button>`).join("")}</div>` : ""}
     <button class="pri wide" data-pull ${cards.points >= pp ? "" : "disabled"}>유닛 뽑기 (${pp})${pullFam ? ` · ${pullFam} ${Math.round(FAM_PUSH[pullPush].p * 100)}%` : ""}</button>
     <div class="bl2">카드 팩 · ${PACK_SIZE}장 ${PACK_PRICE}포인트</div>
-    <div class="sub2" style="margin:0 0 6px">대부분 주문 · 한 장마다 ${Math.round(PACK_UNIT * 100)}% 확률로 유닛</div>
+    <div class="sub2" style="margin:0 0 6px">대부분 주문 · 카드마다 ${Math.round(PACK_UNIT * 100)}% 확률로 유닛 포함</div>
     <button class="wide" data-buy ${cards.points >= PACK_PRICE ? "" : "disabled"}>카드 팩 사기 (${PACK_PRICE})</button>
-    ${lastPack.length ? `<div class="bl2">방금 나온 카드</div><div class="gachas">${lastPack.map(tile).join("")}</div>` : ""}
-    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-testpts>테스트: 포인트 +${TEST_PTS}</button><button class="ghost wide" data-testreset>${resetArmed ? "한 번 더 누르면 카드함 리셋" : "테스트: 카드함 리셋"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
+    ${lastPack.length ? `<div class="bl2">새로 얻은 카드</div><div class="gachas">${lastPack.map(tile).join("")}</div>` : ""}
+    <button class="wide" data-go="coll">카드함 · 시작 덱</button><button class="ghost wide" data-testpts>테스트: 포인트 +${TEST_PTS}</button><button class="ghost wide" data-testreset>${resetArmed ? "한 번 더 누르면 카드함 초기화" : "테스트: 카드함 초기화"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
   if (anim) {
     const el = app.querySelector(".gachas");
     if (el) el.scrollIntoView({ block: "center" });
@@ -1416,10 +1417,10 @@ function renderCollection() {
     : `<button disabled>🔒 덱 ${i + 1}<small>${SLOT_PRICE[i]}P</small></button>`).join("")}</div>`;
   app.innerHTML = `<div class="h2" style="margin-top:14px">카드함 · 시작 덱</div>
     <div class="seg"><button data-cm="deck" class="${trade ? "" : "on"}">덱 편집</button><button data-cm="trade" class="${trade ? "on" : ""}">골라 사기 · 분해<small>${cards.points}P</small></button></div>
-    ${trade ? `<div class="sub2">가진 카드를 한 장 더 사거나(한도까지), 남는 카드를 포인트로 바꿔요.<br>한 장 더: 주문 ${COPY_SPELL} · 유닛 ${COPY_UNIT.join("/")} (보통/고급/희귀)<br>분해: 주문 +${SCRAP_SPELL} · 유닛 +${SCRAP_UNIT.join("/")} · 덱 칸에 넣은 장수와 기본 카드는 남아요</div>`
-    : `${slots}<div class="axbar ${prob ? "" : "ok"}">덱 <b>${cards.deck.length}</b>장 · 지휘력 <b>${used}/${LAB_BASE.rules.commandStart}</b> · ${prob ? `⚠ ${prob}` : "✓ 원정에 쓸 수 있어요"}</div>
-    <div class="sub2">${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 들어가고 강화는 원정 안에서. 원정에는 고른 덱 칸이 나가요.</div>`}
-    <div class="seg">${trade ? "" : `<button data-md="reset">기본 덱으로</button>`}<button data-go="shop">상점</button><button data-go="title">타이틀</button></div>
+    ${trade ? `<div class="sub2">가진 카드를 한 장 더 사거나(보유 한도까지), 남는 카드를 포인트로 바꿀 수 있습니다.<br>한 장 더: 주문 ${COPY_SPELL} · 유닛 ${COPY_UNIT.join("/")} (보통/고급/희귀)<br>분해: 주문 +${SCRAP_SPELL} · 유닛 +${SCRAP_UNIT.join("/")} · 덱 칸에 넣은 카드와 기본 카드는 그대로 남습니다.</div>`
+    : `${slots}<div class="axbar ${prob ? "" : "ok"}">덱 <b>${cards.deck.length}</b>장 · 지휘력 <b>${used}/${LAB_BASE.rules.commandStart}</b> · ${prob ? `⚠ ${prob}` : "✓ 원정에 사용할 수 있습니다."}</div>
+    <div class="sub2">${DECK_MIN}~${DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 시작하며 강화는 원정 중에 합니다. 원정에는 선택한 덱 칸의 덱이 출전합니다.</div>`}
+    <div class="seg">${trade ? "" : `<button data-md="reset">기본 덱 불러오기</button>`}<button data-go="shop">상점</button><button data-go="title">타이틀</button></div>
     <div class="bl2">유닛</div>${ids.filter((id) => LAB_BASE.units[id]).map(row).join("")}
     <div class="bl2">주문</div>${ids.filter((id) => LAB_BASE.spells[id]).map(row).join("")}`;
   scrollTo(0, y);
@@ -1443,9 +1444,9 @@ function renderChallenges() {
   const sum = CHALLENGES.filter((x) => done.includes(x.id)).reduce((a, x) => a + x.pts, 0), max = CHALLENGES.reduce((a, x) => a + x.pts, 0);
   app.innerHTML = `<div class="h2" style="margin-top:14px">도전 과제</div>
     <div class="axbar ok">이룬 과제 <b>${done.length}/${CHALLENGES.length}</b> · 받은 포인트 ${sum}/${max} · 보유 ${cards.points}P</div>
-    <div class="sub2">원정이 끝날 때 확인해서 처음 한 번 포인트를 줘요. 빠른 원정도 세요 (연습·모의 전투는 안 셈).</div>
+    <div class="sub2">원정이 끝날 때 달성 여부를 확인하고, 처음 한 번 포인트를 지급합니다. 빠른 원정도 포함됩니다 (연습·모의 전투 제외).</div>
     ${groups.map((g) => `<div class="bl2">${g}</div>${CHALLENGES.filter((x) => x.group === g).map(item).join("")}`).join("")}
-    <button class="wide" data-go="shop">상점</button><button class="ghost wide" data-achreset>${achArmed ? "한 번 더 누르면 도전 과제·누적 기록 초기화" : "테스트: 도전 과제 초기화"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
+    <button class="wide" data-go="shop">상점</button><button class="ghost wide" data-achreset>${achArmed ? "한 번 더 누르면 도전 과제와 누적 기록 초기화" : "테스트: 도전 과제 초기화"}</button><button class="ghost wide" data-go="title">타이틀</button>`;
 }
 
 function renderEnd(win: boolean, opened: string | null = null) {
@@ -1477,10 +1478,10 @@ function renderEnd(win: boolean, opened: string | null = null) {
       <button class="wide" data-go="shop">상점 (유닛 뽑기 ${UNIT_PRICE} · 카드 팩 ${PACK_PRICE})</button>`;
   }
   app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "승리" : "패배"}</div></div>
-    <div class="sub2">${wasPractice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
+    <div class="sub2">${wasPractice ? esc(encName) + " 연습 종료" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
     ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].hint ?? c.enemies[opened].text ?? "")}</small></div>` : ""}
-    <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>${score}
-    <button class="pri wide" data-go="start">다시 하기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
+    <div class="panel">승리한 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>${score}
+    <button class="pri wide" data-go="start">다시 원정</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
 }
 
 function openOv(html: string) {
@@ -1489,12 +1490,12 @@ function openOv(html: string) {
   ov.scrollTop = 0;
 }
 const HELP = `<h2>규칙</h2><div class="help">
-  <p><b>목표</b> — 적의 숫자(방어 수)를 <b>1</b>로 만들면 쓰러져요. 방어 수가 곧 생명이에요.</p>
-  <p><b>출격</b> — 손패의 유닛 카드를 눌러 [출격]. 진영은 3칸.</p>
-  <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴려요(유닛 칸의 상아색 숫자). 숫자를 누르고 적을 누르면, <b>나눠떨어질 때만</b> 나눠져요. 24에 6 → 4, 다시 4 → 1.</p>
-  <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓여요. 주문·일격·기술은 산판의 수를 <b>재료로 써서</b> 효과를 내요.</p>
-  <p><b>일격</b> — 유닛을 누르면 나오는 빨간 버튼. 산판의 수를 유닛마다 다른 방식으로 바꿔 공격 (13·17 같은 소수 잡기). AP를 써요(첫 턴 2, 턴마다 +2, 최대 5).</p>
-  <p><b>적 차례</b> — 적은 🎯 표시된 유닛을 같은 규칙으로 나눠요. 쓰러진 유닛은 이번 전투에서 돌아오지 않아요. 몇몇 강적은 <b>못 나누면 굴린 수만큼 빼요</b>. 내 진영이 비어 있으면 <b>지휘관</b>이 맞아요. 🔥 분노가 뜬 적은 한 번 더 공격해요.</p></div>`;
+  <p><b>목표</b> — 적의 방어 수를 <b>1</b>로 만들면 쓰러집니다. 방어 수가 적의 생명입니다.</p>
+  <p><b>출격</b> — 손패에서 유닛 카드를 누른 뒤 [출격]을 누르세요. 진영은 3칸입니다.</p>
+  <p><b>나누기</b> — 내 턴이 시작되면 유닛마다 주사위를 굴립니다 (유닛 칸의 상아색 숫자). 숫자를 누른 다음 적을 누르면, <b>나누어떨어질 때</b> 방어 수가 몫으로 바뀝니다. 24 ÷ 6 → 4, 다시 4로 나누면 1입니다.</p>
+  <p><b>산판</b> — 굴린 수는 가운데 산판(8칸)에 쌓입니다. 주문·일격·기술은 산판의 수를 <b>재료로 사용해</b> 효과를 냅니다.</p>
+  <p><b>일격</b> — 유닛을 누르면 빨간 [일격] 버튼이 나타납니다. 산판의 수를 유닛마다 다른 방식으로 바꾸어 공격합니다 (13·17 같은 소수를 상대할 때 유용합니다). AP를 사용합니다 (첫 턴 2, 이후 매 턴 +2, 최대 5).</p>
+  <p><b>적 차례</b> — 적도 같은 규칙으로 공격합니다. 적이 굴린 수로 아군의 방어 수가 나누어지면 피해를 입습니다. 쓰러진 유닛은 해당 전투에서 돌아오지 않습니다. 일부 강적은 <b>공격이 나누어떨어지지 않으면 굴린 수만큼 방어 수를 깎습니다</b>. 아군 진영이 비어 있으면 <b>지휘관</b>이 공격받습니다. 🔥 분노한 적은 한 번 더 공격합니다.</p></div>`;
 
 /* ═════════════ 튜토리얼: 정해진 주사위로 한 판 (나눗셈 명중 → 산판 → 턴 종료 → 일격) ═════════════ */
 
@@ -1506,14 +1507,14 @@ const TUTS: { name: string; steps: TutStep[]; setup: () => void; sum: string[] }
   { name: "1편 · 나눗셈 공격",
     setup: () => { startBattle(["drifter"], "battle", "튜토리얼 1"); s.rng.dice = [4, 5]; },
     steps: [
-      { t: "적의 큰 숫자 <b>24</b>가 <b>방어 수</b>예요. 내 주사위 수로 <b>나눠떨어지면 명중</b>해서 몫이 새 방어 수가 되고, <b>1</b>이 되면 쓰러져요.", hl: ".t.e", next: true },
-      { t: "아래 손패에서 금색 <b>산가지</b>(유닛 카드)를 누르고 <b>[출격]</b>을 누르세요.", hl: ".mc.unit, [data-do=deploy]", done: () => s.field.length > 0 },
-      { t: "출격하면 바로 주사위를 굴려요 → 상아색 <b>4</b>. 4를 누른 뒤 적을 누르세요. <b>24 ÷ 4 = 6</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 24 },
-      { t: "굴린 수는 <b>산판</b>에 쌓여요. 산판의 수는 주문·일격의 <b>재료</b>로 쓰고, 쓰면 사라져요. 붉은 수는 적이 굴린 수예요.", hl: ".rail", next: true },
-      { t: "이번 턴은 끝! <b>[턴 종료]</b>를 누르세요. 적 차례에는 <b>적이 굴린 수로 내 유닛 방어 수를 나눠요</b>. 진영이 비어 있으면 <b>지휘관 ♥</b>이 맞아요.", hl: "[data-do=end]", done: () => s.turn >= 2 },
-      { t: "새 턴, 유닛이 <b>5</b>를 굴렸어요. 5로는 6이 안 나눠지죠. 이럴 땐 <b>일격</b>: 유닛을 누르고 <b>[⚡ 일격]</b> → 산판의 <b>5</b> → <b>+1</b> → 적. 일격은 <b>AP</b>(금색 막대)를 써요.", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"1\"], .t.e.can, .t.e.hit" },
+      { t: "적 위의 큰 숫자 <b>24</b>가 <b>방어 수</b>입니다. 내 수로 <b>나누어떨어지면 공격이 적중</b>하고, 방어 수는 몫으로 바뀝니다. 방어 수가 <b>1</b>이 되면 적을 쓰러뜨립니다.", hl: ".t.e", next: true },
+      { t: "손패에서 금색 <b>산가지</b>(유닛 카드)를 누른 뒤 <b>[출격]</b>을 누르세요.", hl: ".mc.unit, [data-do=deploy]", done: () => s.field.length > 0 },
+      { t: "출격한 유닛이 주사위를 굴립니다 → 상아색 <b>4</b>. 4를 누르고 적을 누르세요. <b>24 ÷ 4 = 6</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 24 },
+      { t: "굴린 수는 <b>산판</b>에 쌓입니다. 산판의 수는 주문·일격의 <b>재료</b>로 쓰이며, 사용하면 사라집니다. 붉은 수는 적이 굴린 수입니다.", hl: ".rail", next: true },
+      { t: "이번 턴을 마치세요. <b>[턴 종료]</b>를 누르면 적 차례가 시작됩니다. 적은 <b>자신이 굴린 수로 아군의 방어 수를 나눕니다</b>. 아군 진영이 비어 있으면 <b>지휘관 ♥</b>이 피해를 입습니다.", hl: "[data-do=end]", done: () => s.turn >= 2 },
+      { t: "새 턴에 유닛이 <b>5</b>를 굴렸습니다. 5로는 6을 나눌 수 없죠. 이럴 때는 <b>일격</b>을 사용하세요. 유닛을 누르고 <b>[⚡ 일격]</b> → 산판의 <b>5</b> → <b>+1</b> → 적 순서로 누르세요. 일격에는 <b>AP</b>가 필요합니다 (금색 막대).", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"1\"], .t.e.can, .t.e.hit" },
     ],
-    sum: ["<b>나눠떨어지면 명중</b>: 몫이 새 방어 수, 1이 되면 쓰러짐", "굴린 수는 <b>산판</b>에 쌓이고, <b>주문·일격·기술</b>의 재료가 됨", "<b>일격·기술</b>은 AP를 씀 (턴마다 +2). 유닛은 턴마다 한 번 공격", "적 차례: 적이 굴린 수가 내 유닛을 나누면 맞음. 진영이 비면 지휘관 ♥이 맞음"] },
+    sum: ["<b>나누어떨어지면 적중</b>합니다. 방어 수는 몫으로 바뀌며, 1이 되면 적이 쓰러집니다.", "굴린 수는 <b>산판</b>에 쌓입니다. <b>주문·일격·기술</b>의 재료로 사용할 수 있습니다.", "<b>일격과 기술</b>은 AP를 사용합니다 (매 턴 +2). 유닛은 턴마다 한 번 공격합니다.", "적 차례에는 적이 굴린 수로 아군을 공격합니다. 진영이 비어 있으면 지휘관 ♥이 피해를 입습니다."] },
   { name: "2편 · 짓기·기술·분노",
     setup: () => {
       startBattle(["ghost13", "imp12"], "battle", "튜토리얼 2");
@@ -1524,16 +1525,16 @@ const TUTS: { name: string; steps: TutStep[]; setup: () => void; sum: string[] }
       boardFromEmpty();
     },
     steps: [
-      { t: "2편: <b>굴린 수로 안 될 때</b>. 유닛 둘이 이미 나와 있어요. 굴린 <b>5</b>와 <b>9</b>로는 13도 12도 안 나눠지죠. 그럴 땐 산판의 수로 <b>지어서</b> 칩니다.", hl: ".rolls button, .t.e", next: true },
-      { t: "손패의 <b>[합치기]</b> 주문 → <b>[사용]</b> → 산판의 <b>8</b>과 <b>5</b>를 누르세요. 두 수의 합 <b>13</b>이 산판에 생겨요. 주문은 AP 없이 산판의 수만 써요.", hl: ".mc.spell, [data-do=cast], .board .bn:not(.empty)", done: () => hasN(13) || !alive("ghost13") },
-      { t: "<b>산가지</b>를 누르고 <b>[⚡ 일격]</b> → 산판의 <b>13</b> → <b>그대로</b> → <b>열세 귀신</b>. 13 ÷ 13 = 1, 쓰러져요!", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"0\"], .t.e.can, .t.e.hit", done: () => !alive("ghost13") },
-      { t: "🔥 <b>작은 셈꾼</b>이 혼자 남아 <b>분노</b>했어요. 분노한 적은 이번 적 차례에 <b>한 번 더</b> 공격해요. 적을 누르면 분노 조건이 나와요.", hl: ".t.e", next: true },
-      { t: "<b>기술</b>은 공격 대신 산판의 수를 바꿔요. <b>피타고라스</b>를 누르고 <b>[⚙ 기술]</b> → 산판의 <b>2</b> → <b>4</b>(2²)가 생겨요.", hl: ".t.p, [data-sk], .board .bn:not(.empty)", done: () => hasN(4) || s.turn >= 2 },
-      { t: "지은 수는 <b>다음 턴에도 남아요</b>. AP를 다 썼으니 <b>[턴 종료]</b>. 분노한 셈꾼이 두 번 공격해요.", hl: "[data-do=end]", done: () => s.turn >= 2 },
-      { t: "피타고라스가 <b>4</b>를 굴렸어요. 4를 누르고 작은 셈꾼을 누르세요. <b>12 ÷ 4 = 3</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 12 },
-      { t: "마무리: <b>산가지 [⚡ 일격]</b> → 어제 지은 <b>4</b> → <b>−1</b> → <b>3</b>. 3 ÷ 3 = 1!", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"-1\"], .t.e.can, .t.e.hit" },
+      { t: "2편: <b>굴린 수로 나눌 수 없을 때</b>입니다. 유닛 둘이 이미 출격해 있습니다. 굴린 <b>5</b>와 <b>9</b>로는 13도 12도 나눌 수 없습니다. 이럴 때는 산판의 수를 조합해 공격할 수를 <b>만드세요</b>.", hl: ".rolls button, .t.e", next: true },
+      { t: "손패에서 <b>[합치기]</b> 주문을 누르고 <b>[사용]</b>을 누르세요. 산판의 <b>8</b>과 <b>5</b>를 차례로 고르면 합인 <b>13</b>이 산판에 놓입니다. 주문은 AP 대신 산판의 수를 재료로 사용합니다.", hl: ".mc.spell, [data-do=cast], .board .bn:not(.empty)", done: () => hasN(13) || !alive("ghost13") },
+      { t: "<b>산가지</b>를 누르고 <b>[⚡ 일격]</b> → 산판의 <b>13</b> → <b>그대로</b> → <b>열세 귀신</b> 순서로 누르세요. 13 ÷ 13 = 1, 적을 쓰러뜨립니다!", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"0\"], .t.e.can, .t.e.hit", done: () => !alive("ghost13") },
+      { t: "🔥 <b>작은 셈꾼</b>이 혼자 남아 <b>분노</b>했습니다. 분노한 적은 이번 적 차례에 <b>한 번 더</b> 공격합니다. 적을 누르면 분노 조건을 확인할 수 있습니다.", hl: ".t.e", next: true },
+      { t: "<b>기술</b>은 공격 대신 산판의 수를 바꿉니다. <b>피타고라스</b>를 누르고 <b>[⚙ 기술]</b> → 산판의 <b>2</b>를 고르면 <b>4</b>(2²)가 생깁니다.", hl: ".t.p, [data-sk], .board .bn:not(.empty)", done: () => hasN(4) || s.turn >= 2 },
+      { t: "지은 수는 <b>다음 턴에도 산판에 남습니다</b>. AP를 모두 썼으니 <b>[턴 종료]</b>를 누르세요. 분노한 셈꾼이 두 번 공격합니다.", hl: "[data-do=end]", done: () => s.turn >= 2 },
+      { t: "피타고라스가 <b>4</b>를 굴렸습니다. 4를 누르고 작은 셈꾼을 누르세요. <b>12 ÷ 4 = 3</b>", hl: ".rolls button, .t.e.hit", done: () => (s.enemies[0]?.def ?? 0) < 12 },
+      { t: "마무리: <b>산가지의 [⚡ 일격]</b>을 사용하세요. 산판에 남은 <b>4</b> → <b>−1</b> → <b>3</b>을 고른 뒤 적을 누르면 3 ÷ 3 = 1!", hl: ".t.p, [data-st], .board .bn:not(.empty), [data-sign=\"-1\"], .t.e.can, .t.e.hit" },
     ],
-    sum: ["굴린 수로 안 나눠지면 <b>주문으로 지어서</b> 침 (합치기·한 걸음 등, AP 없음)", "<b>일격</b>: 산판의 수로 공격 (AP) · <b>기술</b>: 산판의 수를 바꾸거나 새 수를 지음 (AP)", "산판의 수는 다음 턴에도 남음 — 미리 지어 두기", "<b>🔥 분노</b>: 조건이 맞으면 그 적 차례에 한 번 더 공격. 적을 눌러 조건 확인", "적 이름 옆 <b>ⓘ</b>는 특수 능력 — 전투 시작 때 알림창으로도 나옴", "원정: 구역 고르기 → 전투 → 카드 보상 → 강화 → 막 끝 우두머리, 3막 최종 우두머리까지"] },
+    sum: ["굴린 수로 나눌 수 없다면 <b>주문으로 공격할 수를 만드세요</b> (합치기·한 걸음 등, AP 없음).", "<b>일격</b>: 산판의 수로 공격 (AP 사용) · <b>기술</b>: 산판의 수를 바꾸거나 새 수를 만듦 (AP 사용)", "지은 수는 다음 턴에도 산판에 남습니다. 미리 만들어 두세요.", "<b>🔥 분노</b>: 조건을 만족한 적은 이번 적 차례에 한 번 더 공격합니다. 적을 눌러 조건을 확인하세요.", "적 이름 옆 <b>ⓘ</b>를 누르면 특수 능력을 확인할 수 있습니다. 전투 시작 시에도 알림이 나타납니다.", "원정: 구역 선택 → 전투 → 카드 보상 → 강화 순서로 진행합니다. 각 막의 끝에는 우두머리가 기다립니다."] },
 ];
 /** 마친 튜토리얼 (예전 저장은 true = 1편) */
 function tutDoneList(): number[] { if (!Array.isArray(meta.tutDone)) meta.tutDone = meta.tutDone ? [0] : []; return meta.tutDone; }
@@ -1561,7 +1562,7 @@ function renderTutEnd(win: boolean) {
   const T = TUTS[tutNo];
   if (win) { const l = tutDoneList(); if (!l.includes(tutNo)) l.push(tutNo); saveMeta(); }
   const nextT = tutNo + 1 < TUTS.length;
-  app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "잘했어요" : "다시 해 볼까요"}</div></div>
+  app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "잘했습니다!" : "다시 도전할까요?"}</div></div>
     <div class="sub2">튜토리얼 ${esc(T.name)}</div>
     ${win ? `<div class="tutsum"><b>기억할 것</b><ul>${T.sum.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : ""}
     ${win && nextT ? `<button class="pri wide" data-tut="${tutNo + 1}">다음: 튜토리얼 ${esc(TUTS[tutNo + 1].name)}</button>` : ""}
@@ -1612,14 +1613,14 @@ function renderMock() {
   const row = (id: string) => { const u = LAB_BASE.units[id], n = mock!.n[id] ?? 0, k = mock!.lv[id] ?? 0, cid = mockCard(id);
     return `<div class="mk${n ? " has" : ""}"><button class="ghost nm" data-mi="${cid}"><b>${LAB_BASE.units[cid]?.name ?? LAB_BASE.spells[id].name}</b><small>${u ? `방어 ${LAB_BASE.units[cid].def} · ${LAB_BASE.units[cid].diceLabel} · 지휘력 ${u.cost}` : LAB_BASE.spells[id].role}</small></button>
       ${u && u.next ? `<button class="lvb" data-ml="${id}">${["0단계", "+", "++"][k]}</button>` : ""}<button data-mk="-${id}" ${n ? "" : "disabled"}>−</button><span class="ct">${n}</span><button data-mk="+${id}" ${deck.length >= MOCK_MAX ? "disabled" : ""}>+</button></div>`; };
-  app.innerHTML = `<div class="h2" style="margin-top:14px">모의 전투</div>
-    <div class="sub2">테스트용 · 런·카드함과 상관없고 저장되지 않아요 · 공리·난이도 없음</div>
-    <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>${ok ? `싸우기 · 덱 ${deck.length}장` : units ? `덱은 ${MOCK_MAX}장까지` : "유닛을 1장 이상 넣으세요"}</button>
+  app.innerHTML = `<div class="h2" style="margin-top:14px">모의 전투:</div>
+    <div class="sub2">테스트 전용입니다. 원정·카드함과 연동되지 않으며 기록도 저장되지 않습니다. 공리와 난이도는 적용되지 않습니다.</div>
+    <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>${ok ? `싸우기 · 덱 ${deck.length}장` : units ? `덱은 ${MOCK_MAX}장까지 넣을 수 있습니다.` : "유닛을 1장 이상 넣으세요."}</button>
     <div class="bl2">유물 (눌러서 켜고 끄기)</div><div class="relics mock">${RELICS.map((r) => `<button class="rl${mock!.relics?.includes(r.id) ? " on" : ""}" data-mr="${r.id}" title="${r.name}">${relicSVG(r.id, 22)}</button>`).join("")}</div>
     <div class="sub2" style="margin:2px 0 6px">${(mock.relics ?? []).map((id) => `<b>${RELIC[id].name}</b> ${esc(RELIC[id].text)}`).join(" · ") || "켠 유물 없음"}</div>
     <div class="bl2">지휘관 생명</div><div class="seg">${[1, 3, 5, 9, 99].map((h) => `<button data-mh="${h}" class="${mock!.hp === h ? "on" : ""}">♥${h}</button>`).join("")}</div>
     ${[1, 2, 3].map((a) => `<div class="bl2">${a}막 정예 · 우두머리</div>${foes.map((f, i) => (f.act === a ? foeBtn(f, i) : "")).join("")}`).join("")}
-    <div class="bl2">덱 ${deck.length}장 (유닛 ${units}) · 이름을 누르면 카드 설명 <button class="ghost mini" data-mk="clear">비우기</button> <button class="ghost mini" data-mk="starter">시작 덱</button></div>
+    <div class="bl2">덱 ${deck.length}장 (유닛 ${units}) · 이름을 누르면 카드 설명 보기 <button class="ghost mini" data-mk="clear">비우기</button> <button class="ghost mini" data-mk="starter">시작 덱</button></div>
     <div class="bl2">유닛</div>${mockIds().filter((id) => LAB_BASE.units[id]).map(row).join("")}
     <div class="bl2">주문</div>${mockIds().filter((id) => LAB_BASE.spells[id]).map(row).join("")}
     <button class="pri wide" data-mgo ${ok ? "" : "disabled"}>싸우기</button><button class="ghost wide" data-go="title">타이틀</button>`;
@@ -1648,7 +1649,7 @@ function renderMockEnd(win: boolean) {
   document.body.className = "";
   app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "승리" : "패배"}</div></div>
     <div class="sub2">${esc(encName)} · ${s.turn}턴 · 잃은 유닛 ${s.stats.unitsLost ?? 0} · 지휘관 ♥${Math.max(0, s.commander.hp)}/${L.maxHp}</div>
-    <button class="pri wide" data-mgo>같은 구성으로 다시</button><button class="wide" data-go="mock">구성 바꾸기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
+    <button class="pri wide" data-mgo>같은 덱으로 다시 싸우기</button><button class="wide" data-go="mock">구성 바꾸기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
   scrollTo(0, 0);
 }
 
@@ -1672,7 +1673,7 @@ app.addEventListener("click", (ev) => {
     const f = freshMeta(LAB_BASE);
     cards.owned = f.owned; cards.deck = f.deck; cards.got = undefined; cards.decks = undefined; cards.slot = 0;
     saveCards(cards, CARDS_KEY);
-    toast("카드함을 시작 카드로 되돌렸어요 (포인트·기록은 그대로)");
+    toast("카드함을 기본 카드로 되돌렸습니다 (포인트와 기록은 유지됩니다).");
     lastPack = [];
     return renderShop();
   }
@@ -1686,12 +1687,12 @@ app.addEventListener("click", (ev) => {
     if (!achArmed) { achArmed = true; return renderChallenges(); }
     achArmed = false;
     cards = loadCards(LAB_BASE, CARDS_KEY); cards.ach = []; cards.life = undefined; saveCards(cards, CARDS_KEY);
-    toast("도전 과제를 초기화했어요 (포인트는 그대로)");
+    toast("도전 과제를 초기화했습니다 (포인트는 유지됩니다).");
     return renderChallenges();
   }
   if (d.cm) { collMode = d.cm as "deck" | "trade"; return renderCollection(); }
   if (d.slot !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); switchSlot(cards, +d.slot, CARDS_KEY); return renderCollection(); }
-  if (d.buyslot !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); if (buySlot(cards, CARDS_KEY)) { toast(`덱 ${cards.slots}칸을 열었어요 (지금 덱을 복사)`); switchSlot(cards, cards.slots! - 1, CARDS_KEY); } return renderCollection(); }
+  if (d.buyslot !== undefined) { cards = loadCards(LAB_BASE, CARDS_KEY); if (buySlot(cards, CARDS_KEY)) { toast(`덱 ${cards.slots}칸을 열었습니다 (현재 덱을 복사했습니다).`); switchSlot(cards, cards.slots! - 1, CARDS_KEY); } return renderCollection(); }
   if (d.cp) { cards = loadCards(LAB_BASE, CARDS_KEY); if (buyCopy(LAB_BASE, cards, d.cp, CARDS_KEY)) { toast(`${cardName(d.cp)} +1`); sfx("skill"); } return renderCollection(); }
   if (d.sc) { cards = loadCards(LAB_BASE, CARDS_KEY); const v = scrapValue(LAB_BASE, cards, d.sc); if (scrap(LAB_BASE, cards, d.sc, CARDS_KEY)) toast(`${cardName(d.sc)} 분해 · +${v}P`); return renderCollection(); }
   if (d.md) { editDeck(d.md); return renderCollection(); }
@@ -1710,7 +1711,7 @@ app.addEventListener("click", (ev) => {
   if (d.mgo !== undefined) { mock ??= loadMock(); return startMock(); }
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id, undefined, true)}</div>`).join("")}`);
-  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투 이긴 것으로 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켬" : "끔"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
+  if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투를 승리한 것으로 처리 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습 전투: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켜짐" : "꺼짐"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
   if (d.buyS !== undefined) return buyShop(d.buyS);
   if (d.evc !== undefined) return chooseEvent(+d.evc);
   if (d.leave !== undefined) return leaveNode();
@@ -1731,7 +1732,7 @@ ov.addEventListener("click", (ev) => {
   const a = el?.dataset.ov ?? "close";
   ov.style.display = "none";
   if (a === "quit") { saveLab(); battleId++; renderTitle(); }
-  if (a === "ragewarn") { setRageWarn(!rageWarn); toast(`분노 경고 ${rageWarn ? "켬" : "끔"}`); }
+  if (a === "ragewarn") { setRageWarn(!rageWarn); toast(`분노 경고 ${rageWarn ? "켜짐" : "꺼짐"}`); }
   if (a === "win" && s && s.phase === "player") { s.phase = "won"; afterBattle(); }
   if (a === "sword" || a.startsWith("p:")) {
     const pid = a === "sword" ? "sword23" : a.slice(2);

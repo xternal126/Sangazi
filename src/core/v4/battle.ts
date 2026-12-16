@@ -94,7 +94,7 @@ function relicPlace(c: V4Content, s: V4State, id: number, n: number, src: string
   if (has(c, "squareruler") && !src && n >= 4 && isSquare(n)) relicPin(s, id, "squareruler", ev, "제곱자");
   if (has(c, "twinmirror") && !s.once.includes("relic:twin") && s.board.some((b) => b.id !== id && b.n === n)) {
     s.once.push("relic:twin");
-    ev.push({ t: "info", text: `쌍둥이 거울: ${n} 하나 더` });
+    ev.push({ t: "info", text: `쌍둥이 거울: ${n} 하나 추가` });
     place(c, s, n, "ally", ev);
   }
 }
@@ -104,7 +104,7 @@ function relicHit(c: V4Content, s: V4State, v: number, ev: V4Event[]) {
   const h = (s.famHits ??= {});
   for (const f of STAMP_FAMS) if (inFam(f, v)) {
     h[f] = (h[f] ?? 0) + 1;
-    if (h[f] >= 2) { s.once.push("relic:stamp"); s.ap += 1; ev.push({ t: "ap", n: 1 }); ev.push({ t: "info", text: "계열 도장: 같은 계열 두 번 명중 → AP +1" }); return; }
+    if (h[f] >= 2) { s.once.push("relic:stamp"); s.ap += 1; ev.push({ t: "ap", n: 1 }); ev.push({ t: "info", text: "계열 도장: 같은 계열로 두 번 적중 → AP +1" }); return; }
   }
 }
 
@@ -208,10 +208,10 @@ function startTurn(c: V4Content, s: V4State, ev: V4Event[]) {
 // ── 출격 ──
 export function summon(c: V4Content, s: V4State, cardUid: number): V4Event[] | string {
   const i = s.hand.findIndex((h) => h.uid === cardUid);
-  if (i < 0) return "패에 없음";
+  if (i < 0) return "손패에 없음";
   const card = s.hand[i];
   const d = c.units[card.id];
-  if (!d) return "유닛이 아님";
+  if (!d) return "유닛 카드가 아님";
   if (s.field.length >= c.rules.fieldSize) return "진영이 가득 참";
   if (s.deployed?.includes(card.uid)) return "퇴각한 유닛은 이번 턴에 다시 출격할 수 없음";
   s.hand.splice(i, 1);
@@ -226,9 +226,9 @@ export function summon(c: V4Content, s: V4State, cardUid: number): V4Event[] | s
 /** 퇴각: 아직 공격하지 않은 유닛을 패로 되돌린다 (방어 수는 유지) */
 export function retreat(c: V4Content, s: V4State, unitUid: string): string | null {
   const u = s.field.find((x) => x.uid === unitUid);
-  if (!u || s.phase !== "player") return "유닛 없음";
+  if (!u || s.phase !== "player") return "유닛이 없음";
   if (u.attacked) return "이미 공격한 유닛은 퇴각할 수 없음";
-  if (s.hand.length >= c.rules.handMax) return "패가 가득 참";
+  if (s.hand.length >= c.rules.handMax) return "손패가 가득 참";
   s.field = s.field.filter((x) => x !== u);
   s.hand.push({ ...u.card, def: u.def });
   return null;
@@ -270,9 +270,9 @@ function dealTo(c: V4Content, s: V4State, e: V4Enemy, v: number, src: string, ev
 export function attack(c: V4Content, s: V4State, unitUid: string, pi: number, enemyUid: string): V4Event[] | string {
   const u = s.field.find((x) => x.uid === unitUid);
   const e = s.enemies.find((x) => x.uid === enemyUid);
-  if (!u || !e || s.phase !== "player") return "대상 없음";
+  if (!u || !e || s.phase !== "player") return "대상이 없음";
   const p = u.pending[pi];
-  if (!p) return "공격할 값 없음";
+  if (!p) return "공격할 수가 없음";
   u.pending.splice(pi, 1);
   u.attacked = true;
   const ev: V4Event[] = [];
@@ -375,10 +375,10 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
     case "lucasSplit": { const p = lucasSplit(burned[0]); if (!p) return "루카스 수가 아님"; add(p[0]); add(p[1]); return null; }
     case "duplicate": add(burned[0]); add(burned[0]); return null;
     case "nextPrimeOf": add(nextPrime(burned[0])); return null;
-    case "step": { const x = X(); if (!x || !ch.sign) return "수를 고르세요"; if (x.n + ch.sign < 1) return "1보다 작아짐"; x.n += ch.sign; return null; }
-    case "nextTerm": { const x = X(); if (!x || !ch.fam) return "수를 고르세요"; const nx = nextTerm(ch.fam, x.n); if (!nx) return "그 계열이 아님"; x.n = nx; return null; }
+    case "step": { const x = X(); if (!x || !ch.sign) return "수를 고르세요"; if (x.n + ch.sign < 1) return "1보다 작아질 수 없음"; x.n += ch.sign; return null; }
+    case "nextTerm": { const x = X(); if (!x || !ch.fam) return "수를 고르세요"; const nx = nextTerm(ch.fam, x.n); if (!nx) return "해당 계열의 수가 아님"; x.n = nx; return null; }
     case "mirror": { const x = X(); if (!x || x.n < 10 || x.n > 99) return "두 자리 수가 아님"; const r = +String(x.n).split("").reverse().join(""); if (r < 1) return "뒤집을 수 없음"; x.n = r; return null; }
-    case "pin": { const x = X(); if (!x) return "수를 고르세요"; if (x.pin) return "이미 고정됨"; x.pin = true; return null; }
+    case "pin": { const x = X(); if (!x) return "수를 고르세요"; if (x.pin) return "이미 고정된 수입니다"; x.pin = true; return null; }
     case "doubleX": { const x = X(); if (!x || (op.fam && !inFam(op.fam, x.n))) return "수를 고르세요"; x.n *= 2; return null; }
     case "rollStep": { const r = R(); if (!r || !ch.sign || r.p.v + ch.sign < 1) return "값을 고르세요"; r.p.v += ch.sign; return null; }
     case "rollDouble": {
@@ -397,10 +397,10 @@ function applyOp(c: V4Content, s: V4State, op: Op, burned: number[], ch: Choice,
     }
     case "atk": {
       const e = s.enemies.find((x) => x.uid === ch.target); if (!e) return "적을 고르세요";
-      if (op.once) { if (s.battleOnce.includes(src)) return "전투당 1번"; s.battleOnce.push(src); }
+      if (op.once) { if (s.battleOnce.includes(src)) return "전투당 1회"; s.battleOnce.push(src); }
       if (op.f === "pm" && ch.sign === undefined) return "부호를 고르세요";
       const v = builtValue(op.f, burned, ch.sign ?? 0);
-      if (v < 2) return "공격 값이 2보다 작음";
+      if (v < 2) return "공격할 수는 2 이상이어야 합니다.";
       s.stats.built++;
       dealTo(c, s, e, v, src, ev, true, owner);
       return null;
@@ -455,7 +455,7 @@ export function needs(k: Castable) {
 }
 
 function cast(c: V4Content, s: V4State, k: Castable, ch: Choice, src: string, owner?: V4Unit, check = true): V4Event[] | string {
-  if (s.phase !== "player") return "전투 끝";
+  if (s.phase !== "player") return "전투 종료";
   if (k.oncePerTurn && s.once.includes(src)) return "턴당 1회";
   const pay = ch.pay ?? [];
   if (!check) {
@@ -468,9 +468,9 @@ function cast(c: V4Content, s: V4State, k: Castable, ch: Choice, src: string, ow
   }
   if (k.cost) {
     const okSet = payOptions(s, k.cost, 5000).some((o) => o.length === pay.length && o.every((i) => pay.includes(i)));
-    if (!okSet) return "비용이 맞지 않음";
+    if (!okSet) return "재료가 맞지 않음";
   } else if (pay.length) return "비용 없음";
-  if (ch.x !== undefined && pay.some((i) => s.board[i]?.id === ch.x)) return "태운 수는 고를 수 없음";
+  if (ch.x !== undefined && pay.some((i) => s.board[i]?.id === ch.x)) return "이미 없앤 수는 고를 수 없음";
   const burned = pay.map((i) => s.board[i].n);
   // 미리 검사하기 위해 복사본에서 적용해 본다
   const ev: V4Event[] = [];
@@ -490,9 +490,9 @@ function cast(c: V4Content, s: V4State, k: Castable, ch: Choice, src: string, ow
 /** check=false: 검사 없이 적용 (봇이 복사본에서 시험할 때). 실패하면 상태가 반쯤 바뀌므로 버릴 것 */
 export function playSpell(c: V4Content, s: V4State, cardUid: number, ch: Choice, check = true): V4Event[] | string {
   const i = s.hand.findIndex((h) => h.uid === cardUid);
-  if (i < 0) return "패에 없음";
+  if (i < 0) return "손패에 없음";
   const d = c.spells[s.hand[i].id];
-  if (!d) return "주문이 아님";
+  if (!d) return "주문 카드가 아님";
   const r = cast(c, s, d, ch, d.id, undefined, check);
   if (typeof r === "string") return r;
   const j = s.hand.findIndex((h) => h.uid === cardUid);
@@ -505,11 +505,11 @@ export function playSpell(c: V4Content, s: V4State, cardUid: number, ch: Choice,
 export function useFree(c: V4Content, s: V4State, ch: Choice, check = true, which?: string): V4Event[] | string {
   if (which) {
     const k = c.rules.freeCasts?.find((x) => x.id === which);
-    if (!k) return "유물 없음";
+    if (!k) return "유물이 없음";
     return cast(c, s, { ...k, oncePerTurn: true }, ch, "free:" + which, undefined, check);
   }
   const k = c.rules.freeCast;
-  if (!k) return "기본 행동 없음";
+  if (!k) return "사용할 수 있는 기본 행동이 없음";
   return cast(c, s, { ...k, oncePerTurn: true }, ch, "free", undefined, check);
 }
 
@@ -518,14 +518,14 @@ export function skillApCost(c: V4Content, u: V4Unit): number {
   return c.units[u.id].skillAp ?? 1;
 }
 export function skillReady(c: V4Content, s: V4State, u: V4Unit): string | null {
-  if (!c.units[u.id].skill) return "기술 없음";
-  if (s.skillUnits.includes(u.uid)) return "이 유닛은 이번 턴 기술을 씀";
+  if (!c.units[u.id].skill) return "기술이 없음";
+  if (s.skillUnits.includes(u.uid)) return "이 유닛은 이번 턴에 이미 기술을 사용함";
   if (s.ap < skillApCost(c, u)) return "AP 부족";
   return null;
 }
 export function useSkill(c: V4Content, s: V4State, unitUid: string, ch: Choice, check = true): V4Event[] | string {
   const u = s.field.find((x) => x.uid === unitUid);
-  if (!u) return "유닛 없음";
+  if (!u) return "유닛이 없음";
   const why = skillReady(c, s, u);
   if (why) return why;
   const cost = skillApCost(c, u);
@@ -538,13 +538,13 @@ export function useSkill(c: V4Content, s: V4State, unitUid: string, ch: Choice, 
 }
 /** 일격: 유닛마다 턴당 1번 */
 export function strikeReady(c: V4Content, s: V4State, u: V4Unit): string | null {
-  if (s.skillUnits.includes("S:" + u.uid)) return "이 유닛은 이번 턴 일격을 씀";
+  if (s.skillUnits.includes("S:" + u.uid)) return "이 유닛은 이번 턴에 이미 일격을 사용함";
   if (s.ap < c.units[u.id].strikeAp) return "AP 부족";
   return null;
 }
 export function useStrike(c: V4Content, s: V4State, unitUid: string, ch: Choice, check = true): V4Event[] | string {
   const u = s.field.find((x) => x.uid === unitUid);
-  if (!u) return "유닛 없음";
+  if (!u) return "유닛이 없음";
   const why = strikeReady(c, s, u);
   if (why) return why;
   const d = c.units[u.id];
@@ -619,8 +619,8 @@ export function rageDice(c: V4Content, s: V4State, e: V4Enemy): string | null {
 }
 export function rageText(r: EnemyRage): string {
   const w = r.when;
-  const cond = w.kind === "hit" ? "이번 턴에 맞으면" : w.kind === "miss" ? "지난 턴에 못 맞혔으면"
-    : w.kind === "low" ? `방어 수가 원래의 1/${Math.round(1 / w.frac)} 이하면` : w.kind === "full" ? "산판이 가득 차면"
+  const cond = w.kind === "hit" ? "이번 턴에 공격받으면" : w.kind === "miss" ? "지난 턴에 공격하지 못했다면"
+    : w.kind === "low" ? `방어 수가 원래 값의 1/${Math.round(1 / w.frac)} 이하이면` : w.kind === "full" ? "산판이 가득 차면"
     : w.kind === "every" ? `${w.n}턴마다` : w.kind === "alone" ? "혼자 남으면" : `산판에 내 약수가 ${w.n}개 이상이면`;
   return `분노: ${cond} 한 번 더 공격`;
 }
@@ -634,7 +634,7 @@ function enemyStrike(c: V4Content, s: V4State, e: V4Enemy, dice: string, ev: V4E
   ev.push({ t: "eroll", src: e.uid, v, rage });
   if (onBoard) place(c, s, v, "enemy", ev, e.uid);
   if (!t && s.field.length && c.rules.commanderHit !== "noTarget") {
-    ev.push({ t: "info", text: "맞힐 유닛 없음" });
+    ev.push({ t: "info", text: "공격할 아군이 없음" });
     return false;
   }
   if (!t) {

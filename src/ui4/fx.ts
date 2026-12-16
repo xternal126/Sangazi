@@ -164,7 +164,7 @@ export function flush(mine = false, rendered = true) {
         const enemySide = e.src.startsWith("e");
         if (enemySide && !enemyTurn) {
           enemyTurn = true;
-          at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); });
+          at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); });
           t += 450;
         }
         const big = Math.abs(e.v) >= 8;
@@ -185,7 +185,7 @@ export function flush(mine = false, rendered = true) {
         break;
       case "miss":
         if (e.src.startsWith("e")) {
-          if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+          if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
           at(t, () => { spawn("pop miss", rectOf(e.target), `${e.v} 빗나감`, 900); sfx("miss"); });
           t += 300;
         } else if (!e.src.startsWith("u")) {
@@ -216,12 +216,12 @@ export function flush(mine = false, rendered = true) {
         t += 250;
         break;
       case "eroll":
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         at(t, () => { spawn(`edrop${e.rage ? " rage" : ""}`, rectOf(e.src), String(e.v), 1400, 0.5); sfx("roll"); });
         t += 650;
         break;
       case "rage":
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         at(t, () => { spawn("pop bad big", rectOf(e.src), "🔥 분노!", 1000); bump(e.src, "shake"); sfx("hurt"); try { navigator.vibrate?.([30, 30, 30]); } catch { /* 미지원 */ } });
         t += 450;
         break;
@@ -238,15 +238,15 @@ export function flush(mine = false, rendered = true) {
         if (B && e.id !== undefined) { const { id, n, src } = e; at(t, () => boardAdd(B, id, n, e.from === "enemy", src)); t += src?.startsWith("e") ? 380 : 130; }
         break;
       case "coin": {
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         const { src, heads, mul, def, same } = e;
-        at(t, () => coinFx(src, heads, heads ? (same ? "앞면 · 이미 최대" : `앞면 · 방어 ×${mul}`) : "뒷면 · 내 AP +1"));
+        at(t, () => coinFx(src, heads, heads ? (same ? "앞면 · 이미 최대 방어 수" : `앞면 · 방어 수 ×${mul}`) : "뒷면 · 내 AP +1"));
         at(t + 1000, () => { if (heads && !same) { const dv = document.querySelector(`${sel(src)} .def`); if (dv) dv.textContent = String(def); bump(src, "shake"); } });
         t += 1200;
         break;
       }
       case "mirror": {
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         const { id, to, by } = e;
         at(t, () => {
           spawn("pop bad", rectOf(by), "🪞 거울", 900);
@@ -260,7 +260,7 @@ export function flush(mine = false, rendered = true) {
         break;
       }
       case "summon":
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         at(t, () => { spawn("pop bad big", rectOf(e.src), "📯 소환!", 1000); bump(e.src, "shake"); sfx("hurt"); });
         t += 500;
         break;
@@ -269,7 +269,7 @@ export function flush(mine = false, rendered = true) {
         t += 300;
         break;
       case "grow":
-        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 턴", 700); sfx("turn"); }); t += 450; }
+        if (!enemyTurn) { enemyTurn = true; at(t, () => { spawn("banner", undefined, "적 차례", 700); sfx("turn"); }); t += 450; }
         at(t, () => { spawn("pop bad big", rectOf(e.target), `×${e.mul}`, 1000); const dv = document.querySelector(`${sel(e.target)} .def`); if (dv) dv.textContent = String(e.def); bump(e.target, "shake"); sfx("hurt"); });
         t += 450;
         break;
@@ -282,7 +282,7 @@ export function flush(mine = false, rendered = true) {
     at(t, () => {
       document.querySelectorAll<HTMLElement>(".rolls button").forEach((b) => { b.classList.remove("dicein"); void b.offsetWidth; b.classList.add("dicein"); });
       sfx("roll");
-      if (enemyTurn || mine) spawn("banner mine", undefined, "내 턴", 600);
+      if (enemyTurn || mine) spawn("banner mine", undefined, "내 차례", 600);
     });
     t += 300;
   }

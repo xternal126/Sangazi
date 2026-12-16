@@ -11,23 +11,23 @@ export interface Axiom {
 }
 
 export const AXIOMS: Axiom[] = [
-  { id: "equality", name: "등호 성립", weight: 3, keep: "적과 아군의 공격 횟수가 같다", lose: "정예·우두머리가 두 번 공격 (두 번째 굴림은 산판에 안 쌓임)",
+  { id: "equality", name: "등호 성립", weight: 3, keep: "적과 아군의 공격 횟수가 같음", lose: "정예와 우두머리가 두 번 공격함 (두 번째 굴림은 산판에 쌓이지 않음)",
     battle: (c) => { c.rules.enemyRolls = { normal: 1, elite: 2, boss: 2 }; c.rules.extraRollsOffBoard = true; } },
-  { id: "continuity", name: "연속성", weight: 2, keep: "분노는 조건이 다 차야 온다", lose: "분노 조건이 한 단계 쉬워짐 (3턴마다 → 2턴마다 등)",
+  { id: "continuity", name: "연속성", weight: 2, keep: "분노는 정해진 조건을 모두 채워야 발동함", lose: "분노 조건이 한 단계 쉬워짐 (3턴마다 → 2턴마다 등)",
     battle: (c) => { c.rules.rageEasy = true; } },
-  { id: "inverse", name: "역원의 존재", weight: 3, keep: "쓰러진 유닛도 다음 전투엔 돌아온다", lose: "쓰러진 유닛은 원정에서 영구히 빠짐" },
-  { id: "induction", name: "수학적 귀납법", weight: 2, keep: "강화는 반드시 성공한다", lose: "강화가 25% 확률로 실패" },
-  { id: "closure", name: "닫힘", weight: 2, keep: "산판의 수는 사라지지 않는다", lose: "적 턴이 끝날 때 산판의 무작위 수 1개 삭제",
+  { id: "inverse", name: "역원의 존재", weight: 3, keep: "쓰러진 유닛도 다음 전투에는 돌아옴", lose: "쓰러진 유닛은 원정에서 영구히 이탈함" },
+  { id: "induction", name: "수학적 귀납법", weight: 2, keep: "강화는 반드시 성공함", lose: "강화가 25% 확률로 실패함" },
+  { id: "closure", name: "닫힘", weight: 2, keep: "산판의 수가 사라지지 않음", lose: "적 차례가 끝날 때 산판의 무작위 수 1개가 사라짐",
     battle: (c) => { c.rules.leak = true; } },
-  { id: "infinity", name: "무한 공리", weight: 2, keep: "산판은 8칸", lose: "산판 6칸",
+  { id: "infinity", name: "무한 공리", weight: 2, keep: "산판은 8칸", lose: "산판은 6칸",
     battle: (c) => { c.rules.boardSize = 6; } },
-  { id: "choice", name: "선택 공리", weight: 3, keep: "매 턴 5장을 뽑는다", lose: "매 턴 4장",
+  { id: "choice", name: "선택 공리", weight: 3, keep: "매 턴 카드 5장 뽑기", lose: "매 턴 카드 4장 뽑기",
     battle: (c) => { c.rules.drawPerTurn = 4; } },
-  { id: "excluded", name: "배중률", weight: 2, keep: "나눠떨어지면 반드시 명중", lose: "나눠떨어져도 15%는 빗나감",
+  { id: "excluded", name: "배중률", weight: 2, keep: "나누어떨어지면 반드시 적중함", lose: "나누어떨어져도 15% 확률로 빗나감",
     battle: (c) => { c.rules.evade = 0.15; } },
-  { id: "archimedes", name: "아르키메데스 성질", weight: 3, keep: "AP를 매 턴 +2", lose: "AP를 매 턴 +1 (첫 턴은 그대로)",
+  { id: "archimedes", name: "아르키메데스 성질", weight: 3, keep: "매 턴 AP +2", lose: "매 턴 AP +1 (첫 턴은 그대로)",
     battle: (c) => { c.rules.ap.gain = 1; } },
-  { id: "associative", name: "결합 법칙", weight: 2, keep: "짓기 주문은 적힌 재료만 먹는다", lose: "짓기 주문 재료 +1개",
+  { id: "associative", name: "결합 법칙", weight: 2, keep: "짓기 주문은 표시된 재료만 사용함", lose: "짓기 주문에 필요한 재료 +1개",
     battle: (c) => {
       for (const sp of Object.values(c.spells)) {
         if (sp.role !== "짓기" || !sp.cost) continue;
@@ -35,14 +35,14 @@ export const AXIOMS: Axiom[] = [
         sp.cost.count = typeof k === "number" ? k + 1 : [k[0] + 1, k[1] + 1];
       }
     } },
-  { id: "identity", name: "항등원", weight: 1, keep: "1도 산판에 쌓인다", lose: "유닛이 1을 굴리면 버려짐",
+  { id: "identity", name: "항등원", weight: 1, keep: "1도 산판에 쌓임", lose: "유닛이 1을 굴리면 그 수는 버려짐",
     battle: (c) => { c.rules.dropOnes = true; } },
-  { id: "parallel", name: "평행선 공준", weight: 3, keep: "진영 3칸", lose: "진영 2칸",
+  { id: "parallel", name: "평행선 공준", weight: 3, keep: "진영은 3칸", lose: "진영은 2칸",
     battle: (c) => { c.rules.fieldSize = 2; } },
-  { id: "peano", name: "페아노 공리", weight: 1, keep: "카드 보상 3장 중 1장", lose: "카드 보상 2장 중 1장" },
-  { id: "cauchy", name: "코시 수렴", weight: 2, keep: "깎인 방어 수는 그대로", lose: "한 턴 안 맞은 적은 방어 수 × 가장 작은 소인수 (원래 값까지)",
+  { id: "peano", name: "페아노 공리", weight: 1, keep: "카드 보상 3장 중 1장 선택", lose: "카드 보상 2장 중 1장 선택" },
+  { id: "cauchy", name: "코시 수렴", weight: 2, keep: "깎인 방어 수가 그대로 유지됨", lose: "한 턴 동안 공격받지 않은 적은 방어 수 × 가장 작은 소인수 (최대 방어 수까지 회복)",
     battle: (c) => { c.rules.regen = true; } },
-  { id: "meanvalue", name: "평균값 정리", weight: 1, keep: "막 사이에 지휘관 회복", lose: "막 사이 회복 없음" },
+  { id: "meanvalue", name: "평균값 정리", weight: 1, keep: "막 사이에 지휘관을 회복함", lose: "막 사이에 지휘관을 회복하지 않음" },
 ];
 
 /** 난이도: 지휘관 생명, 적 방어 수 배율, 포기해야 하는 공리 무게 합의 최소값 */

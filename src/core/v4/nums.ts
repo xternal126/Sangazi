@@ -90,12 +90,12 @@ export function evalExpr(src: string, k: number): number {
     if (peek() === "(") { i++; const v = add(); i++; return v; }
     if (peek() === "-") { i++; return -pow(); }
     const m = /^[a-z]+|^\d+/.exec(s.slice(i));
-    if (!m) throw new Error(`식 오류: ${src}`);
+    if (!m) throw new Error(`식을 해석할 수 없음: ${src}`);
     i += m[0].length;
     if (/^\d/.test(m[0])) return +m[0];
     if (m[0] === "k") return k;
     const f = FUNCS[m[0]];
-    if (!f) throw new Error(`모르는 함수 ${m[0]}`);
+    if (!f) throw new Error(`알 수 없는 함수 ${m[0]}`);
     i++; const v = add(); i++;
     return f(v);
   }
@@ -103,7 +103,7 @@ export function evalExpr(src: string, k: number): number {
   function mul(): number { let v = pow(); while (peek() === "*" || peek() === "/") { const o = s[i++]; const r = pow(); v = o === "*" ? v * r : v / r; } return v; }
   function add(): number { let v = mul(); while (peek() === "+" || peek() === "-") { const o = s[i++]; const r = mul(); v = o === "+" ? v + r : v - r; } return v; }
   const v = add();
-  if (i !== s.length) throw new Error(`식 오류: ${src}`);
+  if (i !== s.length) throw new Error(`식을 해석할 수 없음: ${src}`);
   return v;
 }
 
@@ -113,7 +113,7 @@ export function facesOf(dice: string): number[] {
   if (dice.startsWith("[")) return JSON.parse(dice) as number[];
   const [expr, n] = dice.split("@");
   const N = +n;
-  if (!N) throw new Error(`주사위 오류: ${dice}`);
+  if (!N) throw new Error(`주사위 표기 오류: ${dice}`);
   const out: number[] = [];
   for (let k = 1; k <= N; k++) out.push(evalExpr(expr, k));
   return out;

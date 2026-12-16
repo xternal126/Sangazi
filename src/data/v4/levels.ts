@@ -10,24 +10,24 @@ const any = (count: number | [number, number], o: { min?: number; max?: number }
 /** 단계별 일격 [0, 1, 2] */
 export const LEVELS: Record<string, StrikeLv[]> = {
   sangaji: [
-    { strike: { cost: any(2), ops: [{ op: "atk", f: "min" }] }, strikeText: "수 2개 → 작은 쪽으로 공격", strikeAp: 2 },
-    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 1개 → 그대로 공격", strikeAp: 2 },
-    { strike: { cost: any(1), ops: [{ op: "atk", f: "pm" }] }, strikeText: "수 1개 → 그대로 또는 ±1로 공격", strikeAp: 1 },
+    { strike: { cost: any(2), ops: [{ op: "atk", f: "min" }] }, strikeText: "산판의 수 2개 → 작은 수로 공격", strikeAp: 2 },
+    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "산판의 수 1개 → 그대로 공격", strikeAp: 2 },
+    { strike: { cost: any(1), ops: [{ op: "atk", f: "pm" }] }, strikeText: "산판의 수 1개 → 그대로 또는 ±1로 공격", strikeAp: 1 },
   ],
   abacus: [
     { strike: { cost: { fam: "any", count: 2, rule: "sameTwo" }, ops: [{ op: "atk", f: "sum" }] }, strikeText: "같은 수 2개 → 합으로 공격", strikeAp: 1 },
-    { strike: { cost: any(2), ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 2개 → 합으로 공격", strikeAp: 2 },
-    { strike: { cost: any(2), ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 2개 → 합으로 공격", strikeAp: 1 },
+    { strike: { cost: any(2), ops: [{ op: "atk", f: "sum" }] }, strikeText: "산판의 수 2개 → 합으로 공격", strikeAp: 2 },
+    { strike: { cost: any(2), ops: [{ op: "atk", f: "sum" }] }, strikeText: "산판의 수 2개 → 합으로 공격", strikeAp: 1 },
   ],
   splitter: [
-    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "합성수 1개 → 가장 작은 소인수와 나머지 몫으로 두 번 공격", strikeAp: 3 },
-    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "합성수 1개 → 가장 작은 소인수와 나머지 몫으로 두 번 공격", strikeAp: 2 },
-    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "합성수 1개 → 가장 작은 소인수와 나머지 몫으로 두 번 공격", strikeAp: 1 },
+    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격", strikeAp: 3 },
+    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격", strikeAp: 2 },
+    { strike: { cost: { fam: "composite", count: 1 }, ops: [{ op: "atkSplit" }] }, strikeText: "산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격", strikeAp: 1 },
   ],
   wall: [
-    { strike: { cost: any(2), ops: [{ op: "atk", f: "min" }] }, strikeText: "수 2개 → 작은 쪽으로 공격", strikeAp: 2 },
-    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 1개 → 그대로 공격", strikeAp: 2 },
-    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "수 1개 → 그대로 공격", strikeAp: 1 },
+    { strike: { cost: any(2), ops: [{ op: "atk", f: "min" }] }, strikeText: "산판의 수 2개 → 작은 수로 공격", strikeAp: 2 },
+    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "산판의 수 1개 → 그대로 공격", strikeAp: 2 },
+    { strike: { cost: any(1), ops: [{ op: "atk", f: "sum" }] }, strikeText: "산판의 수 1개 → 그대로 공격", strikeAp: 1 },
   ],
 };
 
@@ -37,26 +37,26 @@ export const LEVELS: Record<string, StrikeLv[]> = {
  */
 type Up = (u: UnitDef) => void;
 const apDown: Up = (u) => { u.strikeAp = Math.max(1, u.strikeAp - 1); };
-const draw1: Up = (u) => { u.strike.ops = [...u.strike.ops, { op: "draw", n: 1 }]; u.strikeText += ", 1장 뽑기"; };
+const draw1: Up = (u) => { u.strike.ops = [...u.strike.ops, { op: "draw", n: 1 }]; u.strikeText += ", 카드 1장 뽑기"; };
 const dice = (expr: string, label: string): Up => (u) => { u.dice = expr; u.diceLabel = label; };
 const cost = (patch: Record<string, unknown>, text: string): Up => (u) => { u.strike.cost = { ...u.strike.cost!, ...patch } as UnitDef["strike"]["cost"]; u.strikeText = text; };
 export const UPS: Record<string, [Up, Up]> = {
   evenknight: [dice("2*k@5", "2×1d5"), draw1],
-  doubler: [apDown, cost({ count: [1, 3] }, "2ⁿ 최대 3개 → 곱으로 공격")],
+  doubler: [apDown, cost({ count: [1, 3] }, "산판의 2ⁿ 최대 3개 → 곱으로 공격")],
   mersenne: [apDown, dice("2^k-1@5", "2^(1d5)−1")],
-  sieve: [cost({ fam: "any", min: 2 }, "수 1개(2 이상) → 가장 큰 소인수로 공격"), draw1],
-  twin: [dice("6*k-1@5", "6×1d5−1"), cost({ fam: "any" }, "수 1개 → +2로 공격")],
+  sieve: [cost({ fam: "any", min: 2 }, "산판의 수 1개(2 이상) → 가장 큰 소인수로 공격"), draw1],
+  twin: [dice("6*k-1@5", "6×1d5−1"), cost({ fam: "any" }, "산판의 수 1개 → +2로 공격")],
   euclid: [apDown, apDown],
   sqshield: [draw1, dice("k^2@5", "(1d5)²")],
-  pythagoras: [apDown, cost({ max: 20 }, "수 2개(≤20) a, b → a²+b²로 공격")],
+  pythagoras: [apDown, cost({ max: 20 }, "산판의 수 2개(≤20) a, b → a²+b²로 공격")],
   lagrange: [apDown, draw1],
-  surveyor: [cost({ max: 30 }, "수 n(≤30) → 삼각수 T(n)로 공격"), draw1],
-  pascal: [cost({ count: [1, 2] }, "삼각수 1~2개 → 합으로 공격"), cost({ count: [1, 3] }, "삼각수 1~3개 → 합으로 공격")],
-  gauss: [apDown, cost({ count: [1, 4] }, "삼각수 최대 4개 → 합으로 공격")],
-  rabbit: [cost({ min: 1 }, "피보나치 수 → 다음 피보나치 수로 공격 (1 → 2 포함)"), draw1],
-  lucas: [cost({ count: [1, 2] }, "수 1~2개 → 합 + 1로 공격"), cost({ count: [1, 3] }, "수 1~3개 → 합 + 1로 공격")],
+  surveyor: [cost({ max: 30 }, "산판의 수 n(≤30) 1개 → 삼각수 T(n)으로 공격"), draw1],
+  pascal: [cost({ count: [1, 2] }, "산판의 삼각수 1~2개 → 합으로 공격"), cost({ count: [1, 3] }, "산판의 삼각수 1~3개 → 합으로 공격")],
+  gauss: [apDown, cost({ count: [1, 4] }, "산판의 삼각수 최대 4개 → 합으로 공격")],
+  rabbit: [cost({ min: 1 }, "산판의 피보나치 수 → 다음 피보나치 수로 공격 (1 → 2 포함)"), draw1],
+  lucas: [cost({ count: [1, 2] }, "산판의 수 1~2개 → 합 + 1로 공격"), cost({ count: [1, 3] }, "산판의 수 1~3개 → 합 + 1로 공격")],
   zeckendorf: [apDown, draw1],
-  cube: [apDown, cost({ max: 6 }, "수 n(2~6) → n³로 공격")],
+  cube: [apDown, cost({ max: 6 }, "산판의 수 n(2~6) 1개 → n³로 공격")],
 };
 
 const MARK = ["", "+", "++"];
