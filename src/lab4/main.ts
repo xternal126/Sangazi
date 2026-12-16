@@ -802,7 +802,7 @@ function miniCard(id: string, uid: number): string {
 function cardBody(id: string, def?: number): string {
   const u = c.units[id];
   if (u) {
-    return `<h3>${u.name}<span class="sub">유닛 · ${u.fam} · 지휘력 ${u.cost}</span></h3>
+    return `<h3>${u.name}<span class="cmdb">지휘력 <b>${u.cost}</b></span><span class="sub">유닛 · ${u.fam}</span></h3>
       <div class="ln">방어 <b>${def ?? u.def}</b>${fac(def ?? u.def) ? ` = ${fac(def ?? u.def)}` : ""} · 주사위 ${u.diceLabel} → <b>${faces(u.dice).join(" · ")}</b></div>
       <div class="ln"><span class="k st">일격 AP${u.strikeAp}</span>${effText(u.strike.cost, u.strikeText)}</div>
       ${u.skill ? `<div class="ln"><span class="k sk">기술 AP${u.skillAp ?? 1}</span>${effText(u.skill.cost, u.skillText!)}</div>` : ""}

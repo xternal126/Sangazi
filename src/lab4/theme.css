@@ -369,3 +369,14 @@ button:disabled{opacity:.45}
 .fc.upg .ln.now .k{box-shadow:none}
 .lvst{color:var(--brass);letter-spacing:2px}
 .fc.upg .ttl,.fc.upg h3{font-family:var(--serif)}
+
+/* 강화: 옛 줄도 읽히게 진하게 */
+.fc.upg .ln.was{opacity:1;color:#cbbf9f}
+.fc.upg .ln.was .k{opacity:.85}
+/* 유닛 지휘력: 황동 명패 */
+.cmdb{display:inline-flex;align-items:baseline;gap:3px;padding:2px 7px;background:var(--brass);color:var(--ink);font:800 11px/1.2 "LevelUp",system-ui,sans-serif;letter-spacing:.02em}
+.cmdb b{font:900 15px/1 var(--serif)}
+.mc .cost{width:24px;height:24px;line-height:24px;font-size:13px;font-family:var(--serif);box-shadow:none}
+/* 손패 유닛: 왼쪽 위 '지휘 n' 꼬리표 */
+.mc.unit .cost{top:0;left:0;width:auto;height:auto;padding:2px 5px 2px 4px;clip-path:none;border-radius:0;font:900 14px/1 var(--serif);display:flex;align-items:baseline;gap:2px}
+.mc.unit .cost::before{content:"지휘";font:800 9.5px/1 "LevelUp",system-ui,sans-serif}
