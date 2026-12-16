@@ -10,6 +10,7 @@
  */
 import "./fonts.css";
 import "./style.css";
+import "./theme.css";
 import { boardFromEmpty, enqueue, flush, remaining, snapshot } from "../ui4/fx";
 import { setSound, sfx, soundOn, unlockAudio } from "../ui/sfx";
 import {
@@ -346,6 +347,31 @@ function lock(n: number, col: string, cls = "def"): string {
   const len = String(n).length;
   return `<div class="lock">${emblemSVG(n, col)}<div class="${cls}${len >= 5 ? " l5" : len >= 4 ? " l4" : ""}">${n}</div></div>`;
 }
+/** 산가지 표기 SVG: 일의 자리는 세로, 십의 자리는 가로 막대, 번갈아. 6~9는 5를 뜻하는 가로(세로) 막대 + 나머지 */
+function rods(n: number, h = 10): string {
+  const ds = String(n).split("").map(Number), cw = h * 0.95, gap = h * 0.35, sw = Math.max(1.4, h / 9);
+  let w = 0;
+  const L: string[] = [];
+  const ln = (x1: number, y1: number, x2: number, y2: number) => L.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`);
+  ds.forEach((d, i) => {
+    const vert = (ds.length - 1 - i) % 2 === 0, x0 = w, five = d >= 6, k = five ? d - 5 : d;
+    if (d === 0) { w += cw * 0.5 + gap; return; }
+    if (vert) {
+      const step = k > 1 ? (cw - sw) / (Math.max(k, 3) - 1) : 0;
+      for (let j = 0; j < k; j++) ln(x0 + sw / 2 + j * step, five ? h * 0.3 : 0, x0 + sw / 2 + j * step, h);
+      if (five) ln(x0, h * 0.12, x0 + cw, h * 0.12);
+    } else {
+      const step = k > 1 ? (h - sw) / (Math.max(k, 3) - 1) : 0;
+      for (let j = 0; j < k; j++) { const y = k === 1 ? h / 2 : sw / 2 + j * step; ln(five ? x0 + cw * 0.3 : x0, y, x0 + cw, y); }
+      if (five) ln(x0 + cw * 0.12, 0, x0 + cw * 0.12, h);
+    }
+    w += cw + gap;
+  });
+  w = Math.max(1, w - gap);
+  return `<svg width="${w.toFixed(1)}" height="${h}" viewBox="0 0 ${w.toFixed(1)} ${h}" stroke="currentColor" stroke-width="${sw.toFixed(1)}" stroke-linecap="square" aria-hidden="true">${L.join("")}</svg>`;
+}
+/** 지휘관 체력 막대 */
+const hpPips = (hp: number, max: number) => max <= 12 ? `<span class="hpbar">${Array.from({ length: max }, (_, i) => `<i class="${i < hp ? "" : "x"}"></i>`).join("")}</span>` : "";
 const facesHTML = (dice: string) => `<div class="faces">${faces(dice).map((f) => `<i>${f}</i>`).join("")}</div>`;
 const uname = (uid: string) => {
   const u = s.field.find((x) => x.uid === uid);
@@ -367,23 +393,17 @@ function toast(t: string) {
 
 /* ═════════════ 타이틀 ═════════════ */
 
-function rodsArt(): string {
-  const r: string[] = [];
-  [40, 62, 84, 106].forEach((x, i) => r.push(`<line x1="${x}" y1="40" x2="${x}" y2="120" style="animation-delay:${0.1 + i * 0.12}s"/>`));
-  r.push(`<line class="r" x1="28" y1="30" x2="118" y2="30" style="animation-delay:.65s"/>`);
-  [60, 85, 110].forEach((y, i) => r.push(`<line x1="140" y1="${y}" x2="185" y2="${y}" style="animation-delay:${0.8 + i * 0.12}s"/>`));
-  return `<svg class="rodsart" viewBox="0 0 200 150">${r.join("")}</svg>`;
-}
 function renderTitle() {
   document.body.className = "";
   ov.style.display = "none";
-  app.innerHTML = `<div class="title">${rodsArt()}
-    <h1>산가지결투</h1><div class="tag">나누어 1로 만드는 덱빌딩</div>
+  app.innerHTML = `<div class="title">
+    <div class="thead"><div class="tseal">算</div><div><h1>산가지결투</h1><div class="tag">나누어 <b>1</b>로 만드는 덱빌딩</div></div></div>
+    <div class="trods">${rods(144, 24)}<span>144 = 2<sup>4</sup> · 3<sup>2</sup> <i>÷ 9</i> → 16</span></div>
     <div class="menu">
       ${loadSave() ? `<button class="pri wide" data-go="resume">이어하기 <small>${(() => { const v = loadSave()!.L; return `${v.short ? "빠른 · " : ""}${v.act}막 · 덱 ${v.deck.length}장 · ♥${v.hp}`; })()}</small></button>` : ""}
       <button class="${loadSave() ? "" : "pri "}wide" data-go="start">${loadSave() ? "새 원정" : "원정 시작"}</button>
       <div class="seg len"><button data-len="long" class="${meta.short ? "" : "on"}">긴 원정<small>3막 · 전투 20번쯤</small></button><button data-len="short" class="${meta.short ? "on" : ""}">빠른 원정<small>구역 3 + 최종 · 전투 7번쯤</small></button></div>
-      <div class="seg diff">${DIFFICULTIES.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<small>♥${d.hp}</small></button>`).join("")}</div>
+      <div class="seg diff">${DIFFICULTIES.map((d) => `<button data-diff="${d.id}" class="${meta.diff === d.id ? "on" : ""}">${d.name}<span class="pips">${"<i></i>".repeat(d.hp)}</span><small>♥${d.hp}</small></button>`).join("")}</div>
       <div class="dtx">${diffText(meta.diff)}</div>
       <div class="bosses"><div class="bl">최종 우두머리</div>${FINAL_BOSSES.map((id, i) => {
         const open = i < meta.unlocked, e = LAB_BASE.enemies[id];
@@ -413,7 +433,7 @@ function towerHTML(): string {
   }).join("")}</div>`;
 }
 const hudLite = (mid: string) =>
-  `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small></span><span class="gold">${L.gold ?? 0}냥</span><span class="mid"><b>${mid}</b>v4 실험판</span>
+  `<div class="hud"><span class="hp"><span class="heart">♥</span>${L.hp}<small>/${L.maxHp}</small>${hpPips(L.hp, L.maxHp)}</span><span class="gold">${L.gold ?? 0}냥</span><span class="mid"><b>${mid}</b>v4 실험판</span>
   <button class="ghost" data-go="deck">덱 ${L.deck.length}</button><button class="ghost" data-go="menu">☰</button></div>${relicBar(false)}`;
 
 function renderZonePick() {
@@ -910,12 +930,12 @@ function render() {
     if (st === "pay" && !cast!.pay.includes(i) && !payPossible(i)) cls += " no";
     if (st === "x" && cast!.pay.includes(i)) cls += " no";
     if (b.pin) cls += " pinned";
-    board += `<button class="${cls}" data-b="${i}" data-bid="${b.id}">${b.n}</button>`;
+    board += `<button class="${cls}" data-b="${i}" data-bid="${b.id}">${b.n}${b.n < 100 ? `<span class="rd">${rods(b.n, 9)}</span>` : ""}</button>`;
   }
   const handEl = app.querySelector(".hand");
   const sx = handEl ? handEl.scrollLeft : 0;
   app.innerHTML = `
-  <div class="hud"><span class="hp" data-cmd><span class="heart">♥</span>${Math.max(0, s.commander.hp)}<small>/${s.commander.maxHp}</small></span>${badge}
+  <div class="hud"><span class="hp" data-cmd><span class="heart">♥</span>${Math.max(0, s.commander.hp)}<small>/${s.commander.maxHp}</small>${hpPips(Math.max(0, s.commander.hp), s.commander.maxHp)}</span>${badge}
     <span class="mid"><b>${s.turn}턴</b>${esc(encName)}</span><button class="ghost" data-go="help">?</button><button class="ghost" data-go="menu">☰</button></div>
   ${relicBar(true)}${ribbon}
   <div class="zone en">적 진영</div>
