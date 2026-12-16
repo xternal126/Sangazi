@@ -186,31 +186,64 @@ export function doAct(c: V4Content, s: V4State, a: Act, check = true) {
 }
 export type Act = { kind: "spell"; uid: number; ch: Choice } | { kind: "skill" | "strike"; uid: string; ch: Choice } | { kind: "free"; ch: Choice; which?: string };
 
-export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gain: number } | null {
-  const base = evaluate(c, s, ctx);
-  let best: { a: Act; gain: number } | null = null;
-  const tryA = (a: Act) => {
-    const t = lightClone(s);
-    const r = doAct(c, t, a, false);
-    if (typeof r === "string") return;
-    const g = evaluate(c, t, ctx) - base;
-    if (!best || g > best.gain) best = { a, gain: g };
-  };
+/** 지금 할 수 있는 행동(주문·무료 행동·일격·기술)과 그 선택지 전부 */
+function* allActs(c: V4Content, s: V4State, ctx: BotCtx): Generator<Act> {
   const seen = new Set<string>();
   for (const h of s.hand) {
     const k = c.spells[h.id];
     if (!k || seen.has(h.id)) continue;
     seen.add(h.id);
     if (k.oncePerTurn && s.once.includes(k.id)) continue;
-    for (const ch of choices(c, s, k, ctx)) tryA({ kind: "spell", uid: h.uid, ch });
+    for (const ch of choices(c, s, k, ctx)) yield { kind: "spell", uid: h.uid, ch };
   }
   const fk = c.rules.freeCast;
-  if (fk && !s.once.includes("free")) for (const ch of choices(c, s, fk, ctx)) tryA({ kind: "free", ch });
-  for (const k of c.rules.freeCasts ?? []) if (!s.once.includes("free:" + k.id)) for (const ch of choices(c, s, k, ctx)) tryA({ kind: "free", ch, which: k.id });
+  if (fk && !s.once.includes("free")) for (const ch of choices(c, s, fk, ctx)) yield { kind: "free", ch };
+  for (const k of c.rules.freeCasts ?? []) if (!s.once.includes("free:" + k.id)) for (const ch of choices(c, s, k, ctx)) yield { kind: "free", ch, which: k.id };
   for (const u of s.field) {
     const d = c.units[u.id];
-    if (!strikeReady(c, s, u)) for (const ch of choices(c, s, d.strike, ctx)) tryA({ kind: "strike", uid: u.uid, ch });
-    if (d.skill && !skillReady(c, s, u)) for (const ch of choices(c, s, d.skill, ctx)) tryA({ kind: "skill", uid: u.uid, ch });
+    if (!strikeReady(c, s, u)) for (const ch of choices(c, s, d.strike, ctx)) yield { kind: "strike", uid: u.uid, ch };
+    if (d.skill && !skillReady(c, s, u)) for (const ch of choices(c, s, d.skill, ctx)) yield { kind: "skill", uid: u.uid, ch };
+  }
+}
+
+/** 준비 행동(공격하지 않고 산판·패·AP를 바꾸는 것): 이득이 다음 행동에서 나므로 한 수 더 내다본다 */
+const SETUP = new Set(["addSum", "addPow", "addTri", "addFactors", "duplicate", "doubleX", "lucasSplit", "draw", "ap", "step", "nextTerm", "addCountSquare", "add8T1", "addOnes", "nextPrimeOf", "pin"]);
+function actOps(c: V4Content, s: V4State, a: Act): Op[] {
+  if (a.kind === "spell") { const h = s.hand.find((x) => x.uid === a.uid); return h ? c.spells[h.id]?.ops ?? [] : []; }
+  if (a.kind === "free") return (a.which ? c.rules.freeCasts?.find((k) => k.id === a.which) : c.rules.freeCast)?.ops ?? [];
+  const u = s.field.find((x) => x.uid === a.uid);
+  const d = u && c.units[u.id];
+  return (a.kind === "strike" ? d?.strike.ops : d?.skill?.ops) ?? [];
+}
+const LOOK = +(process.env.BOT_LOOK ?? 4);
+
+export function bestAction(c: V4Content, s: V4State, ctx: BotCtx): { a: Act; gain: number } | null {
+  const base = evaluate(c, s, ctx);
+  let best: { a: Act; gain: number } | null = null;
+  const setups: { a: Act; t: V4State; g: number }[] = [];
+  for (const a of allActs(c, s, ctx)) {
+    const t = lightClone(s);
+    const r = doAct(c, t, a, false);
+    if (typeof r === "string") continue;
+    const g = evaluate(c, t, ctx) - base;
+    if (!best || g > best.gain) best = { a, gain: g };
+    if (LOOK && t.phase === "player" && actOps(c, s, a).every((o) => SETUP.has(o.op))) setups.push({ a, t, g });
+  }
+  // 준비 행동 상위 몇 개: (준비 + 가장 좋은 다음 행동)의 이득이 지금 최선보다 크면 준비를 고른다
+  // 준비의 값 = 그 자체 이득 + 지금은 못 하던 더 좋은 다음 행동이 생긴 만큼 (지금 최선 G0보다 나은 부분)
+  const G0 = Math.max(0, best?.gain ?? 0);
+  setups.sort((x, y) => y.g - x.g);
+  for (const { a, t } of setups.slice(0, LOOK)) {
+    const b1 = evaluate(c, t, ctx);
+    let g2 = -Infinity;
+    for (const b of allActs(c, t, ctx)) {
+      const t2 = lightClone(t);
+      if (typeof doAct(c, t2, b, false) === "string") continue;
+      g2 = Math.max(g2, evaluate(c, t2, ctx) - b1);
+    }
+    if (g2 === -Infinity) continue;
+    const g = b1 - base + Math.max(0, g2 - G0) - W.gain;
+    if (best && g > best.gain) best = { a, gain: g };
   }
   return best;
 }
