@@ -318,3 +318,35 @@ button:disabled{opacity:.45}
 .result .unlock{border-radius:0;border-color:var(--brass);background:var(--ink)}
 .result .panel.score{padding-top:34px}
 .result .panel.score::before{content:"計 · 계산서";left:14px;right:auto;top:10px;letter-spacing:.1em}
+
+/* ── 카드형 버튼: 깎은 모서리 대신 왼쪽 띠가 온전히 보이게 ── */
+.door,.rc,.fc,.evch{clip-path:none}
+
+/* ── 구역 고르기 ── */
+.door{min-height:92px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 0 #0f0d09}
+.door .ic{border-right-color:#3a3124}
+.door .ic small{font-family:var(--serif);letter-spacing:.2em}
+.door .ttl{font-size:17px}
+.door .ttl small,.door .ttl span{font-family:"LevelUp",system-ui,sans-serif}
+/* 적 미리보기: 작은 상아 쪽지 + 주홍 숫자 */
+.door .em{background:linear-gradient(180deg,#E9DFC6,#D8CBAA);color:var(--ink);padding:2px 7px 2px 2px;font-weight:700}
+.door .em .lock svg{opacity:.55}
+.door .em .lock .n{color:var(--vermil);text-shadow:none;font-weight:900}
+.door .rw{color:var(--soft)}
+.door:active{border-color:var(--brass);background:#2e261c}
+.door.elite .ic small,.door.elite .ic{color:#d36a5b}
+.tower .fl.done{background:rgba(201,154,69,.12);border-color:var(--gold2)}
+
+/* ── 유물 고르기: 목패 + 등급 띠 + 황동 명패 ── */
+.rc{background:#251f17;border:1px solid #4a3e2e;border-left:6px solid var(--tc);min-height:84px;padding:10px 12px 10px 10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 0 #0f0d09}
+.rc .ri{width:56px;height:56px;border-radius:0;background:var(--ink);border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 55%,transparent),inset 0 0 0 4px var(--ink),inset 0 0 0 5px #3a3124}
+.rc .rb b{font-family:var(--serif);font-size:16px}
+.rc .rt{display:inline-block;align-self:flex-start;padding:1px 6px;margin:1px 0 3px;font-size:10.5px;font-weight:800;letter-spacing:.08em;background:color-mix(in srgb,var(--tc) 22%,transparent);color:var(--tc)}
+.rc .rcost{display:inline-block;align-self:flex-start;margin-top:3px;padding:1px 6px;background:rgba(185,75,61,.18);color:#e8a397;font-weight:700}
+.rc.picked{border-color:var(--brass);border-left-color:var(--tc);background:linear-gradient(90deg,rgba(201,154,69,.16),#251f17 70%);box-shadow:inset 0 0 0 1px var(--brass),0 2px 0 #0f0d09}
+.rc.picked::after{content:"고름";position:absolute;top:0;right:0;background:var(--brass);color:var(--ink);font-size:10.5px;font-weight:900;padding:2px 8px;letter-spacing:.1em}
+.rc{position:relative}
+/* 가진 유물 줄 */
+.relics .rl{background:var(--ink);border:1px solid #4a3e2e;clip-path:none;box-shadow:none}
+.relics .rl.ready{border-color:var(--violet);box-shadow:inset 0 0 0 1px var(--violet)}
+@keyframes rlpulse{50%{box-shadow:inset 0 0 0 1px var(--violet),0 0 0 2px rgba(165,139,194,.35)}}
