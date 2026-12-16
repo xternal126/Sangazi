@@ -1254,8 +1254,14 @@ function renderEvent() {
   const afford = (k: { gold?: number; hp?: number } = {}) => (L.gold ?? 0) >= (k.gold ?? 0) && L.hp > (k.hp ?? 0);
   const left = AXIOMS.filter((a) => !L.axioms.includes(a.id)).length;
   app.innerHTML = `${hudLite(`${L.act}막 · 사건`)}${towerHTML()}${firstTip("event")}
-    <div class="evt"><div class="evi">${ev.icon}</div><div class="h2">${ev.name}</div><div class="sub2">${ev.text}</div></div>
-    ${ev.choices.map((ch, i) => `<button class="wide" data-evc="${i}" ${afford(ch.cost) && (!ch.gain.axiom || left) ? "" : "disabled"}>${ch.label}</button>`).join("")}
+    <div class="evt"><div class="evi">${ev.icon}</div><div class="evb"><div class="h2">${ev.name}</div><div class="sub2">${ev.text}</div></div></div>
+    <div class="evchs">${ev.choices.map((ch, i) => {
+      const ok = afford(ch.cost) && (!ch.gain.axiom || left);
+      const k = ch.cost ?? {};
+      const chip = k.hp ? `<span class="evc hp">♥${k.hp}</span>` : k.gold ? `<span class="evc gold">${k.gold}냥</span>` : `<span class="evc free">무료</span>`;
+      const why = ok ? "" : `<small>${(L.gold ?? 0) < (k.gold ?? 0) ? "냥이 모자라요" : L.hp <= (k.hp ?? 0) ? "♥가 모자라요" : "버릴 공리가 없어요"}</small>`;
+      return `<button class="evch" data-evc="${i}" ${ok ? "" : "disabled"}>${chip}<span class="evl">${ch.label}${why}</span></button>`;
+    }).join("")}</div>
     <button class="ghost wide" data-leave>지나가기</button>`;
   scrollTo(0, 0);
 }
@@ -1464,7 +1470,7 @@ function renderEnd(win: boolean, opened: string | null = null) {
       ${got.length ? `<button class="wide" data-go="ach">도전 과제 보기</button>` : ""}
       <button class="wide" data-go="shop">상점 (유닛 뽑기 ${UNIT_PRICE} · 카드 팩 ${PACK_PRICE})</button>`;
   }
-  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
+  app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "승리" : "패배"}</div></div>
     <div class="sub2">${wasPractice ? esc(encName) + " 연습 끝" : win ? `${c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · ${diffOf(L.diff).name}` : `${esc(encName)}에서 쓰러졌습니다 · ${diffOf(L.diff).name}`}</div>${towerHTML()}
     ${opened ? `<div class="unlock">🔓 새 최종 우두머리: <b>${c.enemies[opened].name}</b><small>${esc(c.enemies[opened].hint ?? c.enemies[opened].text ?? "")}</small></div>` : ""}
     <div class="panel">이긴 전투 ${L.won} · 덱 ${L.deck.length}장 · 지휘관 ♥${L.hp}/${L.maxHp}</div>${score}
@@ -1549,7 +1555,7 @@ function renderTutEnd(win: boolean) {
   const T = TUTS[tutNo];
   if (win) { const l = tutDoneList(); if (!l.includes(tutNo)) l.push(tutNo); saveMeta(); }
   const nextT = tutNo + 1 < TUTS.length;
-  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 잘했어요" : "敗 다시 해 볼까요"}</div>
+  app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "잘했어요" : "다시 해 볼까요"}</div></div>
     <div class="sub2">튜토리얼 ${esc(T.name)}</div>
     ${win ? `<div class="tutsum"><b>기억할 것</b><ul>${T.sum.map((x) => `<li>${x}</li>`).join("")}</ul></div>` : ""}
     ${win && nextT ? `<button class="pri wide" data-tut="${tutNo + 1}">다음: 튜토리얼 ${esc(TUTS[tutNo + 1].name)}</button>` : ""}
@@ -1634,7 +1640,7 @@ function startMock() {
 }
 function renderMockEnd(win: boolean) {
   document.body.className = "";
-  app.innerHTML = `<div class="result"><div class="big ${win ? "win" : "lose"}">${win ? "完 승리" : "敗 패배"}</div>
+  app.innerHTML = `<div class="result"><div class="rhead"><div class="rseal ${win ? "win" : "lose"}">${win ? "完" : "敗"}</div><div class="big ${win ? "win" : "lose"}">${win ? "승리" : "패배"}</div></div>
     <div class="sub2">${esc(encName)} · ${s.turn}턴 · 잃은 유닛 ${s.stats.unitsLost ?? 0} · 지휘관 ♥${Math.max(0, s.commander.hp)}/${L.maxHp}</div>
     <button class="pri wide" data-mgo>같은 구성으로 다시</button><button class="wide" data-go="mock">구성 바꾸기</button><button class="ghost wide" data-go="title">타이틀</button></div>`;
   scrollTo(0, 0);
