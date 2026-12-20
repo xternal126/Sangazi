@@ -93,7 +93,7 @@ export type EnemyGimmick =
   | { kind: "growEvery"; every: number; mul: number }
   | { kind: "burnPrimesHeal" }
   | { kind: "burn"; what: "one" | "max" | "square" }
-  | { kind: "boss"; shell: number; every: number; order: BuildFam[] }
+  | { kind: "boss"; shell: number; every: number; order: BuildFam[]; /** 방어 수 속 shell 지수 상한 (넘으면 곱하지 않음) */ maxExp?: number }
   /** 적 차례마다 동전: 앞면이면 방어 수 ×mul (원래 값까지), 뒷면이면 내 다음 턴 AP +1 */
   | { kind: "coin"; mul: number }
   /** 적 차례마다 산판의 두 자리 수 n개를 뒤집음 (12→21, 10→1) */

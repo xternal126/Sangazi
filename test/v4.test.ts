@@ -189,3 +189,8 @@ describe("v4 일격", () => {
     expect(useStrike(BASE, s, s.field[0].uid, { pay: [0], target: "e0" })).toBe("이 유닛은 이번 턴에 이미 일격을 사용함");
   });
 });
+
+import { expOf } from "../src/core/v4/battle";
+describe("페르마 제왕 지수 상한", () => {
+  it("expOf", () => { expect(expOf(15420, 257)).toBe(1); expect(expOf(15420 * 257 ** 4, 257)).toBe(5); expect(expOf(60, 257)).toBe(0); });
+});

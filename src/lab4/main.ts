@@ -506,7 +506,7 @@ function gimmickLines(id: string): string[] {
   if (g?.kind === "growEvery") out.push(`<b>${g.every}턴마다</b> 방어 수 <b>×${g.mul}</b> (최대 방어 수까지 회복) — 그 전에 방어 수를 깎아 두세요`);
   if (g?.kind === "burnPrimesHeal") out.push(`적 차례에 산판의 <b>소수 2개를 먹고</b>, 그 곱만큼 방어 수를 회복함 (최대 방어 수까지)`);
   if (g?.kind === "burn") out.push(`적 차례에 산판의 <b>${g.what === "one" ? "1" : g.what === "max" ? "가장 큰 수" : "제곱수"}</b>를 없앰`);
-  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목(✂). 적 차례에 그 계열의 산판 수 <b>2개</b>를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")} 순서)`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>`);
+  if (g?.kind === "boss") out.push(`매 턴 계열 하나를 지목(✂). 적 차례에 그 계열의 산판 수 <b>2개</b>를 없앰 (${g.order.map((f) => FAM_KO[f]).join(" → ")} 순서)`, `<b>${g.every}턴마다</b> 방어 수 <b>×${g.shell}</b>${g.maxExp ? ` (방어 수 속 ${g.shell}이 ${g.maxExp}제곱이면 더 곱하지 않음)` : ""}`);
   if (g?.kind === "mirror") out.push(`적 차례에 산판의 <b>두 자리 수 ${g.n}개를 뒤집음</b> (12 → 21, 10 → 1)`);
   if (g?.kind === "summon") out.push(`<b>${g.every}턴마다</b> ${c.enemies[g.id].name}(${c.enemies[g.id].def})을 불러냄 (적 최대 3마리)`);
   if (d.minDiv) out.push(`<b>굴린 수가 ${d.minDiv} 미만이면 튕겨냄</b> — 산판에서 지은 수는 통함`);

@@ -738,7 +738,7 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
       return;
     }
     case "boss": {
-      if (s.turn % g.every === 0) { e.def *= g.shell; ev.push({ t: "grow", target: e.uid, mul: g.shell, def: e.def }); }
+      if (s.turn % g.every === 0 && !(g.maxExp && expOf(e.def, g.shell) >= g.maxExp)) { e.def *= g.shell; ev.push({ t: "grow", target: e.uid, mul: g.shell, def: e.def }); }
       const fam = g.order[(s.turn - 1) % g.order.length];
       const idx = s.board.map((b, i) => (inFam(fam, b.n) && !b.pin ? i : -1)).filter((i) => i >= 0).slice(-2);
       if (idx.length && !useEraser()) burnIdx(s, idx, ev, e.uid);
@@ -746,6 +746,9 @@ function enemyGimmick(c: V4Content, s: V4State, e: V4Enemy, ev: V4Event[]) {
     }
   }
 }
+
+/** n 속에 p가 몇 번 곱해져 있는가 */
+export function expOf(n: number, p: number): number { let k = 0; while (n % p === 0 && n > 1) { n /= p; k++; } return k; }
 
 export function bossFam(c: V4Content, s: V4State, e: V4Enemy) {
   const g = c.enemies[e.id].gimmick;
