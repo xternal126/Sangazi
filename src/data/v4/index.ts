@@ -121,7 +121,7 @@ export const ENEMIES: EnemyDef[] = [
     gimmick: { kind: "boss", shell: 24, every: 5, order: ["square", "tri", "fib", "pow2", "prime"] }, text: "계열을 지목함 · 5턴마다 방어 수 ×24 · 아군을 나누지 못하면 굴린 수만큼 그 아군의 방어 수를 깎음" , rage: { when: { kind: "every", n: 3 } } }),
   // ── 12.14 최종 우두머리 (하나를 깨면 다음이 열림, FINAL_BOSSES) ──
   E({ id: "fermat", name: "페르마 제왕", hint: "핵심 수는 257 = 2⁸+1 (페르마 수). 256에 1을 더해 만드세요.", floor: 3, def: 15420, dice: "2^k@8", diceLabel: "2^(1d8)", tier: "boss",
-    gimmick: { kind: "boss", shell: 257, every: 3, order: ["pow2", "prime", "square"] }, text: "15420 = 2²·3·5·257 · 257 = 2⁸+1 · 계열을 지목함 · 3턴마다 방어 수 ×257", rage: { when: { kind: "full" } } }),
+    gimmick: { kind: "boss", shell: 257, every: 4, order: ["pow2", "prime", "square"] }, text: "15420 = 2²·3·5·257 · 257 = 2⁸+1 · 계열을 지목함 · 4턴마다 방어 수 ×257", rage: { when: { kind: "full" } } }),
   E({ id: "fibdragon", name: "피보나치 용", hint: "핵심 수 89는 피보나치 수입니다. 피보나치 계열의 수를 지어 공격하세요.", floor: 3, def: 12816, dice: "fib(k+2)@5", diceLabel: "피보[1d5+2]", tier: "boss",
     gimmick: { kind: "growEvery", every: 3, mul: 8 }, text: "12816 = 2⁴·3²·89 · 89는 피보나치 수 · 3턴마다 방어 수 ×8 (최대 방어 수까지 회복)", rage: { when: { kind: "hit" } } }),
   E({ id: "perfect", name: "완전수 여왕", hint: "핵심 수는 127 = 2⁷−1입니다. 128에서 1을 빼거나 소수의 곱에 1을 더해 만드세요 (2·3·3·7+1)", floor: 3, def: 8128, dice: "k@8", diceLabel: "1d8", tier: "boss", subtract: true,
