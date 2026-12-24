@@ -372,6 +372,14 @@ function rods(n: number, h = 10): string {
   return `<svg width="${w.toFixed(1)}" height="${h}" viewBox="0 0 ${w.toFixed(1)} ${h}" stroke="currentColor" stroke-width="${sw.toFixed(1)}" stroke-linecap="square" aria-hidden="true">${L.join("")}</svg>`;
 }
 /** 유닛 관리 화면의 큰 지휘력 명패 (카드 왼쪽 칸) */
+/** 옻칠 테마 타이틀의 산가지 그림 */
+function rodsArt(): string {
+  const r: string[] = [];
+  [40, 62, 84, 106].forEach((x, i) => r.push(`<line x1="${x}" y1="40" x2="${x}" y2="120" style="animation-delay:${0.1 + i * 0.12}s"/>`));
+  r.push(`<line class="r" x1="28" y1="30" x2="118" y2="30" style="animation-delay:.65s"/>`);
+  [60, 85, 110].forEach((y, i) => r.push(`<line x1="140" y1="${y}" x2="185" y2="${y}" style="animation-delay:${0.8 + i * 0.12}s"/>`));
+  return `<svg class="rodsart" viewBox="0 0 200 150">${r.join("")}</svg>`;
+}
 const cmdPlate = (n: number) => `<span class="cmdl"><small>지휘력</small><b>${n}</b></span>`;
 /** 산판 칸 안쪽: 수 + 두 자리까지 산가지 표기 (연출 중 칸도 같게) */
 const cellInner = (t: string) => { const n = +t; return `${t}${n > 0 && n < 100 ? `<span class="rd">${rods(n, 9)}</span>` : ""}`; };
@@ -402,7 +410,7 @@ function toast(t: string) {
 function renderTitle() {
   document.body.className = "";
   ov.style.display = "none";
-  app.innerHTML = `<div class="title">
+  app.innerHTML = `<div class="title">${rodsArt()}
     <div class="thead"><div class="tseal">算</div><div><h1>산가지결투</h1><div class="tag">나누어 <b>1</b>로 만드는 덱빌딩</div></div></div>
     <div class="trods">${rods(144, 24)}<span>144 = 2<sup>4</sup> · 3<sup>2</sup> <i>÷ 9</i> → 16</span></div>
     <div class="menu">
@@ -424,6 +432,7 @@ function renderTitle() {
       <button class="wide ghost" data-go="help">규칙</button>
       <button class="wide ghost" data-go="mock">모의 전투 (테스트)</button>
       <button class="wide ghost" data-go="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
+      <div class="seg theme"><button data-theme="wood" class="${uiTheme === "wood" ? "on" : ""}">목제 산판<small>새 화면</small></button><button data-theme="lacquer" class="${uiTheme === "lacquer" ? "on" : ""}">옻칠<small>이전 화면</small></button></div>
     </div>
     <div class="lab">v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장<br>고유 강화 · 쓰러진 유닛은 해당 전투에서 돌아오지 않음<br>빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"}</div></div>`;
 }
@@ -539,6 +548,11 @@ function soonWhy(e: V4State["enemies"][number]): string {
 }
 /** 분노 경고 켜기/끄기 (기기에 저장) */
 let rageWarn = (() => { try { return localStorage.getItem("sangazi_lab_ragewarn") !== "off"; } catch { return true; } })();
+/** 화면 테마: wood = 목제 산판 (기본), lacquer = 옻칠 (이전 화면) */
+let uiTheme: "wood" | "lacquer" = (() => { try { return localStorage.getItem("sangazi_lab_theme") === "lacquer" ? "lacquer" : "wood"; } catch { return "wood"; } })();
+function applyTheme() { document.documentElement.classList.toggle("wood", uiTheme === "wood"); document.documentElement.classList.toggle("lacquer", uiTheme === "lacquer"); }
+function setTheme(t: "wood" | "lacquer") { uiTheme = t; try { localStorage.setItem("sangazi_lab_theme", t); } catch { /* 저장 못 함 */ } applyTheme(); }
+applyTheme();
 let hintFold = (() => { try { return localStorage.getItem("sangazi_lab_hintfold") === "1"; } catch { return false; } })();
 function setHintFold(on: boolean) { hintFold = on; try { localStorage.setItem("sangazi_lab_hintfold", on ? "1" : "0"); } catch { /* 저장 못 함 */ } }
 function setRageWarn(on: boolean) { rageWarn = on; try { localStorage.setItem("sangazi_lab_ragewarn", on ? "on" : "off"); } catch { /* 저장 못 함 */ } }
@@ -1713,6 +1727,7 @@ app.addEventListener("click", (ev) => {
   if (d.mh !== undefined) { mock!.hp = +d.mh; saveMock(); return renderMock(); }
   if (d.mi) { useRules("easy", []); return openOv(`<div class="insp-p" style="min-height:0">${cardBody(d.mi, undefined, true)}</div>`); }
   if (d.mgo !== undefined) { mock ??= loadMock(); return startMock(); }
+  if (d.theme) { setTheme(d.theme === "lacquer" ? "lacquer" : "wood"); return renderTitle(); }
   if (d.go === "sound") { setSound(!soundOn()); return renderTitle(); }
   if (d.go === "deck") return openOv(`<h2>덱 ${L.deck.length}장</h2>${L.deck.map((id) => `<div class="insp-p" style="min-height:0;margin:6px 0">${cardBody(id, undefined, true)}</div>`).join("")}`);
   if (d.go === "menu") return openOv(`<h2>메뉴</h2>${L && !L.practice && L.axioms.length ? `<div class="axl">포기한 공리 (무게 ${axiomWeight(L.axioms)})${AXIOMS.filter((a) => L.axioms.includes(a.id)).map((a) => `<div><b>${a.name}</b> ${a.lose}</div>`).join("")}</div>` : ""}${L?.screen === "battle" && s?.phase === "player" ? `<button class="wide" data-ov="win">이 전투를 승리한 것으로 처리 (실험용)</button>` : ""}<button class="wide" data-ov="sword">연습: 스물셋 검객 (빼기 기믹)</button><button class="wide" data-ov="p:gambler3">연습: 노름판 주인 (동전 기믹)</button>${FINAL_BOSSES.slice(0, meta.unlocked).map((id) => `<button class="wide" data-ov="p:${id}">연습 전투: ${c.enemies[id].name}</button>`).join("")}<button class="wide" data-ov="ragewarn">분노 경고: ${rageWarn ? "켜짐" : "꺼짐"}</button><button class="wide ghost" data-ov="quit">타이틀로 (원정은 저장됨)</button>`);
