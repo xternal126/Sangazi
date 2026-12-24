@@ -530,3 +530,5 @@ html:not(.wood) .rseal.lose{color:var(--red);text-shadow:0 0 22px rgba(224,80,60
 .insp-p.fold .q{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--soft)}
 .insp-p.fold .q b{color:var(--soft);font-weight:600}
 .insp-p.fold .fa{color:var(--gold);font-size:13px}
+.fc .cmdb{display:none}
+.fc:has(.overc) h3{padding-right:50px}
