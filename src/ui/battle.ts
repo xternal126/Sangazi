@@ -19,6 +19,8 @@ export interface BattleScreenOpts {
   content: GameContent;
   state: BattleState;
   title: string;
+  /** 새 UI의 띠·테두리 (정예·보스) */
+  kind?: "battle" | "elite" | "boss";
   initialEvents: BattleEvent[];
   onEnd: (s: BattleState) => void;
   /** 메뉴 버튼 */

@@ -184,3 +184,9 @@ svg.arrows path.cmd{stroke-width:2.5;opacity:.85}
 /* 고유 강화 */
 .cc .cn.up{color:#1f6b3a}
 .cc.upnext{outline:2px solid #1f6b3a;outline-offset:-2px}
+
+/* 화면 고르기 (타이틀) */
+.skinpick{width:84%;margin:18px auto 0}
+.skinpick .zl{text-align:center}
+.skinpick .zl small{color:var(--soft);letter-spacing:0}
+.skinpick .seg{margin:4px 0}

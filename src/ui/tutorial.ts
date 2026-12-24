@@ -1,11 +1,11 @@
 /**
  * 튜토리얼: 정해 둔 전투에서 조작을 하나씩 시켜 보며 규칙을 알려 준다.
- * 전투 화면(runBattleScreen)을 그대로 쓰고, 입력 허용(allow)과 그린 뒤 훅(afterRender)으로 단계를 진행한다.
+ * 전투 화면(고른 UI의 화면)을 그대로 쓰고, 입력 허용(allow)과 그린 뒤 훅(afterRender)으로 단계를 진행한다.
  * 주사위 눈은 core의 rng.dice로 미리 정해 둔다 (늘 같은 흐름).
  */
 import { createBattle } from "../core/battle";
 import type { BattleState, EnemyDef, GameContent, SpellCardDef } from "../core/types";
-import { runBattleScreen } from "./battle";
+import { runBattle, skin } from "./skin";
 
 export const TUT_KEY = "sangazi_tutorial_done";
 export const tutorialDone = () => {
@@ -60,6 +60,11 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
   s.drawPile = [];
   s.board = [];
 
+  // 새 UI는 카드·기술을 고른 뒤 '살펴보기' 칸의 버튼으로 실행한다
+  const lac = skin() === "new";
+  const foe = lac ? ".t.e" : ".u.e";
+  const mine = lac ? ".t.p" : ".u.p";
+
   let last = "";
   let lastCard = 0;
   const unit = () => s.field[0];
@@ -74,24 +79,24 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
     },
     {
       text: "적 카드의 큰 숫자 <b>12</b>가 <b>방어 수</b>입니다.<br>주사위를 굴려 나온 수가 방어 수의 <b>약수</b>면 명중합니다.<br>12의 약수: <b>1·2·3·4·6·12</b>",
-      hl: ".u.e",
+      hl: foe,
       next: "다음",
     },
     {
-      text: "손패의 유닛 <b>산가지</b>를 탭해 진영에 내보내세요.<br>유닛은 비용 없이 낼 수 있습니다.",
-      hl: '.hand [data-card="1"]',
-      allow: card(1),
+      text: `손패의 유닛 <b>산가지</b>를 탭${lac ? "하고 <b>출격</b> 버튼을 눌러" : "해"} 진영에 내보내세요.<br>유닛은 비용 없이 낼 수 있습니다.`,
+      hl: '.hand [data-card="1"], [data-a="deploy"]',
+      allow: (a, el) => card(1)(a, el) || a === "deploy",
       done: () => s.field.length > 0,
     },
     {
       text: "내보낸 <b>산가지</b>를 탭해 공격 태세를 갖추세요.",
-      hl: ".u.p",
+      hl: mine,
       allow: is("unit"),
       done: () => last === "unit",
     },
     {
       text: "적 아래에 <b>명중 확률</b>과 약수가 보입니다. <span style='color:var(--green)'>초록</span> 약수는 이 유닛의 주사위(1~12)로 나올 수 있는 수입니다.<br>적을 탭해 공격하세요!",
-      hl: ".u.e",
+      hl: foe,
       allow: is("enemy"),
       enter: () => (s.rng.dice = [3]),
       done: () => s.board.length > 0,
@@ -108,14 +113,14 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
       done: () => lastCard === 2,
     },
     {
-      text: "산판에서 낼 수 <b>3</b>이 표시됐습니다. 주문을 쓰면 그 수는 <b>연소</b>되어 사라지고, 효과가 납니다.<br>카드를 <b>한 번 더 탭</b>해 사용하세요.",
-      hl: '.hand [data-card="2"]',
-      allow: (a, el) => card(2)(a, el) || a === "bnum",
+      text: `산판에서 낼 수 <b>3</b>이 표시됐습니다. 주문을 쓰면 그 수는 <b>연소</b>되어 사라지고, 효과가 납니다.<br>${lac ? "<b>사용</b> 버튼을 누르세요." : "카드를 <b>한 번 더 탭</b>해 사용하세요."}`,
+      hl: lac ? '[data-a="castNone"]' : '.hand [data-card="2"]',
+      allow: (a, el) => card(2)(a, el) || a === "bnum" || a === "castNone",
       done: () => nums(s).includes(6),
     },
     {
       text: "3이 연소되고 <b>6</b>이 생겼습니다.<br>적 아래 줄은 적의 <b>의도</b>: 누구를 노리는지, 명중 확률이 얼마인지입니다. 내 유닛도 같은 규칙(방어 수 60의 약수)으로 맞습니다.",
-      hl: ".u.e .intent",
+      hl: foe + " .intent",
       next: "다음",
     },
     {
@@ -134,19 +139,19 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
       ? ([
           {
             text: "이번엔 <b>기술</b>을 써 봅시다. <b>산가지</b>를 탭하세요.",
-            hl: ".u.p",
+            hl: mine,
             allow: is("unit"),
             done: () => last === "unit",
           },
           {
-            text: "산가지의 기술: <b>6 이상인 수 1개</b>를 연소해 이번 턴 피해 +1.<br><b>기술</b> 버튼을 누르고, 한 번 더 눌러 사용하세요. (기술은 진영 전체에서 턴당 한 번)",
+            text: `산가지의 기술: <b>6 이상인 수 1개</b>를 연소해 이번 턴 피해 +1.<br><b>기술</b> 버튼을 누르고, ${lac ? "이어서 <b>기술 사용</b>을 누르세요." : "한 번 더 눌러 사용하세요."} (기술은 진영 전체에서 턴당 한 번)`,
             hl: '[data-a="skill"]',
             allow: is("skill"),
             done: () => !!unit()?.skillUsed,
           },
           {
             text: "피해가 2가 됐습니다. 적을 탭해 마무리하세요!",
-            hl: ".u.e",
+            hl: foe,
             allow: (a) => a === "enemy" || a === "unit",
             enter: () => (s.rng.dice = [2]),
             done: () => s.phase === "won",
@@ -155,7 +160,7 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
       : ([
           {
             text: "산가지를 탭한 뒤 적을 탭해 마무리하세요!",
-            hl: ".u.p, .u.e",
+            hl: `${mine}, ${foe}`,
             allow: (a) => a === "unit" || a === "enemy",
             enter: () => (s.rng.dice = [4]),
             done: () => s.phase === "won",
@@ -208,7 +213,7 @@ export function runTutorial(app: HTMLElement, ov: HTMLElement, base: GameContent
     }
   };
 
-  runBattleScreen(app, ov, {
+  runBattle(app, ov, {
     content: c,
     state: s,
     title: "튜토리얼",
