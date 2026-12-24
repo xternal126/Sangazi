@@ -2,6 +2,7 @@
  * 화면 전환. 원정(지도·전투·보상·상점·휴식)과 연습 전투, 도감, 규칙, 판정 계산기.
  * 상태는 core의 RunState 하나이며 바뀔 때마다 localStorage에 저장한다.
  */
+import "./style.css";
 import { createBattle } from "../core/battle";
 import { costLabel } from "../core/board";
 import { hitProb } from "../core/judge";
@@ -14,8 +15,8 @@ import { loadRun, SAVE_KEY, serializeRun } from "../core/save";
 import type { CardInstance, Encounters, NodeType, UnitCardDef } from "../core/types";
 import { CONTENT, TEST_DECK } from "../data";
 import { buildContent, P_OPTS, TENSION_TEST_DECK } from "../data/tension";
-import { runBattle, setSkin, skin, Skin } from "./skin";
-import { doorHTML, fullCard, rodsArt } from "./lacquer/view";
+import { runBattleScreen } from "./battle";
+import { doorHTML, fullCard, rodsArt } from "./view";
 import { runTutorial, tutorialDone } from "./tutorial";
 import { renderCalc } from "./calc";
 import { cardHTML, sortCards } from "./cardview";
@@ -180,10 +181,8 @@ function go() {
 
 function title() {
   const has = hasLiveSave();
-  const lacquer = skin() === "new";
-  const seg = (v: Skin, label: string) => `<button data-a="skin" data-s="${v}" class="${skin() === v ? "on" : "ghost"}">${label}</button>`;
   show(
-    `${lacquer ? rodsArt() + "<h1>산가지결투</h1>" : "<h1>算 산가지결투</h1>"}<div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>${TENSION ? '<div class="sub" style="color:var(--seal);font-weight:800">체험판: 산판의 긴장 (기술·턴 종료·밀려날 때)</div>' : ""}
+    `${rodsArt()}<h1>산가지결투</h1><div class="sub">약수로 자물쇠를 여는 덱빌딩 로그라이크</div>${TENSION ? '<div class="sub" style="color:var(--seal);font-weight:800">체험판: 산판의 긴장 (기술·턴 종료·밀려날 때)</div>' : ""}
     ${has ? '<button class="big" data-a="continue">이어하기</button>' : ""}
     <button class="big ${has ? "ghost" : ""}" data-a="new">새 원정</button>
     <button class="big ${tutorialDone() ? "ghost" : ""}" data-a="tutorial">튜토리얼${tutorialDone() ? "" : " <small>· 처음이라면 여기부터</small>"}</button>
@@ -192,7 +191,6 @@ function title() {
     <button class="big ghost" data-a="rules">규칙</button>
     <button class="big ghost" data-a="calc">판정 계산기</button>
     <button class="big ghost" data-a="sound">효과음 ${soundOn() ? "켜짐 🔊" : "꺼짐 🔇"}</button>
-    <div class="skinpick"><div class="zl">화면 고르기 <small>진행은 그대로</small></div><div class="seg">${seg("old", "옛 UI · 한지")}${seg("new", "새 UI · 옻칠")}</div></div>
     <div class="hint" style="text-align:center;margin-top:10px">빌드 ${typeof __BUILD__ === "string" ? __BUILD__ : "개발"} (한국 시간)</div>`,
     {
       continue: () => {
@@ -211,10 +209,6 @@ function title() {
       sound: () => {
         setSound(!soundOn());
         sfx("tap");
-        title();
-      },
-      skin: (el) => {
-        setSkin(el.dataset.s as Skin);
         title();
       },
     },
@@ -239,8 +233,7 @@ function mapScreen() {
   const bossC = r0.map.rows[L - 1].findIndex(Boolean);
   r0.map.rows[L - 2].forEach((_, c) => line(L - 2, c, L - 1, bossC));
   const nodes: string[] = [];
-  const doors: string[] = []; // 새 UI: 지금 갈 수 있는 칸을 위에 크게
-  const lacquer = skin() === "new";
+  const doors: string[] = []; // 지금 갈 수 있는 칸을 위에 크게
   r0.map.rows.forEach((row, r) =>
     row.forEach((n, c) => {
       if (!n) return;
@@ -249,15 +242,15 @@ function mapScreen() {
       const past = !cur && r0.path.some((p) => p[0] === r && p[1] === c);
       const av = reachable(r0, r, c);
       const go = `data-a="node" data-r="${r}" data-c="${c}"`;
-      if (av && lacquer) doors.push(doorHTML(C, n.type, n.enemies ?? null, doors.length + 1, " " + go));
+      if (av) doors.push(doorHTML(C, n.type, n.enemies ?? null, doors.length + 1, " " + go));
       nodes.push(`<button class="node ${n.type === "boss" ? "boss" : ""} ${av ? "av" : ""} ${cur ? "cur" : ""} ${past ? "past" : ""}"
-        ${av ? go : ""} style="left:${(X(c) / W) * 100}%;top:${(Y(r) / H) * 100}%">${ICON[n.type]}<span class="nl">${lbl}</span>${av && lacquer ? `<span class="no">${doors.length}</span>` : ""}</button>`);
+        ${av ? go : ""} style="left:${(X(c) / W) * 100}%;top:${(Y(r) / H) * 100}%">${ICON[n.type]}<span class="nl">${lbl}</span>${av ? `<span class="no">${doors.length}</span>` : ""}</button>`);
     }),
   );
   const boss = r0.map.rows[L - 1][bossC]!;
   const bossInfo = boss.enemies!.map((id) => `${C.enemies[id].name}(${C.enemies[id].def})`).join(", ");
   show(
-    `${topBar()}${lacquer ? `<div class="h2">${doors.length > 1 ? "갈림길" : "다음 길"}</div><div class="sub2">큰 숫자는 적의 방어 수 · 동그란 번호는 아래 지도의 칸</div>${doors.join("")}<div class="zl">${run!.floor}층 지도</div>` : ""}
+    `${topBar()}<div class="h2">${doors.length > 1 ? "갈림길" : "다음 길"}</div><div class="sub2">큰 숫자는 적의 방어 수 · 동그란 번호는 아래 지도의 칸</div>${doors.join("")}<div class="zl">${run!.floor}층 지도</div>
     <div class="hint" style="text-align:center">반짝이는 칸으로 이동 · 숫자는 그 칸 적들의 방어 수</div>
     <div class="legend"><span>⚔ 전투</span><span>☠ 정예</span><span>💰 상점</span><span>🔥 휴식</span><span>👑 ${bossInfo}</span></div>
     <div class="map"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines.join("")}</svg>${nodes.join("")}</div>
@@ -272,8 +265,6 @@ function mapScreen() {
       },
     },
   );
-  const av = app.querySelector(".node.av");
-  if (av && !lacquer) av.scrollIntoView({ block: "center" });
 }
 
 /* ---------- 전투 ---------- */
@@ -282,7 +273,7 @@ function battleScreen() {
   const node = currentNode(run!)!;
   closeOv();
   window.scrollTo(0, 0);
-  runBattle(app, ov, {
+  runBattleScreen(app, ov, {
     content: C,
     state: run!.battle!,
     kind: node.type === "elite" || node.type === "boss" ? node.type : "battle",
@@ -309,7 +300,6 @@ let lastLoss = 0;
 
 function rewardScreen(pick = -1) {
   const rw = run!.reward!;
-  const lacquer = skin() === "new";
   const take = (i: number) => {
     const id = rw.cards[i];
     withCommand(id, (rep) => {
@@ -323,21 +313,15 @@ function rewardScreen(pick = -1) {
     `<h2>${rw.elite ? "☠ 정예 격파!" : "승리!"}</h2>
     <div class="panel">💰 +${rw.gold} (보유 ${run!.gold}) · ❤ ${run!.hp}/${run!.maxHp}${lastLoss ? ` <b class="hitc">(이번 전투 -${lastLoss})</b>` : ""}${rw.command ? ` · <b>⚑ 지휘력 +${rw.command}</b>` : ""}<br>⚑ 지휘력 ${commandLabel()}</div>
     <div class="hint" style="text-align:center">카드 1장을 골라 덱에 추가${rw.boss ? " · 고르면 다음 층으로" : ""}</div>
-    ${
-      lacquer // 새 UI: 큰 카드를 고른 뒤 버튼으로 확정
-        ? rw.cards.map((id, i) => fullCard(C, { id }, pick === i ? "picked" : "", ` data-a="pick" data-i="${i}"`)).join("") +
-          `<button class="big" data-a="take" ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${C.cards[rw.cards[pick]].name}」 넣기`}</button>`
-        : `<div class="grid">${rw.cards.map((id, i) => cardHTML(C, { id }, { attrs: ` data-a="pick" data-i="${i}"` })).join("")}</div>`
-    }
+    ${rw.cards.map((id, i) => fullCard(C, { id }, pick === i ? "picked" : "", ` data-a="pick" data-i="${i}"`)).join("")}
+    <button class="big" data-a="take" ${pick < 0 ? "disabled" : ""}>${pick < 0 ? "카드를 고르세요" : `「${C.cards[rw.cards[pick]].name}」 넣기`}</button>
     <button class="big ghost" data-a="skip">건너뛰기</button>
     <button class="big ghost" data-a="deck">덱 보기 (${run!.deck.length}장)</button>`,
     {
       deck: () => deckOv(),
       pick: (el) => {
-        const i = +el.dataset.i!;
-        if (!lacquer) return take(i);
         const y = window.scrollY;
-        rewardScreen(i);
+        rewardScreen(+el.dataset.i!);
         window.scrollTo(0, y);
       },
       take: () => take(pick),
@@ -362,7 +346,7 @@ function shopScreen() {
         const attrs = it.sold ? "" : ` data-a="buy" data-i="${i}"`;
         const cls = it.sold || run!.gold < it.price ? "na" : "";
         const extra = `<div class="price">${it.sold ? "판매됨" : "💰" + it.price}</div>`;
-        return skin() === "new" ? fullCard(C, { id: it.id }, cls, attrs, extra) : cardHTML(C, { id: it.id }, { attrs, cls, extra });
+        return fullCard(C, { id: it.id }, cls, attrs, extra);
       })
       .join("")}</div>
     <div class="btns" style="grid-template-columns:1fr 1fr${hasUpgrades(C) ? " 1fr" : ""}">
@@ -693,7 +677,7 @@ function practiceBattle(fi: number, kind: keyof Encounters, i: number) {
   });
   closeOv();
   window.scrollTo(0, 0);
-  runBattle(app, ov, {
+  runBattleScreen(app, ov, {
     content: C,
     state,
     kind: kind === "elite" || kind === "boss" ? kind : "battle",

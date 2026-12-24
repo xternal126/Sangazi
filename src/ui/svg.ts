@@ -61,8 +61,3 @@ export function rodSVG(n: number, col: string = SEAL): string {
   cache.set(k, out);
   return out;
 }
-
-/** 보스 장식: 방어 수의 이진 표기 (31 = 11111 → 점 5개) */
-export function bitsHTML(n: number): string {
-  return `<div class="bits">${[...n.toString(2)].map((b) => `<i class="${b === "1" ? "on" : ""}"></i>`).join("")}</div>`;
-}

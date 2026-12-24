@@ -7,11 +7,9 @@
 - 푸시: 작업 브랜치 + `git push origin HEAD:main` (사용자 요청으로 main에도 바로 반영).
 - 난이도별 지휘관 생명: 쉬움 30 · 보통 8 · 어려움 5 · 지옥 1 (`src/data/run.ts`).
 
-## 화면 두 가지 (옛 UI·새 UI)
-- 타이틀 아래 "화면 고르기"에서 전환 (`src/ui/skin.ts`, localStorage `sangazi_ui`, 기본은 옛 UI). 원정·저장·규칙은 공유하므로 전투 도중에 바꿔도 이어진다. 본편·체험판 모두 적용.
-- 옛 UI(한지): `src/ui/battle.ts`·`style.css`. 새 UI(옻칠): `src/ui/lacquer/` (되돌렸던 UI 실험판 256333a를 실제 원정용으로 옮긴 것).
-- 두 CSS는 클래스 이름이 겹쳐서 고른 것 하나만 `<style>`에 넣는다. `main.ts`·`tutorial.ts`의 공용 화면에 새 클래스를 쓰면 **양쪽 CSS에 다** 넣을 것.
-- 전투 화면에 기능을 더하면 두 `battle.ts`를 함께 고친다 (옵션은 `BattleScreenOpts` 공용).
+## 화면 (12.24)
+- 한지 UI는 사용자 결정으로 없애고 옻칠 UI만 남김 (`src/ui/battle.ts`·`view.ts`·`style.css`). 한지·전환 기능은 커밋 f29b174에 있음.
+- 최신 게임은 이 브랜치가 아니라 `claude/keen-dirac-1k3pmd`의 v4 실험판(`dist/sangaji-ui.html`, `src/lab4/`). 거기서 전 UI = 옻칠(`style.css`), 현 UI = 목제 산판(`theme.css`가 덮음).
 
 ## 최근 한 일
 - 튜토리얼 (`src/ui/tutorial.ts`): 실제 전투 화면 위에서 단계별 안내. 주사위 눈은 `rng.dice`로 고정, 전용 '두 배' 주문 사용. 전투 화면에 `allow`·`afterRender` 훅.

@@ -26,14 +26,6 @@ export function richText(t: string): string {
     .replace(/&lt;(패시브|공격 시|적중 시|턴 시작 시|턴 종료 시|밀려날 때|기술)>/g, (_, k: string) => `<b class="tag ${TAG_CLASS[k]}">${k}</b>`);
 }
 
-export function effectChips(c: GameContent, ids: string[]): string {
-  return ids
-    .map((id) => c.effects[id])
-    .filter(Boolean)
-    .map((e) => `<span class="chip ${fxClass(e)}">${e.label}</span>`)
-    .join("");
-}
-
 export const RARITY = ["", "◆", "◆◆"];
 
 /** 이벤트 한 줄 설명. 해당 없음이면 null */

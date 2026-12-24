@@ -1,9 +1,9 @@
-/** 새 UI 공용 그림: 자물쇠(방어 수), 작은 카드(손패), 큰 카드(보상·상점·살펴보기), 갈림길 */
-import { costLabel } from "../../core/board";
-import { sumRange } from "../../core/dice";
-import type { GameContent, NodeType, Unit, UnitCardDef } from "../../core/types";
-import { emblemSVG } from "../svg";
-import { effectLines, fxClass, RARITY, richText } from "../text";
+/** 공용 그림: 자물쇠(방어 수), 작은 카드(손패), 큰 카드(보상·상점·살펴보기), 갈림길 */
+import { costLabel } from "../core/board";
+import { sumRange } from "../core/dice";
+import type { GameContent, NodeType, Unit, UnitCardDef } from "../core/types";
+import { emblemSVG } from "./svg";
+import { effectLines, fxClass, RARITY, richText } from "./text";
 
 export const GOLD = "#e2b04a";
 export const RED = "#e0503c";
