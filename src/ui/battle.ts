@@ -5,8 +5,8 @@
  * - 위쪽 줄에 이번 적 차례의 지휘관 예상 피해를 늘 보여준다.
  */
 import {
-  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, enemySkillPay, rageDue, findEnemy, findUnit, playCard, retreat,
-  skillCastable, skillReady, skillTarget, unitSkill, useSkill,
+  attack, canAttack, Castable, chargeBroken, chargeIn, choosePayment, endTurn, enemyIntent, enemySkillPay, rageDue, findEnemy, findUnit, playCard, redraw, redrawReady, retreat,
+  skillApCost, skillCastable, skillReady, skillTarget, unitSkill, useSkill,
 } from "../core/battle";
 import { boardSize, canPay, CLASS_NAME, costLabel, costText, inClass, payCandidates } from "../core/board";
 import { sumRange } from "../core/dice";
@@ -46,6 +46,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   let inspect: string | null = null; // 살펴보는 유닛·적
   let prefer: number[] = [];
   let busy = false;
+  let armRedraw = false; // 패 돌리기 확인 대기 (살펴보기 칸의 버튼으로 실행)
   let last = "";
   const log: string[] = [];
   const names = new Map<string, string>();
@@ -78,6 +79,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     selCard = null;
     selSkill = null;
     inspect = null;
+    armRedraw = false;
     prefer = [];
   };
 
@@ -211,6 +213,9 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   function inspectorHTML(atk: Unit | null): string {
     if (s.phase !== "player") return `<div class="insp-p"><div class="hint">전투 종료</div></div>`;
     if (busy) return `<div class="insp-p"><div class="hint">…</div></div>`;
+    if (armRedraw)
+      return `<div class="insp-p card"><h3>🔄 패 돌리기<span class="sub">${c.rules.ap ? c.rules.ap.redraw + "AP" : "이번 턴 기술 대신"}</span></h3><div class="fxl">손패 ${s.hand.length}장을 덱에 섞고 ${c.rules.redraw}장 뽑기</div>
+        <div class="row"><button class="pri" data-a="redraw">돌리기</button><button class="ghost" data-a="cancel">취소</button></div></div>`;
     const sc = selCard != null ? s.hand.find((k) => k.uid === selCard) : undefined;
     if (sc) {
       const d = c.cards[sc.id];
@@ -233,7 +238,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       const sk = unitSkill(c, atk);
       const why = sk ? skillReady(c, s, atk) : "없음";
       return `<div class="insp-p card">${unitDetail(atk)}<div class="hint" style="margin-top:3px"><b>적을 탭해 공격</b> · 초록 약수가 주사위 합 범위 안</div>
-        <div class="row">${sk ? `<button data-a="skill" ${why ? "disabled" : ""} style="border-color:var(--blue2)">⚙ 기술</button>` : ""}<button data-a="retreat" ${atk.attacked ? "disabled" : ""}>퇴각</button><button class="ghost" data-a="cancel">취소</button></div></div>`;
+        <div class="row">${sk ? `<button data-a="skill" ${why ? "disabled" : ""} style="border-color:var(--blue2)">⚙ 기술${skillApCost(c, s) != null ? ` <small>${skillApCost(c, s)}AP</small>` : ""}</button>` : ""}<button data-a="retreat" ${atk.attacked ? "disabled" : ""}>퇴각</button><button class="ghost" data-a="cancel">취소</button></div></div>`;
     }
     const iu = inspect ? (findEnemy(s, inspect) ?? findUnit(s, inspect)) : undefined;
     if (iu) return `<div class="insp-p ${iu.side === "enemy" ? "enemy" : "card"}">${unitDetail(iu)}<div class="row"><button class="ghost" data-a="cancel">닫기</button></div></div>`;
@@ -257,6 +262,8 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     const payIdx =
       scDef && scDef.type === "spell" ? previewPay(scDef) : skillU && skillD && unitSkill(c, skillU)!.target === "self" ? previewPay(skillD, skillU) : skillD && skillD.target === "none" ? previewPay(skillD) : [];
     const t = threat();
+    const ap = c.rules.ap;
+    const apHTML = ap ? `<span class="ap" data-uid="ap">⚡AP ${"●".repeat(s.ap ?? 0)}${"○".repeat(Math.max(0, ap.max - (s.ap ?? 0)))}</span>` : "";
     const empties = Math.max(0, c.rules.fieldSize - s.field.length);
     const hand = s.hand
       .map((k) => {
@@ -276,11 +283,12 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
     <div class="field${s.enemies.length === 1 ? " one" : ""}">${s.enemies.map((e) => tileHTML(e, atk, spellTarget)).join("")}</div>
     ${boardHTML(payIdx)}
     <div class="last">${last || "&nbsp;"}</div>
-    <div class="zone me">내 진영 ${s.field.length}/${c.rules.fieldSize}</div>
+    <div class="zone me">내 진영 ${s.field.length}/${c.rules.fieldSize}${apHTML}</div>
     <div class="field">${s.field.map((u) => tileHTML(u, atk, spellTarget)).join("")}${'<div class="slot">빈 칸</div>'.repeat(empties)}</div>
     ${inspectorHTML(atk)}
     <div class="hand">${hand || '<span class="hint">손패 없음</span>'}</div>
     <div class="foot"><button class="ghost" data-a="pile">더미 ${s.drawPile.length}·${s.discard.length}</button>
+      ${c.rules.redraw ? `<button data-a="redraw" ${!redrawReady(c, s) && !busy ? "" : "disabled"}>패 돌리기${ap ? `<small>${ap.redraw}AP</small>` : ""}</button>` : ""}
       <button class="dan grow" data-a="endturn" ${busy || s.phase !== "player" ? "disabled" : ""}>턴 종료</button></div>`;
     firstRender = false;
     const h2 = app.querySelector(".hand");
@@ -293,7 +301,7 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
   /** 적 의도: 적 타일에서 노리는 대상까지 점선 화살표 */
   function drawArrows() {
     app.querySelector("svg.arrows")?.remove();
-    if (s.phase !== "player" || sel || selCard != null || selSkill) return;
+    if (s.phase !== "player" || sel || selCard != null || selSkill || armRedraw) return;
     const base = app.getBoundingClientRect();
     const rect = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -591,6 +599,22 @@ export function runBattleScreen(app: HTMLElement, ov: HTMLElement, o: BattleScre
       sel = uid;
       selSkill = uid;
       render();
+    },
+    redraw() {
+      const why = redrawReady(c, s);
+      if (why) return toast(why);
+      if (!armRedraw) {
+        clearSel();
+        armRedraw = true;
+        return render();
+      }
+      clearSel();
+      const r = redraw(c, s);
+      if (!r.ok) return toast(r.reason);
+      sfx("skill");
+      record(r.events);
+      render();
+      popAt("ap", "🔄", "good");
     },
     cancel() {
       clearSel();

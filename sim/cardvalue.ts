@@ -1,5 +1,7 @@
 /** 카드 가치: 시작 덱에 그 카드 2장을 더한 원정 vs 빈 카드(무료·1장 뽑기·소멸 = 없는 것과 같음) 2장.
  * 같은 시드로 비교. 지표 = 이긴 전투 수 + 원정 승리 보너스 3.
+ * 대조군 둘: 빈 카드(= 없는 것) · 죽은 카드(낼 수 없는 카드 = 덱 칸만 차지, 희석 비용).
+ * IDS에 `twice!`처럼 !를 붙이면 그 주문을 낼 수 없게 만든 판 → 원판과의 차 = 실제로 낸 가치.
  * [IDS=a,b] npx tsx sim/cardvalue.ts <샤드> <샤드 수> <원정 수> [난이도] */
 import type { SpellCardDef } from "../src/core/types";
 import { buildContent, P_OPTS } from "../src/data/tension";
@@ -10,13 +12,21 @@ const [shard, shards, N, diff] = [+(process.argv[2] ?? 0), +(process.argv[3] ?? 
 const base = buildContent(P_OPTS);
 const NULL: SpellCardDef = { type: "spell", id: "null_ctrl", name: "빈 카드", rarity: 0, target: "none", pay: { kind: "free" }, ops: [{ op: "draw", n: 1 }], exhaust: true, text: "1장 뽑기" };
 // IDS=a,b,c 로 일부만 (빈 카드 대조군은 항상 포함)
+const DEAD: SpellCardDef = { ...NULL, id: "dead_ctrl", name: "죽은 카드", pay: { kind: "class", cls: "any", count: 99 }, exhaust: false, text: "낼 수 없음" };
 const only = process.env.IDS?.split(",");
-const ids = ["null_ctrl", ...Object.values(base.cards).filter((d) => !d.base && (!only || only.includes(d.id))).map((d) => d.id)];
+const ids = ["null_ctrl", "dead_ctrl", ...(only ? only.filter((id) => base.cards[id.replace(/!$/, "")]) : Object.values(base.cards).filter((d) => !d.base).map((d) => d.id))];
 for (let k = 0; k < ids.length; k++) {
   if (k % shards !== shard) continue;
-  const id = ids[k];
+  let id = ids[k];
   const c = buildContent(P_OPTS);
   c.cards.null_ctrl = { ...NULL };
+  c.cards.dead_ctrl = { ...DEAD };
+  if (id.endsWith("!")) {
+    const b = id.slice(0, -1), d = c.cards[b];
+    if (d.type !== "spell") continue;
+    id = b + "!";
+    c.cards[id] = { ...d, id, pay: DEAD.pay };
+  }
   c.run = { ...c.run, starterDeck: [...c.run.starterDeck, id, id] };
   const m = newMetrics();
   let score = 0, wins = 0;

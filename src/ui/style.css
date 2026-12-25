@@ -259,6 +259,9 @@ button.big:not(.ghost) .hint{color:#4a3510}
 /* ---------- 아래 줄 ---------- */
 .foot{display:flex;gap:6px;margin-top:6px}
 .foot button{min-height:46px}
+.foot button small,.insp-p .row button small{font-size:10px;font-weight:600;opacity:.8}
+.foot button small{display:block}
+.ap{color:var(--blue);font-weight:800;letter-spacing:0}
 .foot .grow{flex:1;font-size:16px}
 
 /* ---------- 정예·보스 ---------- */

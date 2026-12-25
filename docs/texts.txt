@@ -1,0 +1,1604 @@
+산가지결투 텍스트 모음
+
+■ 쓰는 법
+- 각 줄은 [이름표] 뒤에 텍스트가 있어요. [이름표]는 그대로 두고, 뒤의 텍스트만 고쳐 주세요.
+- 고치지 않은 줄은 그대로 둬도 돼요. 지우지만 않으면 돼요.
+- {…} 는 게임이 채우는 값(숫자·이름)이에요. 고친 문장에도 같은 { } 를 남겨 주세요. 위치는 옮겨도 돼요.
+- 한 줄 = 한 텍스트. 중간에 줄을 바꾸지 말아 주세요. (나눠 보이게 하고 싶으면 / 를 쓰세요)
+- 다 고치면 파일을 보내거나, 고친 줄만 대화창에 붙여 넣어 주세요.
+- # 으로 시작하는 줄은 설명이에요 (고치지 않아도 돼요).
+
+
+════════ 유닛 (84줄) ════════
+
+[sangaji.이름] 산가지
+[sangaji.계열] 중립
+[sangaji.일격] 산판의 수 1개 → 그대로 또는 ±1로 공격
+[sangaji.기술] 산판의 수 1개 → 굴린 수 1개를 ±1
+
+[splitter.이름] 분해공
+[splitter.계열] 중립
+[splitter.일격] 산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격 (12 → 2, 6)
+[splitter.기술] 산판의 수 1개 → 굴린 합성수 1개를 두 인수로 나누어 각각 공격 (12 → 3, 4)
+
+[abacus.이름] 주판알
+[abacus.계열] 중립
+[abacus.일격] 산판의 수 2개 → 합으로 공격
+[abacus.기술] 1 두 개 → 카드 1장 뽑기, AP +1
+[abacus.상시 능력] 1을 굴리면 산판에 1 하나를 더 놓음
+
+[wall.이름] 성벽
+[wall.계열] 중립
+[wall.일격] 산판의 수 1개 → 그대로 공격
+[wall.기술] 산판의 수 2개 → 방어 수 ×2 (최대 방어 수까지 회복)
+[wall.상시 능력] 도발: 적은 이 유닛을 우선 공격함
+
+[evenknight.이름] 짝수 기사
+[evenknight.계열] 2ⁿ
+[evenknight.일격] 산판의 수 1개 → ×2로 공격
+[evenknight.상시 능력] 2ⁿ(2·4·8…)을 굴리면 산판에 2 하나를 더 놓음
+
+[doubler.이름] 배가 술사
+[doubler.계열] 2ⁿ
+[doubler.일격] 산판의 2ⁿ 두 개 → 곱으로 공격
+[doubler.기술] 산판의 2ⁿ 1개 → 다른 2ⁿ 하나를 두 배로 만듦
+[doubler.상시 능력] 턴 종료 시, 산판에 같은 2ⁿ이 둘 있으면 하나로 합쳐 두 배로 만듦 (4·4 → 8)
+
+[mersenne.이름] 메르센
+[mersenne.계열] 2ⁿ
+[mersenne.일격] 산판의 2ⁿ 1개 → 2ⁿ−1로 공격
+
+[sieve.이름] 체 거름꾼
+[sieve.계열] 소수
+[sieve.일격] 산판의 합성수 1개 → 가장 큰 소인수로 공격 (12 → 3)
+[sieve.기술] 산판의 합성수 1개 → 소인수로 분해해 산판에 놓음 (12 → 2·2·3)
+[sieve.상시 능력] 소수로 적을 쓰러뜨리면 그 소수를 산판에 놓음
+
+[twin.이름] 쌍둥이 소수
+[twin.계열] 소수
+[twin.일격] 산판의 소수 p 1개 → p+2로 공격 (11 → 13)
+[twin.상시 능력] 소수 p를 굴렸을 때 p+2도 소수라면 산판에 놓음 (5 → 7)
+
+[euclid.이름] 유클리드
+[euclid.계열] 소수
+[euclid.일격] 산판의 소수 최대 4개 → 곱 + 1로 공격 (2·3·3·7 → 127)
+
+[sqshield.이름] 제곱 방패병
+[sqshield.계열] 제곱
+[sqshield.일격] 산판의 제곱수 1개 → 제곱근으로 공격 (36 → 6)
+[sqshield.기술] 산판의 제곱수 1개 → 자기 방어 수 × 그 제곱근
+[sqshield.상시 능력] 제곱수로 공격받으면 그 제곱근으로만 나뉨 (36에 맞으면 ÷6)
+
+[pythagoras.이름] 피타고라스
+[pythagoras.계열] 제곱
+[pythagoras.일격] 산판의 수 2개(≤12) a, b → a²+b²로 공격
+[pythagoras.기술] 수 n(2~9) 1개 → n²을 산판에 놓음 (7 → 49)
+
+[lagrange.이름] 라그랑주
+[lagrange.계열] 제곱
+[lagrange.일격] 산판의 제곱수 최대 4개 → 합으로 공격
+
+[surveyor.이름] 측량사
+[surveyor.계열] 삼각
+[surveyor.일격] 산판의 수 n(≤15) 1개 → n번째 삼각수로 공격 (4 → 10)
+[surveyor.기술] 산판의 수 n(≤15) 1개 → n번째 삼각수를 산판에 놓음 (4 → 10)
+[surveyor.상시 능력] 삼각수 공격이 적중하면 다음 삼각수를 산판에 놓음 (6 → 10)
+
+[pascal.이름] 파스칼
+[pascal.계열] 삼각→제곱
+[pascal.일격] 산판의 삼각수 2개 → 합으로 공격
+[pascal.기술] 산판의 삼각수 1개 → 카드 1장 뽑기, AP +1
+[pascal.상시 능력] 턴 종료 시, 산판에 이웃한 삼각수 둘이 있으면 그 합을 산판에 놓음 (6·10 → 16)
+
+[gauss.이름] 가우스
+[gauss.계열] 삼각
+[gauss.일격] 산판의 삼각수 최대 3개 → 합으로 공격
+
+[rabbit.이름] 토끼 사육사
+[rabbit.계열] 피보
+[rabbit.일격] 산판의 피보나치 수 1개 → 다음 피보나치 수로 공격 (5 → 8)
+[rabbit.기술] 산판의 피보나치 수 1개 → 같은 수 하나를 산판에 더 놓음
+[rabbit.상시 능력] 턴 종료 시, 산판에 이웃한 피보나치 수 둘이 있으면 다음 항을 산판에 놓음 (3·5 → 8)
+
+[lucas.이름] 루카스
+[lucas.계열] 피보·소수
+[lucas.일격] 산판의 수 2개 → 합 + 1로 공격
+[lucas.기술] 산판의 루카스 수(3·4·7·11·18·29…) 1개 → 피보나치 수 둘로 나눔 (7 → 2, 5)
+
+[zeckendorf.이름] 제켄도르프
+[zeckendorf.계열] 피보
+[zeckendorf.일격] 산판의 서로 이웃하지 않은 피보나치 수 여러 개 → 합으로 공격 (8·3·1 → 12)
+
+[cube.이름] 입방체
+[cube.계열] 2ⁿ·제곱
+[cube.일격] 산판의 수 n(2~5) 1개 → n³로 공격
+[cube.기술] 수 n(2~5) 1개 → n³을 산판에 놓음
+[cube.상시 능력] 세제곱수 공격이 적중하면 세제곱근도 산판에 놓음 (27 → 3)
+
+
+════════ 강화 단계 (44줄) ════════
+
+[sangaji.일격 0단계] 산판의 수 2개 → 작은 수로 공격
+[sangaji.일격 +] 산판의 수 1개 → 그대로 공격
+[sangaji.일격 ++] 산판의 수 1개 → 그대로 또는 ±1로 공격
+
+[abacus.일격 0단계] 같은 수 2개 → 합으로 공격
+[abacus.일격 +] 산판의 수 2개 → 합으로 공격
+[abacus.일격 ++] 산판의 수 2개 → 합으로 공격
+
+[splitter.일격 0단계] 산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격
+[splitter.일격 +] 산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격
+[splitter.일격 ++] 산판의 합성수 1개 → 가장 작은 소인수와 몫으로 나누어 각각 공격
+
+[wall.일격 0단계] 산판의 수 2개 → 작은 수로 공격
+[wall.일격 +] 산판의 수 1개 → 그대로 공격
+[wall.일격 ++] 산판의 수 1개 → 그대로 공격
+
+[evenknight+1.일격 (자동 생성)] 산판의 수 1개 → ×2로 공격
+
+[evenknight+2.일격 (자동 생성)] 산판의 수 1개 → ×2로 공격, 카드 1장 뽑기
+
+[doubler+1.일격 (자동 생성)] 산판의 2ⁿ 두 개 → 곱으로 공격
+
+[doubler+2.일격 (자동 생성)] 산판의 2ⁿ 최대 3개 → 곱으로 공격
+
+[mersenne+1.일격 (자동 생성)] 산판의 2ⁿ 1개 → 2ⁿ−1로 공격
+
+[mersenne+2.일격 (자동 생성)] 산판의 2ⁿ 1개 → 2ⁿ−1로 공격
+
+[sieve+1.일격 (자동 생성)] 산판의 수 1개(2 이상) → 가장 큰 소인수로 공격
+
+[sieve+2.일격 (자동 생성)] 산판의 수 1개(2 이상) → 가장 큰 소인수로 공격, 카드 1장 뽑기
+
+[twin+1.일격 (자동 생성)] 산판의 소수 p 1개 → p+2로 공격 (11 → 13)
+
+[twin+2.일격 (자동 생성)] 산판의 수 1개 → +2로 공격
+
+[euclid+1.일격 (자동 생성)] 산판의 소수 최대 4개 → 곱 + 1로 공격 (2·3·3·7 → 127)
+
+[euclid+2.일격 (자동 생성)] 산판의 소수 최대 4개 → 곱 + 1로 공격 (2·3·3·7 → 127)
+
+[sqshield+1.일격 (자동 생성)] 산판의 제곱수 1개 → 제곱근으로 공격 (36 → 6), 카드 1장 뽑기
+
+[sqshield+2.일격 (자동 생성)] 산판의 제곱수 1개 → 제곱근으로 공격 (36 → 6), 카드 1장 뽑기
+
+[pythagoras+1.일격 (자동 생성)] 산판의 수 2개(≤12) a, b → a²+b²로 공격
+
+[pythagoras+2.일격 (자동 생성)] 산판의 수 2개(≤20) a, b → a²+b²로 공격
+
+[lagrange+1.일격 (자동 생성)] 산판의 제곱수 최대 4개 → 합으로 공격
+
+[lagrange+2.일격 (자동 생성)] 산판의 제곱수 최대 4개 → 합으로 공격, 카드 1장 뽑기
+
+[surveyor+1.일격 (자동 생성)] 산판의 수 n(≤30) 1개 → 삼각수 T(n)으로 공격
+
+[surveyor+2.일격 (자동 생성)] 산판의 수 n(≤30) 1개 → 삼각수 T(n)으로 공격, 카드 1장 뽑기
+
+[pascal+1.일격 (자동 생성)] 산판의 삼각수 1~2개 → 합으로 공격
+
+[pascal+2.일격 (자동 생성)] 산판의 삼각수 1~3개 → 합으로 공격
+
+[gauss+1.일격 (자동 생성)] 산판의 삼각수 최대 3개 → 합으로 공격
+
+[gauss+2.일격 (자동 생성)] 산판의 삼각수 최대 4개 → 합으로 공격
+
+[rabbit+1.일격 (자동 생성)] 산판의 피보나치 수 → 다음 피보나치 수로 공격 (1 → 2 포함)
+
+[rabbit+2.일격 (자동 생성)] 산판의 피보나치 수 → 다음 피보나치 수로 공격 (1 → 2 포함), 카드 1장 뽑기
+
+[lucas+1.일격 (자동 생성)] 산판의 수 1~2개 → 합 + 1로 공격
+
+[lucas+2.일격 (자동 생성)] 산판의 수 1~3개 → 합 + 1로 공격
+
+[zeckendorf+1.일격 (자동 생성)] 산판의 서로 이웃하지 않은 피보나치 수 여러 개 → 합으로 공격 (8·3·1 → 12)
+
+[zeckendorf+2.일격 (자동 생성)] 산판의 서로 이웃하지 않은 피보나치 수 여러 개 → 합으로 공격 (8·3·1 → 12), 카드 1장 뽑기
+
+[cube+1.일격 (자동 생성)] 산판의 수 n(2~5) 1개 → n³로 공격
+
+[cube+2.일격 (자동 생성)] 산판의 수 n(2~6) 1개 → n³로 공격
+
+
+════════ 주문 (63줄) ════════
+
+[merge.이름] 합치기
+[merge.역할] 짓기
+[merge.효과] 산판의 수 2개 → 합을 산판에 놓음
+
+[step.이름] 한 걸음
+[step.역할] 짓기
+[step.효과] 산판의 수 1개 → ±1
+
+[nextterm.이름] 다음 항
+[nextterm.역할] 짓기
+[nextterm.효과] 산판의 수 1개 → 고른 계열의 다음 항으로 바꿈 (삼각수 6 → 10)
+
+[oddladder.이름] 홀수 사다리
+[oddladder.역할] 짓기
+[oddladder.효과] 홀수 k개를 재료로 사용해 k²을 산판에 놓음, 카드 1장 뽑기 (홀수 3개 → 9)
+
+[eightfold.이름] 여덟 배 하나
+[eightfold.역할] 짓기
+[eightfold.효과] 삼각수 T 1개 → 8T+1을 산판에 놓음 (제곱수, 3 → 25)
+
+[ones.이름] 하나로
+[ones.역할] 짓기
+[ones.효과] 1 두 개를 산판에 놓음
+
+[mirror.이름] 거울
+[mirror.역할] 짓기
+[mirror.효과] 산판의 두 자리 수 1개를 뒤집음 (12 → 21) · 턴당 1회
+
+[pin.이름] 수 고정
+[pin.역할] 짓기
+[pin.효과] 산판의 수 1개를 고정함. 산판이 가득 차도 밀려나지 않고 적이 없애지 못함 (재료로 쓰면 사라짐)
+
+[nextprime.이름] 다음 소수
+[nextprime.역할] 짓기
+[nextprime.효과] 산판의 합성수 1개 → 그보다 큰 가장 가까운 소수로 바꿈 (8 → 11)
+
+[double.이름] 두 배
+[double.역할] 굴린 값
+[double.효과] 굴린 수 1개를 ×2
+
+[reduce.이름] 약분
+[reduce.역할] 굴린 값
+[reduce.효과] 굴린 수 1개 → 그 수의 약수 가운데 하나로 바꿈 (12 → 2·3·4·6)
+
+[squareatk.이름] 제곱 공격
+[squareatk.역할] 굴린 값
+[squareatk.효과] 굴린 수 1개를 제곱해 산판에 놓음 (5 → 25)
+
+[lcmstrike.이름] 공배수 일격
+[lcmstrike.역할] 공격
+[lcmstrike.효과] 두 수의 최소공배수로 공격 (4·6 → 12)
+
+[sumstrike.이름] 합산 일격
+[sumstrike.역할] 공격
+[sumstrike.효과] 산판의 수 최대 5개를 합해 공격. 사용하면 이번 전투에서 사라짐
+
+[gcdshield.이름] 공약수의 방패
+[gcdshield.역할] 방어
+[gcdshield.효과] 두 수의 최대공약수 g를 구함. 이번 적 차례에는 g의 약수로 들어오는 공격을 막음 (12·18 → 6 → 2·3·6 막음)
+
+[taunt.이름] 도발
+[taunt.역할] 방어
+[taunt.효과] 이번 적 차례에 적의 공격을 아군 하나에게 집중시킴
+
+[eraser.이름] 지우개
+[eraser.역할] 방어
+[eraser.효과] 적이 산판의 수를 없애는 효과를 한 번 막음
+
+[heal.이름] 곱셈 치유
+[heal.역할] 방어
+[heal.효과] 고른 아군의 방어 수 × 낸 수 (최대 방어 수까지 회복)
+
+[sievespell.이름] 체 거르기
+[sievespell.역할] 운영
+[sievespell.효과] 산판에서 소수가 아닌 수를 모두 없애고, 없앤 수만큼 카드 뽑기 (최대 3장)
+
+[gather.이름] 모아 보기
+[gather.역할] 운영
+[gather.효과] 산판에 같은 계열의 수가 3개 이상이면 카드 2장, 아니면 1장 뽑기
+
+[induction.이름] 귀납법
+[induction.역할] 운영
+[induction.효과] 연속한 수 3개를 재료로 사용 (4·5·6처럼) → 카드 3장 뽑기
+
+
+════════ 적 (92줄) ════════
+
+# drifter (방어 24)
+[drifter.이름] 떠돌이 셈꾼
+
+# evensoldier (방어 32)
+[evensoldier.이름] 짝수 병정
+
+# oddscout (방어 135)
+[oddscout.이름] 홀수 정찰병
+
+# ghost13 (방어 13)
+[ghost13.이름] 열세 귀신
+
+# imp12 (방어 12)
+[imp12.이름] 작은 셈꾼
+
+# golem (방어 144)
+[golem.이름] 제곱 골렘
+[golem.설명] 3턴마다 방어 수 ×4 (최대 방어 수까지 회복)
+
+# merchant (방어 210)
+[merchant.이름] 소수 상인
+[merchant.설명] 적 차례에 산판의 소수 2개를 먹고 방어 수 × 두 소수의 곱 (원래 값까지 회복)
+
+# tower (방어 256)
+[tower.이름] 거듭제곱 탑
+
+# giant (방어 720)
+[giant.이름] 합성 거인
+
+# knight17 (방어 1428 · elite)
+[knight17.이름] 열일곱 기사
+[knight17.설명] 산판의 1을 없앰
+
+# mulknight (방어 840)
+[mulknight.이름] 곱셈 기사
+[mulknight.설명] 산판에서 가장 큰 수를 없앰
+
+# monk31 (방어 930 · elite)
+[monk31.이름] 서른하나 수도사
+[monk31.설명] 산판의 제곱수를 없앰
+
+# lord (방어 3048 · boss)
+[lord.이름] 메르센 군주
+[lord.설명] 계열을 지목함 · 5턴마다 방어 수 ×24 · 아군을 나누지 못하면 굴린 수만큼 그 아군의 방어 수를 깎음
+[lord.팁] 핵심 수는 127 = 2⁷−1 (메르센 수). 128에서 1을 빼거나 소수의 곱에 1을 더해 만드세요 (2·3·3·7+1)
+
+# fermat (방어 15420 · boss)
+[fermat.이름] 페르마 제왕
+[fermat.설명] 15420 = 2²·3·5·257 · 257 = 2⁸+1 · 계열을 지목함 · 3턴마다 방어 수 ×257
+[fermat.팁] 핵심 수는 257 = 2⁸+1 (페르마 수). 256에 1을 더해 만드세요.
+
+# fibdragon (방어 12816 · boss)
+[fibdragon.이름] 피보나치 용
+[fibdragon.설명] 12816 = 2⁴·3²·89 · 89는 피보나치 수 · 3턴마다 방어 수 ×8 (최대 방어 수까지 회복)
+[fibdragon.팁] 핵심 수 89는 피보나치 수입니다. 피보나치 계열의 수를 지어 공격하세요.
+
+# perfect (방어 8128 · boss)
+[perfect.이름] 완전수 여왕
+[perfect.설명] 8128 = 2⁶·127 (완전수) · 계열을 지목함 · 3턴마다 방어 수 ×8 · 아군을 나누지 못하면 굴린 수만큼 그 아군의 방어 수를 깎음
+[perfect.팁] 핵심 수는 127 = 2⁷−1입니다. 128에서 1을 빼거나 소수의 곱에 1을 더해 만드세요 (2·3·3·7+1)
+
+# evenarcher (방어 48)
+[evenarcher.이름] 짝수 궁수
+
+# oddwolf (방어 45)
+[oddwolf.이름] 홀수 늑대
+
+# ghost7 (방어 28)
+[ghost7.이름] 일곱 귀신
+
+# ghost11 (방어 22)
+[ghost11.이름] 열하나 귀신
+
+# general11 (방어 1452 · elite)
+[general11.이름] 열하나 장군
+[general11.설명] 산판의 1을 없앰
+
+# ghostking (방어 169 · elite)
+[ghostking.이름] 귀신 왕
+
+# centurion (방어 4900 · elite)
+[centurion.이름] 백부장
+[centurion.설명] 산판에서 가장 큰 수를 없앰
+
+# mole (방어 112)
+[mole.이름] 제곱 두더지
+
+# guardian (방어 512)
+[guardian.이름] 2ⁿ 수호자
+
+# changer (방어 330)
+[changer.이름] 소수 환전상
+[changer.설명] 적 차례에 산판의 소수 2개를 먹고 방어 수 × 두 소수의 곱 (원래 값까지 회복)
+
+# divshield (방어 360)
+[divshield.이름] 약수 방패병
+
+# wraith19 (방어 76)
+[wraith19.이름] 열아홉 망령
+
+# sqgiant (방어 6084 · elite)
+[sqgiant.이름] 제곱 거인
+[sqgiant.설명] 3턴마다 방어 수 ×4 (최대 방어 수까지 회복)
+
+# bigmerchant (방어 30030 · elite)
+[bigmerchant.이름] 소수 대상인
+[bigmerchant.설명] 적 차례에 산판의 소수 2개를 먹고 방어 수 × 두 소수의 곱 (원래 값까지 회복)
+
+# rabbits (방어 104)
+[rabbits.이름] 토끼 무리
+
+# spiral (방어 273)
+[spiral.이름] 황금 나선
+
+# triPriest (방어 210)
+[triPriest.이름] 삼각 사제
+
+# pyramid (방어 1540)
+[pyramid.이름] 피라미드
+[pyramid.설명] 산판의 제곱수를 없앰
+
+# sword23 (방어 1932 · elite)
+[sword23.이름] 스물셋 검객
+[sword23.설명] 산판의 1을 없앰 · 아군을 나누지 못하면 굴린 수만큼 그 아군의 방어 수를 깎음
+
+# gambler1 (방어 4356 · elite)
+[gambler1.이름] 노름꾼
+[gambler1.설명] 4356 = 6²·11² · 동전 던지기: 앞면이면 방어 수 ×2, 뒷면이면 다음 턴 내 AP +1 · 3턴마다 분노
+
+# gambler2 (방어 30888 · elite)
+[gambler2.이름] 노름꾼 두목
+[gambler2.설명] 30888 = 6³·11·13 · 동전 던지기: 앞면이면 방어 수 ×6, 뒷면이면 다음 턴 내 AP +1 · 3턴마다 분노
+
+# gambler3 (방어 87516 · elite)
+[gambler3.이름] 노름판 주인
+[gambler3.설명] 87516 = 6²·11·13·17 · 동전 던지기: 앞면이면 방어 수 ×11, 뒷면이면 다음 턴 내 AP +1 · 2턴마다 분노
+
+# mirrorfairy (방어 121)
+[mirrorfairy.이름] 거울 요정
+[mirrorfairy.설명] 121 = 11² · 산판의 두 자리 수 1개를 뒤집음
+[mirrorfairy.팁] 11·22처럼 뒤집어도 같은 수는 그대로입니다. 한 자리 수는 뒤집지 않습니다.
+
+# mirrortoad (방어 242)
+[mirrortoad.이름] 거울 두꺼비
+
+# bean8 (방어 8)
+[bean8.이름] 콩알 둘
+
+# bean9 (방어 9)
+[bean9.이름] 콩알 셋
+
+# bean10 (방어 10)
+[bean10.이름] 콩알 다섯
+
+# cubebat (방어 216)
+[cubebat.이름] 세제곱 박쥐
+
+# cubespider (방어 1000)
+[cubespider.이름] 세제곱 거미
+[cubespider.설명] 1000 = 10³ · 3턴마다 방어 수 ×10 (최대 방어 수까지 회복)
+
+# drummer (방어 180)
+[drummer.이름] 북 고수
+[drummer.설명] 180 = 2²·3²·5 · 3턴마다 짝수 병정을 불러냄
+
+# trumpeter (방어 98)
+[trumpeter.이름] 나팔수
+[trumpeter.설명] 98 = 2·7² · 2턴마다 열세 귀신을 불러냄
+
+# mirrorqueen (방어 12100 · elite)
+[mirrorqueen.이름] 거울 여왕
+[mirrorqueen.설명] 12100 = 2²·5²·11² · 산판의 두 자리 수 2개를 뒤집음
+[mirrorqueen.팁] 11·22·55처럼 뒤집어도 같은 수는 그대로입니다.
+
+# gatekeeper (방어 3465)
+[gatekeeper.이름] 서로소 수문장
+[gatekeeper.설명] 3465 = 3²·5·7·11 · 굴린 수가 6 미만이면 튕겨냄 (산판에서 지은 수는 통함)
+[gatekeeper.팁] 6 이상의 수를 산판에서 지어 공격하세요 (9·15·21·35…)
+
+# oddpriest (방어 315)
+[oddpriest.이름] 홀수 사제
+[oddpriest.설명] 315 = 3²·5·7 · 굴린 수가 6 미만이면 튕겨냄 (산판에서 지은 수는 통함)
+[oddpriest.팁] 6 이상의 수를 산판에서 지어 공격하세요 (9·15·21·35…)
+
+# lucasmage (방어 319)
+[lucasmage.이름] 루카스 마법사
+[lucasmage.설명] 319 = 11·29
+[lucasmage.팁] 29는 루카스 수입니다. 이 적이 굴린 붉은 29를 재료로 빌려 공격하세요.
+
+# slime (방어 36864 · elite)
+[slime.이름] 분열 슬라임
+[slime.설명] 36864 = 2¹²·3² · 매 턴 꼬마 슬라임을 불러냄
+
+# slimelet (방어 96)
+[slimelet.이름] 꼬마 슬라임
+
+# knight29 (방어 696 · elite)
+[knight29.이름] 스물아홉 기사
+[knight29.설명] 산판에서 가장 큰 수를 없앰
+
+
+════════ 구역 (58줄) ════════
+
+# village (1막 · zone)
+[village.이름] 셈꾼 마을
+[village.설명] 작은 수들이 모여 사는 마을. 쉬운 길이지만 전투는 세 번 치러야 한다.
+
+# barracks (1막 · zone)
+[barracks.이름] 짝수 병영
+[barracks.설명] 짝수 주사위를 든 병사들. 적의 방어는 2의 거듭제곱으로 이루어져 있다.
+
+# forest (1막 · zone)
+[forest.이름] 홀수 숲
+[forest.설명] 홀수들이 숲을 메웠다. 적의 방어에는 3과 5가 숨어 있다.
+
+# tomb (1막 · zone)
+[tomb.이름] 귀신 무덤
+[tomb.설명] 7·11·13. 주사위로는 얻을 수 없는 소수들이 잠들어 있다.
+
+# lake (1막 · zone)
+[lake.이름] 거울 호수
+[lake.설명] 호수에 비친 두 자리 수는 앞뒤가 뒤바뀐다. 11만은 그대로다.
+
+# beans (1막 · zone)
+[beans.이름] 콩밭
+[beans.설명] 작은 콩 셋이 모여 있다. 하나만 남으면 사납게 달려든다.
+
+# e_general (1막 · elite)
+[e_general.이름] 열하나 장군
+[e_general.설명] 1452 = 2²·3·11² · 산판의 1을 없앰
+
+# e_ghostking (1막 · elite)
+[e_ghostking.이름] 귀신 왕
+[e_ghostking.설명] 169 = 13² · 2턴마다 분노
+
+# e_centurion (1막 · elite)
+[e_centurion.이름] 백부장
+[e_centurion.설명] 4900 = 2²·5²·7² · 짝수 병정의 호위를 받음 · 산판에서 가장 큰 수를 없앰
+
+# mine (2막 · zone)
+[mine.이름] 제곱 광산
+[mine.설명] 제곱수 주사위를 굴리는 광산. 골렘은 깎인 방어를 다시 채운다.
+
+# spire (2막 · zone)
+[spire.이름] 거듭제곱 탑
+[spire.설명] 2ⁿ 주사위를 든 적들이 탑을 지킨다. 산판에는 2가 쌓인다.
+
+# market (2막 · zone)
+[market.이름] 소수 시장
+[market.설명] 산판의 소수를 먹고 방어를 회복하는 장사꾼들.
+
+# fortress (2막 · zone)
+[fortress.이름] 합성 요새
+[fortress.설명] 약수가 많은 큰 수들이 성벽을 지킨다. 전투는 세 번 이어진다.
+
+# graveyard (2막 · zone)
+[graveyard.이름] 망령 묘지
+[graveyard.설명] 13·19. 주사위로 얻을 수 없는 소수들이 묘지를 떠돈다.
+
+# cave (2막 · zone)
+[cave.이름] 세제곱 동굴
+[cave.설명] 세제곱수 주사위(1·8·27)를 쓰는 동굴. 거미는 깎인 방어를 다시 채운다.
+
+# camp (2막 · zone)
+[camp.이름] 소환 진지
+[camp.설명] 북소리와 나팔 소리를 듣고 졸개들이 몰려온다.
+
+# e_mirrorqueen (2막 · elite)
+[e_mirrorqueen.이름] 거울 여왕
+[e_mirrorqueen.설명] 12100 = 2²·5²·11² · 산판의 두 자리 수 2개를 뒤집음
+
+# e_knight17 (2막 · elite)
+[e_knight17.이름] 열일곱 기사
+[e_knight17.설명] 1428 = 2²·3·7·17 · 산판의 1을 없앰
+
+# e_sqgiant (2막 · elite)
+[e_sqgiant.이름] 제곱 거인
+[e_sqgiant.설명] 6084 = 2²·3²·13² · 3턴마다 방어 수 ×4
+
+# e_bigmerchant (2막 · elite)
+[e_bigmerchant.이름] 소수 대상인
+[e_bigmerchant.설명] 30030 = 2·3·5·7·11·13 · 산판의 소수를 먹고 방어를 회복함
+
+# castle (3막 · zone)
+[castle.이름] 곱셈 성
+[castle.설명] 산판의 큰 수를 없애는 기사들이 성을 지킨다.
+
+# plaza (3막 · zone)
+[plaza.이름] 혼돈 광장
+[plaza.설명] 앞선 막에서 만난 강적 둘이 한꺼번에 나타난다.
+
+# garden (3막 · zone)
+[garden.이름] 피보나치 정원
+[garden.설명] 피보나치 수를 굴리는 정원. 13도 어딘가에 숨어 있다.
+
+# temple (3막 · zone)
+[temple.이름] 삼각 신전
+[temple.설명] 삼각수 주사위를 쓰는 신전. 적은 산판의 제곱수를 없앤다.
+
+# gatefort (3막 · zone)
+[gatefort.이름] 홀수 요새
+[gatefort.설명] 굴린 수가 6 미만이면 공격을 튕겨낸다. 29는 적의 주사위에서 나온다.
+
+# e_slime (3막 · elite)
+[e_slime.이름] 분열 슬라임
+[e_slime.설명] 36864 = 2¹²·3² · 매 턴 꼬마 슬라임(96)을 불러냄
+
+# e_monk31 (3막 · elite)
+[e_monk31.이름] 서른하나 수도사
+[e_monk31.설명] 930 = 2·3·5·31 · 산판의 제곱수를 없앰
+
+# e_sword23 (3막 · elite)
+[e_sword23.이름] 스물셋 검객
+[e_sword23.설명] 1932 = 2²·3·7·23 · 산판의 1을 없앰 · 아군을 나누지 못하면 굴린 수만큼 그 아군의 방어 수를 깎음
+
+# e_knight29 (3막 · elite)
+[e_knight29.이름] 스물아홉 기사
+[e_knight29.설명] 696 = 2³·3·29 · 산판에서 가장 큰 수를 없앰
+
+
+════════ 사건 (31줄) ════════
+
+[sieve.이름] 에라토스테네스의 체
+[sieve.설명] 덱을 체에 걸러 보자. 쓸모없는 카드는 덜어 내고 필요한 카드만 남긴다.
+[sieve.선택지 1] 카드 1장 제거
+[sieve.선택지 2] ♥1을 내고 카드 2장 제거
+
+[pythagoras.이름] 피타고라스 학당
+[pythagoras.설명] 피타고라스 학당의 비밀 수업. 배움에는 그만한 대가가 따른다.
+[pythagoras.선택지 1] ♥2를 내고 강화 2회
+[pythagoras.선택지 2] 25냥을 내고 강화 1회
+
+[library.이름] 무너진 서고
+[library.설명] 무너진 서고. 먼지 쌓인 책장 아래로 책과 엽전이 흩어져 있다.
+[library.선택지 1] 카드 3장 중 1장 받기
+[library.선택지 2] 흩어진 엽전 줍기 (+30냥)
+
+[spring.이름] 약수의 샘
+[spring.설명] 약수의 샘. 이곳의 물은 무엇이든 나누어떨어진다.
+[spring.선택지 1] ♥3 회복
+[spring.선택지 2] 최대 ♥ +1 (늘어난 만큼 회복)
+
+[zeno.이름] 제논의 거북이
+[zeno.설명] 아킬레우스는 아직 거북이를 따라잡지 못했다. 거북이가 길을 묻는다.
+[zeno.선택지 1] ♥1을 내고 지휘력 +2
+[zeno.선택지 2] 지휘력 +1
+
+[heresy.이름] 이단의 서
+[heresy.설명] 공리를 하나 버릴 때마다 힘을 얻는다는 수상한 책이다.
+[heresy.선택지 1] 무작위 공리 하나 더 포기 → 카드 2번 강화 · +40냥
+
+[dice.이름] 확률의 노름판
+[dice.설명] 노름꾼이 주사위를 흔든다. 판돈을 걸겠는가? 지면 쉽게 보내 주지 않을 것이다.
+[dice.선택지 1] 20냥 걸기: 이기면 60냥 · 지면 노름꾼과 결투
+[dice.선택지 2] 맨손으로 한 판: 이기면 카드 2번 강화 · 지면 노름꾼과 결투
+
+[junk.이름] 고물상
+[junk.설명] 낡은 셈 도구가 수레에 가득하다. 쓸 만한 물건이 섞여 있을지도 모른다.
+[junk.선택지 1] ♥1을 내고 아무 물건이나 고르기 (일반 유물)
+[junk.선택지 2] 50냥을 내고 유물 3개 중 1개 고르기
+
+
+════════ 유물 (43줄) ════════
+
+# abacusbox (common)
+[abacusbox.이름] 주판 상자
+[abacusbox.효과] 전투 시작 시 산판에 1 두 개를 놓음
+
+# brush (common)
+[brush.이름] 붓통
+[brush.효과] 첫 턴 AP +1
+
+# wideboard (common)
+[wideboard.이름] 넓은 산판
+[wideboard.효과] 산판 칸 +1
+
+# nail (common)
+[nail.이름] 고정 못
+[nail.효과] 전투마다 처음 산판에 놓인 내 수(굴림·상시 능력)를 고정함
+
+# evenscale (common)
+[evenscale.이름] 짝수 저울
+[evenscale.효과] 내 턴 종료 시, 산판의 같은 2ⁿ 둘을 합쳐 2ⁿ⁺¹로 만듦
+
+# sieve (common)
+[sieve.이름] 체
+[sieve.효과] 내 턴 종료 시, 산판의 1을 모두 없애고 하나당 1냥을 얻음
+
+# pouch (common)
+[pouch.이름] 엽전 꾸러미
+[pouch.효과] 전투에서 이길 때마다 냥 +6
+
+# herb (common)
+[herb.이름] 약초
+[herb.효과] 1·2막 우두머리를 쓰러뜨리면 최대 ♥ +1 (회복도 +1)
+
+# mersenne (rare)
+[mersenne.이름] 메르센 노트
+[mersenne.효과] 턴당 1회 무료: 산판의 2ⁿ(4 이상) 1개 → 2ⁿ−1
+
+# fermat (rare)
+[fermat.이름] 페르마 노트
+[fermat.효과] 턴당 1회 무료: 산판의 2ⁿ 1개 → 2ⁿ+1
+
+# famstamp (rare)
+[famstamp.이름] 계열 도장
+[famstamp.효과] 한 턴에 같은 계열 수(2ⁿ·소수·제곱·삼각·피보)로 두 번 적중하면 AP +1 (턴당 1회)
+
+# primecell (rare)
+[primecell.이름] 소수 칸
+[primecell.효과] 턴마다 처음 산판에 놓인 내 소수를 고정함 (하나만 유지)
+
+# squareruler (rare)
+[squareruler.이름] 제곱자
+[squareruler.효과] 주문·기술로 만든 제곱수(4 이상)를 고정함 (하나만 유지)
+
+# twinmirror (rare)
+[twinmirror.이름] 쌍둥이 거울
+[twinmirror.효과] 산판에 이미 있는 수를 다시 놓으면 하나를 더 놓음 (턴당 1회)
+
+# goldabacus (boss)
+[goldabacus.이름] 황금 주판
+[goldabacus.효과] AP 최대 +2, 매 턴 AP +1
+[goldabacus.대가] 최대 체력 −2
+
+# infiniteboard (boss)
+[infiniteboard.이름] 무한 산판
+[infiniteboard.효과] 산판 칸 +4
+[infiniteboard.대가] 매 턴 뽑는 카드 −1
+
+# fourth (boss)
+[fourth.이름] 넷째 자리
+[fourth.효과] 진영 칸 +1
+[fourth.대가] 적이 첫 차례에 한 번 더 굴림
+
+# gausspencil (boss)
+[gausspencil.이름] 가우스의 연필
+[gausspencil.효과] 둘째 턴부터 턴 시작 시, 산판의 가장 작은 두 수를 합쳐 하나로 만듦
+[gausspencil.대가] 다시 뽑기 AP +1
+
+# crown (boss)
+[crown.이름] 산가지 왕관
+[crown.효과] 손패 최대 +2, 매 턴 카드 1장 추가로 뽑음
+[crown.대가] 상점 가격 +50%
+
+
+════════ 공리·난이도 (49줄) ════════
+
+# equality (무게 3)
+[equality.공리 이름] 등호 성립
+[equality.지킬 때] 적과 아군의 공격 횟수가 같음
+[equality.포기하면] 정예와 우두머리가 두 번 공격함 (두 번째 굴림은 산판에 쌓이지 않음)
+
+# continuity (무게 2)
+[continuity.공리 이름] 연속성
+[continuity.지킬 때] 분노는 정해진 조건을 모두 채워야 발동함
+[continuity.포기하면] 분노 조건이 한 단계 쉬워짐 (3턴마다 → 2턴마다 등)
+
+# inverse (무게 3)
+[inverse.공리 이름] 역원의 존재
+[inverse.지킬 때] 쓰러진 유닛도 다음 전투에는 돌아옴
+[inverse.포기하면] 쓰러진 유닛은 원정에서 영구히 이탈함
+
+# induction (무게 2)
+[induction.공리 이름] 수학적 귀납법
+[induction.지킬 때] 강화는 반드시 성공함
+[induction.포기하면] 강화가 25% 확률로 실패함
+
+# closure (무게 2)
+[closure.공리 이름] 닫힘
+[closure.지킬 때] 산판의 수가 사라지지 않음
+[closure.포기하면] 적 차례가 끝날 때 산판의 무작위 수 1개가 사라짐
+
+# infinity (무게 2)
+[infinity.공리 이름] 무한 공리
+[infinity.지킬 때] 산판은 8칸
+[infinity.포기하면] 산판은 6칸
+
+# choice (무게 3)
+[choice.공리 이름] 선택 공리
+[choice.지킬 때] 매 턴 카드 5장 뽑기
+[choice.포기하면] 매 턴 카드 4장 뽑기
+
+# excluded (무게 2)
+[excluded.공리 이름] 배중률
+[excluded.지킬 때] 나누어떨어지면 반드시 적중함
+[excluded.포기하면] 나누어떨어져도 15% 확률로 빗나감
+
+# archimedes (무게 3)
+[archimedes.공리 이름] 아르키메데스 성질
+[archimedes.지킬 때] 매 턴 AP +2
+[archimedes.포기하면] 매 턴 AP +1 (첫 턴은 그대로)
+
+# associative (무게 2)
+[associative.공리 이름] 결합 법칙
+[associative.지킬 때] 짓기 주문은 표시된 재료만 사용함
+[associative.포기하면] 짓기 주문에 필요한 재료 +1개
+
+# identity (무게 1)
+[identity.공리 이름] 항등원
+[identity.지킬 때] 1도 산판에 쌓임
+[identity.포기하면] 유닛이 1을 굴리면 그 수는 버려짐
+
+# parallel (무게 3)
+[parallel.공리 이름] 평행선 공준
+[parallel.지킬 때] 진영은 3칸
+[parallel.포기하면] 진영은 2칸
+
+# peano (무게 1)
+[peano.공리 이름] 페아노 공리
+[peano.지킬 때] 카드 보상 3장 중 1장 선택
+[peano.포기하면] 카드 보상 2장 중 1장 선택
+
+# cauchy (무게 2)
+[cauchy.공리 이름] 코시 수렴
+[cauchy.지킬 때] 깎인 방어 수가 그대로 유지됨
+[cauchy.포기하면] 한 턴 동안 공격받지 않은 적은 방어 수 × 가장 작은 소인수 (최대 방어 수까지 회복)
+
+# meanvalue (무게 1)
+[meanvalue.공리 이름] 평균값 정리
+[meanvalue.지킬 때] 막 사이에 지휘관을 회복함
+[meanvalue.포기하면] 막 사이에 지휘관을 회복하지 않음
+
+# easy (♥9)
+[easy.난이도 이름] 쉬움
+
+# normal (♥5)
+[normal.난이도 이름] 보통
+
+# hard (♥3)
+[hard.난이도 이름] 어려움
+
+# hell (♥1)
+[hell.난이도 이름] 지옥
+
+
+════════ 도전 과제 (44줄) ════════
+
+# first_win (원정 · +20P)
+[first_win.이름] 첫 완주
+[first_win.조건] 원정 완주 (빠른 원정도 인정)
+
+# quick_win (원정 · +15P)
+[quick_win.이름] 날랜 걸음
+[quick_win.조건] 빠른 원정 완주
+
+# long_win (원정 · +30P)
+[long_win.이름] 먼 길
+[long_win.조건] 긴 원정 완주
+
+# hard_win (원정 · +50P)
+[hard_win.이름] 가시밭길
+[hard_win.조건] 어려움 이상으로 원정 완주
+
+# hell_win (원정 · +100P)
+[hell_win.이름] 지옥 순례
+[hell_win.조건] 지옥 난이도로 원정 완주
+
+# all_finals (원정 · +80P)
+[all_finals.이름] 네 왕의 몰락
+[all_finals.조건] 최종 우두머리 4종류를 모두 쓰러뜨리기
+
+# no_damage (솜씨 · +40P)
+[no_damage.이름] 털끝 하나
+[no_damage.조건] 지휘관이 피해를 입지 않고 원정 완주
+
+# no_loss (솜씨 · +40P)
+[no_loss.이름] 한 명도 잃지 않고
+[no_loss.조건] 유닛을 하나도 잃지 않고 원정 완주
+
+# thin (솜씨 · +30P)
+[thin.이름] 가벼운 짐
+[thin.조건] 덱 10장 이하로 원정 완주
+
+# fast (솜씨 · +30P)
+[fast.이름] 번개
+[fast.조건] 전투당 평균 3턴 이하로 원정 완주
+
+# relic5 (솜씨 · +25P)
+[relic5.이름] 보물 상자
+[relic5.조건] 유물 5개 이상을 지닌 채 원정 완주
+
+# weight10 (솜씨 · +40P)
+[weight10.이름] 공리를 버린 자
+[weight10.조건] 공리 무게 10 이상을 포기하고 원정 완주
+
+# fam_2ⁿ (계열 · +50P)
+[fam_2ⁿ.이름] 두 배의 길
+[fam_2ⁿ.조건] 중립이 아닌 유닛이 모두 2ⁿ 계열인 덱(3장 이상)으로 원정 완주
+
+# fam_소수 (계열 · +30P)
+[fam_소수.이름] 쪼개지지 않는 자
+[fam_소수.조건] 중립이 아닌 유닛이 모두 소수 계열인 덱(3장 이상)으로 원정 완주
+
+# fam_제곱 (계열 · +30P)
+[fam_제곱.이름] 네모난 군대
+[fam_제곱.조건] 중립이 아닌 유닛이 모두 제곱 계열인 덱(3장 이상)으로 원정 완주
+
+# fam_삼각 (계열 · +30P)
+[fam_삼각.이름] 쌓아 올린 탑
+[fam_삼각.조건] 중립이 아닌 유닛이 모두 삼각 계열인 덱(3장 이상)으로 원정 완주
+
+# fam_피보 (계열 · +30P)
+[fam_피보.이름] 토끼의 행진
+[fam_피보.조건] 중립이 아닌 유닛이 모두 피보 계열인 덱(3장 이상)으로 원정 완주
+
+# kills300 (누적 · +30P)
+[kills300.이름] 산가지 산
+[kills300.조건] 적 300마리 격파
+
+# elites30 (누적 · +30P)
+[elites30.이름] 정예 사냥꾼
+[elites30.조건] 정예 30마리 격파
+
+# bosses15 (누적 · +30P)
+[bosses15.이름] 우두머리 사냥꾼
+[bosses15.조건] 우두머리 15마리 격파
+
+# runs10 (누적 · +20P)
+[runs10.이름] 단골 원정대
+[runs10.조건] 원정 10회 출발
+
+# wins5 (누적 · +40P)
+[wins5.이름] 노련한 지휘관
+[wins5.조건] 원정 5회 완주
+
+
+════════ 화면 문구 (500줄) ════════
+
+# main.ts · diffText
+[main.ts:80] 적 방어 수 ×{d.defMul}
+[main.ts:80-2] 지휘관 ♥{d.hp}{…} · 공리 무게 {minWeightOf(id)} 이상 포기
+
+# main.ts · gainRelic
+[main.ts:89] 유물 획득: {RELIC[id].name}
+
+# main.ts · beginBattle
+[main.ts:154] {L.act}막 · {…}{z.name}{…}
+[main.ts:156] {L.act}막 · {c.enemies[L.boss].name}
+[main.ts:157] {L.act}막 · 우두머리
+
+# main.ts · battleWon
+[main.ts:168] 약초 효과: 최대 ♥ +1
+
+# main.ts · renderRelicPick
+[main.ts:186] 👑 우두머리 유물
+[main.ts:186-2] ☠ 정예 유물
+[main.ts:190] 유물을 고르세요
+[main.ts:190-2] 「{RELIC[opts[pick]].name}」 획득
+[main.ts:188] {hudLite(encName)}{firstTip("relic")}{title}유물 하나를 고르세요 · 원정이 끝날 때까지 효과가 이어집니다 {…} {…} 건너뛰기
+
+# main.ts · relicCard
+[main.ts:211] 대가: {esc(r.cost)}
+
+# main.ts · relicInfo
+[main.ts:215] 유물 {ids.length}개{…}
+
+# main.ts · afterReward
+[main.ts:241] {L.act}막으로 · 지휘관 ♥{heal} 회복
+[main.ts:249] {L.act}막으로 · 지휘관 ♥{heal} 회복
+
+# main.ts · showUpgrade
+[main.ts:255] 시작 강화
+[main.ts:255-2] 강화
+[main.ts:255-3] 유닛 하나의 일격을 강화하고 출발하세요
+[main.ts:255-4] (남은 강화 {L.ups}회)
+[main.ts:255-5] 유닛 하나의 일격을 한 단계 강화{…}
+
+# main.ts · FIRST_TIPS
+[main.ts:264] 강화: 유닛 하나의 일격을 한 단계 올립니다. 단계가 오르면 AP 소모가 줄거나 더 강한 공격을 할 수 있습니다 (●가 강화 단계). 구역을 마칠 때마다 1회, 정예 구역에서는 2회 강화할 수 있습니다. 같은 카드가 여러 장 있어도 강화되는 것은 한 장뿐입니다.
+[main.ts:265] 떠돌이 상점: 전투에서 얻은 냥으로 카드 구입, 카드 제거, 강화, 회복, 유물 구입을 할 수 있습니다. 덱이 얇을수록 좋은 카드가 손에 들어올 가능성이 높아집니다. 냥은 원정이 끝나면 사라지니 아끼지 말고 쓰세요.
+[main.ts:266] 유물: 원정이 끝날 때까지 효과가 유지되는 물건입니다. 화면 위쪽의 기호를 누르면 설명을 볼 수 있습니다. 보라색으로 빛나는 유물은 전투 중 턴당 1회 사용할 수 있습니다. 우두머리 유물은 강력하지만 대가가 따릅니다.
+[main.ts:267] 사건: 전투 없이 보상이나 대가를 얻는 자리입니다. 선택하기 전에 ♥와 냥을 확인하세요. 원하지 않으면 [지나가기]를 선택해도 됩니다.
+
+# main.ts · firstTip
+[main.ts:271] 처음{FIRST_TIPS[key]}확인
+
+# main.ts · fac
+[main.ts:319] 소수
+
+# main.ts · FAM
+[main.ts:325] 아무
+[main.ts:325-2] 홀수
+[main.ts:325-3] 짝수
+[main.ts:325-4] 소수
+[main.ts:325-5] 합성수
+[main.ts:325-6] 소수 아닌 수
+[main.ts:325-7] 제곱수
+[main.ts:325-8] 삼각수
+[main.ts:326] 피보나치 수
+[main.ts:326-2] 루카스 수
+[main.ts:326-3] 세제곱수
+[main.ts:326-4] 적이 굴린 수
+
+# main.ts · BF
+[main.ts:328] 제곱수
+[main.ts:328-2] 삼각수
+[main.ts:328-3] 피보나치
+[main.ts:328-4] 소수
+
+# main.ts · costText
+[main.ts:330] 비용 없음
+[main.ts:331] 산판의 소수가 아닌 수 모두
+[main.ts:332] 산판의 연속한 수 3개
+[main.ts:333] 산판의 쌍둥이 소수 2개
+[main.ts:334] 산판의 같은 수 2개
+[main.ts:336] {lo}개
+[main.ts:336-2] 최대 {hi}개
+[main.ts:336-3] {lo}~{hi}개
+[main.ts:337] 한
+[main.ts:337-2] 두
+[main.ts:337-3] 세
+[main.ts:337-4] 네
+[main.ts:337-5] 개
+[main.ts:337-6] 산판의 1 {…}
+[main.ts:338] 적이 굴린 수 {cnt}
+[main.ts:340] 수
+[main.ts:340-2] (서로 이웃하지 않게)
+[main.ts:340-3] 산판의 {…}{rng} {cnt}{…}
+
+# main.ts · esc
+[main.ts:342] 써서
+[main.ts:342-2] 없앰
+[main.ts:342-3] 없애는
+
+# main.ts · cmdPlate
+[main.ts:375] 지휘력{n}
+
+# main.ts · uname
+[main.ts:387] 적
+[main.ts:387-2] 기술
+[main.ts:387-3] 일격
+[main.ts:387-4] 아군
+
+# main.ts · renderTitle
+[main.ts:409] 빠른 ·
+[main.ts:409-2] {v.short ? "빠른 · " : ""}{v.act}막 · 덱 {v.deck.length}장 · ♥{v.hp}
+[main.ts:409-3] 이어하기 {…}
+[main.ts:410] 새 원정
+[main.ts:410-2] 원정 출발
+[main.ts:417] (빠른 원정: {…})
+[main.ts:418] 깬 난이도: {marks}
+[main.ts:418-2] 아직 완주 기록 없음
+[main.ts:419] 🔒???앞선 우두머리를 쓰러뜨리면 열림
+[main.ts:423] {done ? "✓" : "🎓"} 튜토리얼 {i + 1}편{…}
+[main.ts:426] 켜짐 🔊
+[main.ts:426-2] 꺼짐 🔇
+[main.ts:428] 개발
+[main.ts:405] 算산가지결투나누어 1로 만드는 덱빌딩 {rods(144, 24)}144 = 24 · 32 ÷ 9 → 16 {…} {…} 긴 원정3막 · 전투 약 20회빠른 원정구역 3곳 + 최종 전투 · 전투 약 7회 {…} {diffText(meta.diff)} 최종 우두머리{…} 상점{cards.points}포인트카드함 · 시작 덱{cards.deck.length}장 🏅 도전 과제 {cards.ach?.length ?? 0}/{CHALLENGES.length} {…} 규칙 모의 전투 (테스트) 효과음 {…} v4 실험판 · 3막 원정 (막마다 구역 3곳 + 우두머리) · 자동 저장 / 고유 강화 · 쓰러진 유닛은 해당 전투에서 돌아오지 않음 / 빌드 {…}
+
+# main.ts · towerHTML
+[main.ts:435] 빠른
+[main.ts:435-2] 막
+
+# main.ts · hudLite
+[main.ts:442] ♥{L.hp}/{L.maxHp}{hpPips(L.hp, L.maxHp)}{L.gold ?? 0}냥{mid}v4 실험판 덱 {L.deck.length}장☰{relicBar(false)}
+
+# main.ts · renderZonePick
+[main.ts:451] 정예
+[main.ts:451-2] 구역
+[main.ts:452] {z.encounters.length}전투
+[main.ts:452-2] · 승리 시 강화 2회 · 지휘력 +1
+[main.ts:451-3] {elite ? "☠" : "⚔"}{elite ? "정예" : "구역"} {z.name}{…}{ems}{esc(z.text)}{…}
+[main.ts:454] {L.act}막 · {L.slot + 1}번째 구역
+[main.ts:454-2] {…}{towerHTML()} 어디로 갈까?큰 수는 적의 방어 수입니다. 구역을 마치면 1회 강화할 수 있습니다. {…}
+
+# main.ts · FAM_KO
+[main.ts:500] 제곱수
+[main.ts:500-2] 삼각수
+[main.ts:500-3] 피보나치 수
+[main.ts:500-4] 소수
+
+# main.ts · gimmickLines
+[main.ts:506] {g.every}턴마다 방어 수 ×{g.mul} (최대 방어 수까지 회복) — 그 전에 방어 수를 깎아 두세요
+[main.ts:507] 적 차례에 산판의 소수 2개를 먹고, 그 곱만큼 방어 수를 회복함 (최대 방어 수까지)
+[main.ts:508] 가장 큰 수
+[main.ts:508-2] 제곱수
+[main.ts:508-3] 적 차례에 산판의 {…}를 없앰
+[main.ts:509] 매 턴 계열 하나를 지목(✂). 적 차례에 그 계열의 산판 수 2개를 없앰 ({…} 순서)
+[main.ts:509-2] {g.every}턴마다 방어 수 ×{g.shell}
+[main.ts:510] 적 차례에 산판의 두 자리 수 {g.n}개를 뒤집음 (12 → 21, 10 → 1)
+[main.ts:511] {g.every}턴마다 {c.enemies[g.id].name}({c.enemies[g.id].def})을 불러냄 (적 최대 3마리)
+[main.ts:512] 굴린 수가 {d.minDiv} 미만이면 튕겨냄 — 산판에서 지은 수는 통함
+[main.ts:513] 적 차례마다 동전 던지기: 앞면이면 방어 수 ×{g.mul} (최대 방어 수까지), 뒷면이면 다음 턴 내 AP +1
+[main.ts:514] 나누지 못하면 굴린 수만큼 방어 수를 깎음 — 1 이하가 되면 유닛이 쓰러짐
+
+# main.ts · enemyBrief
+[main.ts:519] 방어 {d.def} · 주사위 {d.diceLabel}
+
+# main.ts · soonWhy
+[main.ts:535] 다음 턴
+[main.ts:536] 산판 한 칸 남음
+[main.ts:537] 더 깎으면
+[main.ts:538] 곧
+
+# main.ts · schedulePopups
+[main.ts:554] ⚠ 특수 능력{…} 확인
+[main.ts:566] 이번 적 차례
+[main.ts:566-2] 🔥 분노 경고: {esc(d.name)}{…}
+
+# main.ts · addLog
+[main.ts:588] {uname(e.src)}이(가) {uname(e.target)}의 방어 수를 {-e.v} 깎음 → {e.def}
+[main.ts:588-2] {uname(e.src)}이(가) {e.v}로 {uname(e.target)}을(를) 나눔 → {e.def}
+[main.ts:589] {uname(e.src)}의 {e.v} 공격이 빗나감
+[main.ts:590] {uname(e.target)}이(가) {e.v}를 피함 (배중률 포기)
+[main.ts:591] ✝ 유닛 쓰러짐 — 이번 전투에서는 돌아오지 않음
+[main.ts:591-2] ✖ 쓰러짐
+[main.ts:592] 지휘관 ♥ −{e.dmg}
+[main.ts:593] 방패가 {e.v} 공격을 막음
+[main.ts:594] 방어 수 → {e.def}
+[main.ts:596] (이미 최대 방어 수)
+[main.ts:596-2] 🪙 앞면 — {uname(e.src)}의 방어 수 ×{e.mul}{…}
+[main.ts:596-3] 🪙 뒷면 — 다음 턴 AP +1
+[main.ts:597] 🪞 {uname(e.by)}: 산판의 {e.from} → {e.to}
+[main.ts:598] 📯 {uname(e.src)}가 {c.enemies[e.id].name}을(를) 불러냄
+[main.ts:599] {uname(e.target)}: {e.v}는 튕겨냄 (굴린 수 {…} 미만 면역)
+[main.ts:600] {uname(e.target)}의 방어 수 ×{e.mul} → {e.def}
+[main.ts:601] 분노
+[main.ts:601-2] 🎲 {uname(e.src)} {e.rage ? "분노 " : ""}{e.v}
+[main.ts:602] 🔥 {uname(e.src)} 분노!
+[main.ts:603] {uname(e.by)}가 {e.n}을 없앰
+
+# main.ts · startCast
+[main.ts:636] 산판에 놓을 수 없는 수입니다:
+
+# main.ts · afterBattle
+[main.ts:687] 영구히 이탈한 유닛: {names.join(", ")}
+
+# main.ts · enemyTile
+[main.ts:755] 처치!
+[main.ts:755-2] ÷{av} → {q}{q === 1 ? " 처치!" : ""}
+[main.ts:755-3] {av}로 나누어지지 않음
+[main.ts:758] 지휘관
+[main.ts:758-2] 🔥 분노 · {…}
+[main.ts:759] ▼ 지휘관 피해 −{enemyRollCount(c, e.id)}
+[main.ts:760] 빼기
+[main.ts:760-2] 🎯 {c.units[t.id].name} · 공격 실패
+
+# main.ts · unitTile
+[main.ts:781] 공격 완료
+[main.ts:785] 안전
+[main.ts:785-2] 쓰러질 확률 {Math.round(kr * 100)}%
+[main.ts:785-3] 표적
+[main.ts:786] 안전
+[main.ts:786-2] 🎯 피격 확률 {Math.round(risk * 100)}%
+[main.ts:786-3] 표적 · 공격 실패
+[main.ts:789] ⚙ 기술
+[main.ts:787] {d.name}{lock(u.def, GOLD)}{…} {rolls} ⚡일격{…}{bottom}
+
+# main.ts · miniCard
+[main.ts:804] 비용 없음
+
+# main.ts · cardBody
+[main.ts:812] 지휘력 {u.cost}
+[main.ts:815] 기술 AP{u.skillAp ?? 1}{…}
+[main.ts:816] 상시 능력 {esc(u.passiveText)}
+[main.ts:812-2] {u.name}{…}유닛 · {u.fam} 방어 {def ?? u.def}{…} · 주사위 {u.diceLabel} → {…} 일격 AP{u.strikeAp}{…} {…} {…}
+[main.ts:819] 재료
+[main.ts:819-2] 비용 없음
+[main.ts:819-3] {sp.name}주문 · {sp.role}{…}{esc(sp.text)}
+
+# main.ts · hint
+[main.ts:824] 아군 진영이 비어 있습니다. 아래 유닛 카드를 눌러 출격하세요. 진영이 비어 있으면 지휘관이 공격받습니다.
+[main.ts:824-2] 아군 진영이 비어 있습니다. 다음 턴까지 버텨야 합니다. (턴 종료)
+[main.ts:826] 상아색 숫자(굴린 수)를 누른 다음 적을 누르세요. 나누어떨어지면 공격이 적중합니다.
+[main.ts:827] 빈 진영 칸이 있습니다. 유닛 카드를 눌러 더 출격시킬 수 있습니다.
+[main.ts:828] 굴린 수로는 더 나눌 수 없습니다. 유닛의 [일격]으로 산판의 수를 사용하거나 턴을 마치세요.
+
+# main.ts · inspectorHTML
+[main.ts:832] 전투 종료
+[main.ts:836] {v}로 나눌 적을 누르세요. 비취색 테두리가 적중 가능한 적입니다.취소
+[main.ts:844] 진영이 가득 참
+[main.ts:844-2] 이번 턴에는 더 출격할 수 없음
+[main.ts:845] 출격
+[main.ts:845-2] {why || "출격"}
+[main.ts:848] 턴당 1회
+[main.ts:848-2] 산판에 쓸 재료가 없음
+[main.ts:849] 사용
+[main.ts:849-2] {why || "사용"}
+[main.ts:851] {…}{btn}닫기
+[main.ts:857] 없음
+[main.ts:858] 방어 {iu.def}/{iu.maxDef}
+[main.ts:859] ⚙ 기술 AP{d.skillAp ?? 1}
+[main.ts:858-2] {…} ⚡ 일격 AP{d.strikeAp}{…} 퇴각
+[main.ts:867] 정예 ·
+[main.ts:867-2] 우두머리 ·
+[main.ts:869] 특수 능력{t}
+[main.ts:870] 공략 팁{esc(d.hint)}
+[main.ts:871] · 이번 적 차례! 분노 주사위 {…}
+[main.ts:871-2] 분노{…}{…}
+[main.ts:872] 지목: 이번 턴 종료 시 산판의 {BF[bf]} 2개를 없앰
+[main.ts:867-3] {d.name}{…}방어 {ie.def}/{ie.maxDef}{…} 주사위 {d.diceLabel} → {…} {…} {…} {…} {…} 닫기
+[main.ts:875] {hint()}적이나 유닛을 누르면 자세히 볼 수 있습니다. 유닛을 누르면 일격과 기술을 사용할 수 있습니다.
+
+# main.ts · promptHTML
+[main.ts:885] · 고른 수 {got.join(", ")}
+[main.ts:885-2] 산판에서 재료를 누르세요: {costText(k.k.cost)} (쓴 수는 사라져요){…}
+[main.ts:886] 확인
+[main.ts:889] 바꿀 산판의 수를 누르세요 (재료로 쓴 수는 제외)
+[main.ts:892] {b.n}을 어느 계열의 다음 항으로?
+[main.ts:896] 바꿀 굴린 수(내 유닛의 상아색 숫자)를 누르세요
+[main.ts:900] 그대로 칠까요, ±1 할까요?
+[main.ts:901] {v} 그대로{v + 1} (+1){…}
+[main.ts:902] 더할까요, 뺄까요?
+[main.ts:911] {v}를 어떻게 쪼갤까요?
+[main.ts:911-2] {v}를 어느 약수로?
+[main.ts:912] 쪼갤 수 없음
+[main.ts:915] {v}로 공격할 적을 누르세요 · 비취색 테두리가 나눠떨어지는 적
+[main.ts:915-2] 공격할 적을 누르세요
+[main.ts:916] 대상이 될 내 유닛을 누르세요
+[main.ts:918] 【{esc(k.name)}】 {q}{opts}취소
+
+# main.ts · render
+[main.ts:927] ☠ 치명
+[main.ts:927-2] 지휘관
+[main.ts:927-3] 아군이 대신 막는 중
+[main.ts:928] 정예
+[main.ts:928-2] 우두머리
+[main.ts:953] 빈 칸
+[main.ts:955] 손패 없음
+[main.ts:944] ♥{…}/{s.commander.maxHp}{…}{badge} {s.turn}턴{esc(encName)}?☰ {relicBar(true)}{ribbon} 적 진영 {…} 산판 {s.board.length}/{c.rules.boardSize} · 주문과 일격의 재료 · 붉은 수는 적이 굴린 수{board} {…} 내 진영 {s.field.length}/{c.rules.fieldSize}AP {apDots} {…}{…} {inspectorHTML(st)} {…} 자동 공격 새로 뽑기AP {c.rules.ap.redraw} · 덱 {s.draw.length}{…} 턴 종료
+
+# main.ts · battleClick
+[main.ts:985] 해당 계열의 수가 없음
+[main.ts:990] 이 수는 재료로 사용할 수 없음
+[main.ts:1026] 일격
+[main.ts:1027] 기술
+[main.ts:1046] 적중 가능한 공격이 없음
+
+# main.ts · useHand
+[main.ts:1088] 진영이 가득 참
+[main.ts:1088-2] 진영이 가득 찼습니다. 유닛을 퇴각시키세요.
+[main.ts:1095] 턴당 1회
+
+# main.ts · renderReward
+[main.ts:1106] ☠ 정예 격파
+[main.ts:1106-2] 👑 우두머리 격파
+[main.ts:1106-3] 승리
+[main.ts:1108] ({L.rpk}장 더)
+[main.ts:1109] 지휘력 부족
+[main.ts:1110] 카드를 고르세요
+[main.ts:1110-2] 「{…}」 덱에 넣기
+[main.ts:1108-2] {hudLite(encName)}{title}카드 1장을 골라 덱에 넣으세요{…} · 지휘력 {used}/{L.command} {…} {…} 건너뛰기
+
+# main.ts · renderUpgrade
+[main.ts:1136] 일격 AP{u.strikeAp}{…}
+[main.ts:1142] 주사위 {u.diceLabel} → {nx.diceLabel}
+[main.ts:1143] 강화할 유닛을 고르세요
+[main.ts:1143-2] 「{…}」 강화
+[main.ts:1138] {firstTip("upgrade")}⚒ {title}{sub} {…} {…} 건너뛰기
+[main.ts:1149] 강화 실패 (수학적 귀납법 포기)
+
+# main.ts · nodeDoor
+[main.ts:1163] 🛒 상점떠돌이 상점전투 없이 냥으로 카드·강화·회복을 사고 카드를 덱에서 뺄 수 있습니다. 강화 보상은 없습니다.
+[main.ts:1164] ❓ 사건갈림길무슨 일이 기다릴지 모릅니다. 전투는 없습니다.
+
+# main.ts · renderShopNode
+[main.ts:1204] 구입 완료
+[main.ts:1204-2] {price}냥
+[main.ts:1206] {L.act}막 · 상점
+[main.ts:1209] 품절
+[main.ts:1209-2] 지휘력 부족
+[main.ts:1209-3] {p}냥
+[main.ts:1210] 품절
+[main.ts:1210-2] {relicPrice(n.relic)}냥
+[main.ts:1211] 카드 1장 제거
+[main.ts:1212] 강화 1회
+[main.ts:1213] ♥{SHOP.healHp} 회복
+[main.ts:1206-2] {…}{towerHTML()}{firstTip("shop")} 떠돌이 상점보유 냥 {g} · 카드는 종류마다 한 장씩, 나머지는 한 번씩 살 수 있습니다 · 지휘력 {used}/{L.command} {…} {…} {…} {…} {…} 떠나기
+
+# main.ts · buyShop
+[main.ts:1224] 「{cardName(id)}」을(를) 덱에 넣음
+[main.ts:1233] 강화
+[main.ts:1233-2] 유닛 하나의 일격을 한 단계 강화 (상점)
+
+# main.ts · renderRemove
+[main.ts:1242] 카드 제거
+[main.ts:1242-2] ({n}장 남음)
+[main.ts:1244] 카드를 고르세요
+[main.ts:1244-2] 「{cardName(L.deck[pick])}」 제거
+[main.ts:1242-3] {hudLite("카드 제거")}카드 제거덱에서 뺄 제거할 카드를 고르세요{…} · 덱 {L.deck.length}장 (최소 {DECK_MIN}) {…} {…} 그만두기
+
+# main.ts · renderEvent
+[main.ts:1263] {L.act}막 · 사건
+[main.ts:1268] {k.gold}냥
+[main.ts:1268-2] 무료
+[main.ts:1269] 냥이 부족합니다
+[main.ts:1269-2] ♥가 부족합니다
+[main.ts:1269-3] 포기할 공리가 없습니다
+[main.ts:1263-2] {…}{towerHTML()}{firstTip("event")} {ev.icon}{ev.name}{ev.text} {…} 지나가기
+
+# main.ts · applyGain
+[main.ts:1289] 성공!
+[main.ts:1292] 패배! 노름꾼이 달려든다.
+[main.ts:1295] {L.act}막 · ☠ {c.enemies[id].name}
+[main.ts:1297] 꽝
+[main.ts:1306] 공리 포기: {a.name} — {a.lose}
+
+# main.ts · renderAxioms
+[main.ts:1330] 빠른 원정 ·
+[main.ts:1334] 출발
+[main.ts:1334-2] 무게 {mw - w}만큼 더 포기해야 합니다.
+[main.ts:1329] 공리 포기 {…}{d.name}: 무게 {mw} 이상 포기해야 출발할 수 있습니다 · 포기한 무게마다 포인트 +{WEIGHT_BONUS * 100}% 포기한 무게 {w} / {mw} · 포인트 ×{…} {…} {…} 타이틀
+
+# main.ts · renderShop
+[main.ts:1356] 유닛
+[main.ts:1356-2] 주문
+[main.ts:1356-3] {…} · 보유 {cards.owned[id]}장 · 한도 {gotOf(cards, id)}/{capOf(LAB_BASE, id)}
+[main.ts:1363] {f}남은 {famN(f)}/{famIds(f).length}종
+[main.ts:1369] 새로 얻은 카드{…}
+[main.ts:1370] 한 번 더 누르면 카드함 초기화
+[main.ts:1370-2] 테스트: 카드함 초기화
+[main.ts:1359] 상점 보유 포인트 {cards.points} · 최고 기록 {cards.best} · 원정 {cards.runs}회 (완주 {cards.wins}) 유닛 뽑기 · 1기 {UNIT_PRICE}포인트 희귀도 보통 70% · 고급 24% · 희귀 6% · 계열을 고르고 포인트를 더 내면 해당 계열이 나올 확률이 높아집니다 / 같은 유닛은 {UNIT_CAP}장, 같은 주문은 {SPELL_CAP}장까지 / 한 계열 유닛이 모두 한도에 도달하면 그 계열의 한도가 초기화됩니다. 무작위{…} {…} 유닛 뽑기 ({pp}){…} 카드 팩 · {PACK_SIZE}장 {PACK_PRICE}포인트 대부분 주문 · 카드마다 {…}% 확률로 유닛 포함 카드 팩 사기 ({PACK_PRICE}) {…} 카드함 · 시작 덱테스트: 포인트 +{TEST_PTS}{…}타이틀
+
+# main.ts · renderCollection
+[main.ts:1408] {…} · 보유 {have}/{capOf(LAB_BASE, id)}
+[main.ts:1408-2] 한도
+[main.ts:1408-3] 분해×
+[main.ts:1408-4] 분해+{sv}P
+[main.ts:1411] {…} · 보유 {have}
+[main.ts:1415] 덱 {i + 1}{…}장
+[main.ts:1416] 🔒 덱 {i + 1}{SLOT_PRICE[i]}P로 열기
+[main.ts:1417] 🔒 덱 {i + 1}{SLOT_PRICE[i]}P
+[main.ts:1420] 가진 카드를 한 장 더 사거나(보유 한도까지), 남는 카드를 포인트로 바꿀 수 있습니다. / 한 장 더: 주문 {COPY_SPELL} · 유닛 {COPY_UNIT.join("/")} (보통/고급/희귀) / 분해: 주문 +{SCRAP_SPELL} · 유닛 +{SCRAP_UNIT.join("/")} · 덱 칸에 넣은 카드와 기본 카드는 그대로 남습니다.
+[main.ts:1421] ✓ 원정에 사용할 수 있습니다.
+[main.ts:1421-2] {slots}덱 {cards.deck.length}장 · 지휘력 {used}/{…} · {…} {DECK_MIN}~{DECK_MAX}장, 유닛 1장 이상. 카드는 0단계로 시작하며 강화는 원정 중에 합니다. 원정에는 선택한 덱 칸의 덱이 출전합니다.
+[main.ts:1423] 기본 덱 불러오기
+[main.ts:1418] 카드함 · 시작 덱 덱 편집골라 사기 · 분해{cards.points}P {…} {…}상점타이틀 유닛{…} 주문{…}
+
+# main.ts · renderChallenges
+[main.ts:1435] 도전 과제 {got.length}개 · +{…}P
+[main.ts:1449] 한 번 더 누르면 도전 과제와 누적 기록 초기화
+[main.ts:1449-2] 테스트: 도전 과제 초기화
+[main.ts:1445] 도전 과제 이룬 과제 {done.length}/{CHALLENGES.length} · 받은 포인트 {sum}/{max} · 보유 {cards.points}P 원정이 끝날 때 달성 여부를 확인하고, 처음 한 번 포인트를 지급합니다. 빠른 원정도 포함됩니다 (연습·모의 전투 제외). {…} 상점{…}타이틀
+
+# main.ts · renderEnd
+[main.ts:1472] 포기한 공리 무게 {w} (×{…})+{pts0 - base}
+[main.ts:1473] 빠른 원정 (×{SHORT_PTS})−{pts0 - pts}
+[main.ts:1475] 🏅 도전 과제: {esc(ch.name)}+{ch.pts}
+[main.ts:1477] 도전 과제 보기
+[main.ts:1471] {…} {…} {…} 포인트{pts} {…} 보유 포인트{cards.points} {…} 상점 (유닛 뽑기 {UNIT_PRICE} · 카드 팩 {PACK_PRICE})
+[main.ts:1480] 승리
+[main.ts:1480-2] 패배
+[main.ts:1481] 연습 종료
+[main.ts:1481-2] {c.enemies[L.boss].name}을(를) 쓰러뜨렸습니다 · {diffOf(L.diff).name}
+[main.ts:1481-3] {esc(encName)}에서 쓰러졌습니다 · {diffOf(L.diff).name}
+[main.ts:1482] 🔓 새 최종 우두머리: {c.enemies[opened].name}{…}
+[main.ts:1480-3] {win ? "完" : "敗"}{win ? "승리" : "패배"} {…}{towerHTML()} {…} 승리한 전투 {L.won} · 덱 {L.deck.length}장 · 지휘관 ♥{L.hp}/{L.maxHp}{score} 다시 원정타이틀
+
+# main.ts · openOv
+[main.ts:1488] {html}닫기
+
+# main.ts · HELP
+[main.ts:1492] 규칙 목표 — 적의 방어 수를 1로 만들면 쓰러집니다. 방어 수가 적의 생명입니다. 출격 — 손패에서 유닛 카드를 누른 뒤 [출격]을 누르세요. 진영은 3칸입니다. 나누기 — 내 턴이 시작되면 유닛마다 주사위를 굴립니다 (유닛 칸의 상아색 숫자). 숫자를 누른 다음 적을 누르면, 나누어떨어질 때 방어 수가 몫으로 바뀝니다. 24 ÷ 6 → 4, 다시 4로 나누면 1입니다. 산판 — 굴린 수는 가운데 산판(8칸)에 쌓입니다. 주문·일격·기술은 산판의 수를 재료로 사용해 효과를 냅니다. 일격 — 유닛을 누르면 빨간 [일격] 버튼이 나타납니다. 산판의 수를 유닛마다 다른 방식으로 바꾸어 공격합니다 (13·17 같은 소수를 상대할 때 유용합니다). AP를 사용합니다 (첫 턴 2, 이후 매 턴 +2, 최대 5). 적 차례 — 적도 같은 규칙으로 공격합니다. 적이 굴린 수로 아군의 방어 수가 나누어지면 피해를 입습니다. 쓰러진 유닛은 해당 전투에서 돌아오지 않습니다. 일부 강적은 공격이 나누어떨어지지 않으면 굴린 수만큼 방어 수를 깎습니다. 아군 진영이 비어 있으면 지휘관이 공격받습니다. 🔥 분노한 적은 한 번 더 공격합니다.
+
+# main.ts · TUTS
+[main.ts:1507] 1편 · 나눗셈 공격
+[main.ts:1508] 튜토리얼 1
+[main.ts:1510] 적 위의 큰 숫자 24가 방어 수입니다. 내 수로 나누어떨어지면 공격이 적중하고, 방어 수는 몫으로 바뀝니다. 방어 수가 1이 되면 적을 쓰러뜨립니다.
+[main.ts:1511] 손패에서 금색 산가지(유닛 카드)를 누른 뒤 [출격]을 누르세요.
+[main.ts:1512] 출격한 유닛이 주사위를 굴립니다 → 상아색 4. 4를 누르고 적을 누르세요. 24 ÷ 4 = 6
+[main.ts:1513] 굴린 수는 산판에 쌓입니다. 산판의 수는 주문·일격의 재료로 쓰이며, 사용하면 사라집니다. 붉은 수는 적이 굴린 수입니다.
+[main.ts:1514] 이번 턴을 마치세요. [턴 종료]를 누르면 적 차례가 시작됩니다. 적은 자신이 굴린 수로 아군의 방어 수를 나눕니다. 아군 진영이 비어 있으면 지휘관 ♥이 피해를 입습니다.
+[main.ts:1515] 새 턴에 유닛이 5를 굴렸습니다. 5로는 6을 나눌 수 없죠. 이럴 때는 일격을 사용하세요. 유닛을 누르고 [⚡ 일격] → 산판의 5 → +1 → 적 순서로 누르세요. 일격에는 AP가 필요합니다 (금색 막대).
+[main.ts:1517] 나누어떨어지면 적중합니다. 방어 수는 몫으로 바뀌며, 1이 되면 적이 쓰러집니다.
+[main.ts:1517-2] 굴린 수는 산판에 쌓입니다. 주문·일격·기술의 재료로 사용할 수 있습니다.
+[main.ts:1517-3] 일격과 기술은 AP를 사용합니다 (매 턴 +2). 유닛은 턴마다 한 번 공격합니다.
+[main.ts:1517-4] 적 차례에는 적이 굴린 수로 아군을 공격합니다. 진영이 비어 있으면 지휘관 ♥이 피해를 입습니다.
+[main.ts:1518] 2편 · 짓기·기술·분노
+[main.ts:1520] 튜토리얼 2
+[main.ts:1528] 2편: 굴린 수로 나눌 수 없을 때입니다. 유닛 둘이 이미 출격해 있습니다. 굴린 5와 9로는 13도 12도 나눌 수 없습니다. 이럴 때는 산판의 수를 조합해 공격할 수를 만드세요.
+[main.ts:1529] 손패에서 [합치기] 주문을 누르고 [사용]을 누르세요. 산판의 8과 5를 차례로 고르면 합인 13이 산판에 놓입니다. 주문은 AP 대신 산판의 수를 재료로 사용합니다.
+[main.ts:1530] 산가지를 누르고 [⚡ 일격] → 산판의 13 → 그대로 → 열세 귀신 순서로 누르세요. 13 ÷ 13 = 1, 적을 쓰러뜨립니다!
+[main.ts:1531] 🔥 작은 셈꾼이 혼자 남아 분노했습니다. 분노한 적은 이번 적 차례에 한 번 더 공격합니다. 적을 누르면 분노 조건을 확인할 수 있습니다.
+[main.ts:1532] 기술은 공격 대신 산판의 수를 바꿉니다. 피타고라스를 누르고 [⚙ 기술] → 산판의 2를 고르면 4(2²)가 생깁니다.
+[main.ts:1533] 지은 수는 다음 턴에도 산판에 남습니다. AP를 모두 썼으니 [턴 종료]를 누르세요. 분노한 셈꾼이 두 번 공격합니다.
+[main.ts:1534] 피타고라스가 4를 굴렸습니다. 4를 누르고 작은 셈꾼을 누르세요. 12 ÷ 4 = 3
+[main.ts:1535] 마무리: 산가지의 [⚡ 일격]을 사용하세요. 산판에 남은 4 → −1 → 3을 고른 뒤 적을 누르면 3 ÷ 3 = 1!
+[main.ts:1537] 굴린 수로 나눌 수 없다면 주문으로 공격할 수를 만드세요 (합치기·한 걸음 등, AP 없음).
+[main.ts:1537-2] 일격: 산판의 수로 공격 (AP 사용) · 기술: 산판의 수를 바꾸거나 새 수를 만듦 (AP 사용)
+[main.ts:1537-3] 지은 수는 다음 턴에도 산판에 남습니다. 미리 만들어 두세요.
+[main.ts:1537-4] 🔥 분노: 조건을 만족한 적은 이번 적 차례에 한 번 더 공격합니다. 적을 눌러 조건을 확인하세요.
+[main.ts:1537-5] 적 이름 옆 ⓘ를 누르면 특수 능력을 확인할 수 있습니다. 전투 시작 시에도 알림이 나타납니다.
+[main.ts:1537-6] 원정: 구역 선택 → 전투 → 카드 보상 → 강화 순서로 진행합니다. 각 막의 끝에는 우두머리가 기다립니다.
+
+# main.ts · tutDraw
+[main.ts:1557] 다음
+
+# main.ts · renderTutEnd
+[main.ts:1565] 잘했습니다!
+[main.ts:1565-2] 다시 도전할까요?
+[main.ts:1567] 기억할 것{…}
+[main.ts:1568] 다음: 튜토리얼 {…}
+[main.ts:1565-3] {win ? "完" : "敗"}{…} 튜토리얼 {esc(T.name)} {…} {…} 원정 시작이 튜토리얼 다시타이틀
+
+# main.ts · renderMock
+[main.ts:1612] 정예
+[main.ts:1614] 방어 {LAB_BASE.units[cid].def} · {…} · 지휘력 {u.cost}
+[main.ts:1615] 0단계
+[main.ts:1615-2] {["0단계", "+", "++"][k]}
+[main.ts:1618] 싸우기 · 덱 {deck.length}장
+[main.ts:1618-2] 덱은 {MOCK_MAX}장까지 넣을 수 있습니다.
+[main.ts:1618-3] 유닛을 1장 이상 넣으세요.
+[main.ts:1620] 켠 유물 없음
+[main.ts:1622] {a}막 정예 · 우두머리{…}
+[main.ts:1616] 모의 전투: 테스트 전용입니다. 원정·카드함과 연동되지 않으며 기록도 저장되지 않습니다. 공리와 난이도는 적용되지 않습니다. {…} 유물 (눌러서 켜고 끄기){…} {…} 지휘관 생명{…} {…} 덱 {deck.length}장 (유닛 {units}) · 이름을 누르면 카드 설명 보기 비우기 시작 덱 유닛{…} 주문{…} 싸우기타이틀
+
+# main.ts · startMock
+[main.ts:1646] 모의 · {…}
+
+# main.ts · renderMockEnd
+[main.ts:1650] 승리
+[main.ts:1650-2] 패배
+[main.ts:1650-3] {win ? "完" : "敗"}{win ? "승리" : "패배"} {esc(encName)} · {s.turn}턴 · 잃은 유닛 {s.stats.unitsLost ?? 0} · 지휘관 ♥{…}/{L.maxHp} 같은 덱으로 다시 싸우기구성 바꾸기타이틀
+[main.ts:1676] 카드함을 기본 카드로 되돌렸습니다 (포인트와 기록은 유지됩니다).
+[main.ts:1681] 포인트 +{TEST_PTS}
+[main.ts:1690] 도전 과제를 초기화했습니다 (포인트는 유지됩니다).
+[main.ts:1695] 덱 {cards.slots}칸을 열었습니다 (현재 덱을 복사했습니다).
+[main.ts:1697] {cardName(d.sc)} 분해 · +{v}P
+[main.ts:1713] 덱 {L.deck.length}장{…}
+[main.ts:1714] 포기한 공리 (무게 {axiomWeight(L.axioms)}){…}
+[main.ts:1714-2] 이 전투를 승리한 것으로 처리 (실험용)
+[main.ts:1714-3] 연습 전투: {c.enemies[id].name}
+[main.ts:1714-4] 켜짐
+[main.ts:1714-5] 꺼짐
+[main.ts:1714-6] 메뉴{…}{…}연습: 스물셋 검객 (빼기 기믹)연습: 노름판 주인 (동전 기믹){…}분노 경고: {rageWarn ? "켜짐" : "꺼짐"}타이틀로 (원정은 저장됨)
+[main.ts:1735] 켜짐
+[main.ts:1735-2] 꺼짐
+[main.ts:1735-3] 분노 경고 {rageWarn ? "켜짐" : "꺼짐"}
+
+# meta.ts · UNIT_FAMS
+[meta.ts:18] 중립
+[meta.ts:18-2] 소수
+[meta.ts:18-3] 제곱
+[meta.ts:18-4] 삼각
+[meta.ts:18-5] 피보
+
+# meta.ts · scoreOf
+[meta.ts:56] 쓰러뜨린 적 {r.kills}
+[meta.ts:57] ⚔ 쓰러뜨린 정예 {r.elites}
+[meta.ts:58] 쓰러뜨린 막 우두머리 {r.bosses}
+[meta.ts:59] 원정 완주
+[meta.ts:62] 속도 (전투 {r.battles}회 · {r.turns}턴)
+[meta.ts:65] 전투 손실 (쓰러진 유닛 {r.unitsLost})
+[meta.ts:67] 지휘관 피해 {r.damage}
+
+# meta.ts · deckProblem
+[meta.ts:99] 덱은 {DECK_MIN}장 이상이어야 합니다.
+[meta.ts:100] 덱은 {DECK_MAX}장 이하여야 합니다.
+[meta.ts:101] 유닛을 1장 이상 넣으세요.
+[meta.ts:102] 유닛 지휘력 합은 {c.rules.commandStart} 이하여야 합니다.
+[meta.ts:103] 카드함에 있는 수보다 많이 넣을 수 없습니다.
+
+# meta.ts · RARITY_NAME
+[meta.ts:113] 보통
+[meta.ts:113-2] 고급
+[meta.ts:113-3] 희귀
+
+# meta.ts · inUnitFam
+[meta.ts:119] 중립
+[meta.ts:119-2] 중립
+
+# fx.ts · coinFx
+[fx.ts:135] 앞
+[fx.ts:135-2] 뒤
+
+# fx.ts · flush
+[fx.ts:167] 적 차례
+[fx.ts:183] 회피!
+[fx.ts:188] 적 차례
+[fx.ts:189] {e.v} 빗나감
+[fx.ts:192] {e.v} 빗나감
+[fx.ts:219] 적 차례
+[fx.ts:224] 적 차례
+[fx.ts:225] 🔥 분노!
+[fx.ts:241] 적 차례
+[fx.ts:243] 앞면 · 이미 최대 방어 수
+[fx.ts:243-2] 앞면 · 방어 수 ×{mul}
+[fx.ts:243-3] 뒷면 · 내 AP +1
+[fx.ts:249] 적 차례
+[fx.ts:252] 🪞 거울
+[fx.ts:263] 적 차례
+[fx.ts:264] 📯 소환!
+[fx.ts:268] {e.v} 면역
+[fx.ts:272] 적 차례
+[fx.ts:285] 내 차례
+
+# relicIcons.ts · TIER_NAME
+[relicIcons.ts:5] 일반
+[relicIcons.ts:5-2] 희귀
+[relicIcons.ts:5-3] 우두머리
+
+# icons.ts · ROLE_COLOR
+[icons.ts:4] 굴린 값
+
+# battle.ts · relicPin
+[battle.ts:88] {label}: {b.n} 고정
+
+# battle.ts · relicPlace
+[battle.ts:92] 고정 못
+[battle.ts:93] 소수 칸
+[battle.ts:94] 제곱자
+[battle.ts:97] 쌍둥이 거울: {n} 하나 추가
+
+# battle.ts · relicHit
+[battle.ts:107] 계열 도장: 같은 계열로 두 번 적중 → AP +1
+
+# battle.ts · rollUnit
+[battle.ts:142] 1은 버려짐 (항등원 포기)
+
+# battle.ts · startTurn
+[battle.ts:184] 가우스의 연필: {ix[0][0]} + {ix[1][0]} → {n}
+
+# battle.ts · summon
+[battle.ts:211] 손패에 없음
+[battle.ts:214] 유닛 카드가 아님
+[battle.ts:215] 진영이 가득 참
+[battle.ts:216] 퇴각한 유닛은 이번 턴에 다시 출격할 수 없음
+
+# battle.ts · retreat
+[battle.ts:229] 유닛이 없음
+[battle.ts:230] 이미 공격한 유닛은 퇴각할 수 없음
+[battle.ts:231] 손패가 가득 참
+
+# battle.ts · attack
+[battle.ts:273] 대상이 없음
+[battle.ts:275] 공격할 수가 없음
+
+# battle.ts · applyOp
+[battle.ts:375] 루카스 수가 아님
+[battle.ts:378] 수를 고르세요
+[battle.ts:378-2] 1보다 작아질 수 없음
+[battle.ts:379] 수를 고르세요
+[battle.ts:379-2] 해당 계열의 수가 아님
+[battle.ts:380] 두 자리 수가 아님
+[battle.ts:380-2] 뒤집을 수 없음
+[battle.ts:381] 수를 고르세요
+[battle.ts:381-2] 이미 고정된 수입니다
+[battle.ts:382] 수를 고르세요
+[battle.ts:383] 값을 고르세요
+[battle.ts:385] 값을 고르세요
+[battle.ts:390] 값을 고르세요
+[battle.ts:391] 약수를 고르세요
+[battle.ts:393] 인수를 고르세요
+[battle.ts:399] 적을 고르세요
+[battle.ts:400] 전투당 1회
+[battle.ts:401] 부호를 고르세요
+[battle.ts:403] 공격할 수는 2 이상이어야 합니다.
+[battle.ts:409] 적을 고르세요
+[battle.ts:411] 합성수가 아님
+[battle.ts:420] 아군을 고르세요
+[battle.ts:423] 아군을 고르세요
+[battle.ts:427] 유닛 기술
+
+# battle.ts · cast
+[battle.ts:458] 전투 종료
+[battle.ts:459] 턴당 1회
+[battle.ts:471] 재료가 맞지 않음
+[battle.ts:472] 비용 없음
+[battle.ts:473] 이미 없앤 수는 고를 수 없음
+
+# battle.ts · playSpell
+[battle.ts:493] 손패에 없음
+[battle.ts:495] 주문 카드가 아님
+
+# battle.ts · useFree
+[battle.ts:508] 유물이 없음
+[battle.ts:512] 사용할 수 있는 기본 행동이 없음
+
+# battle.ts · skillReady
+[battle.ts:521] 기술이 없음
+[battle.ts:522] 이 유닛은 이번 턴에 이미 기술을 사용함
+[battle.ts:523] AP 부족
+
+# battle.ts · useSkill
+[battle.ts:528] 유닛이 없음
+
+# battle.ts · strikeReady
+[battle.ts:541] 이 유닛은 이번 턴에 이미 일격을 사용함
+[battle.ts:542] AP 부족
+
+# battle.ts · useStrike
+[battle.ts:547] 유닛이 없음
+
+# battle.ts · redraw
+[battle.ts:560] AP 부족
+
+# battle.ts · rageText
+[battle.ts:622] 이번 턴에 공격받으면
+[battle.ts:622-2] 지난 턴에 공격하지 못했다면
+[battle.ts:623] 방어 수가 원래 값의 1/{Math.round(1 / w.frac)} 이하이면
+[battle.ts:623-2] 산판이 가득 차면
+[battle.ts:624] {w.n}턴마다
+[battle.ts:624-2] 혼자 남으면
+[battle.ts:624-3] 산판에 내 약수가 {w.n}개 이상이면
+[battle.ts:625] 분노: {cond} 한 번 더 공격
+
+# battle.ts · enemyStrike
+[battle.ts:637] 공격할 아군이 없음
+
+# battle.ts · enemyGimmick
+[battle.ts:686] 지우개로 막음
+
+# battle.ts · endTurn
+[battle.ts:787] 짝수 저울: {n / 2} + {n / 2} → {n}
+[battle.ts:793] 체: 1 {ix.length}개 → {ix.length}냥
+
+# nums.ts · evalExpr
+[nums.ts:93] 식을 해석할 수 없음: {src}
+[nums.ts:98] 알 수 없는 함수 {m[0]}
+[nums.ts:106] 식을 해석할 수 없음: {src}
+
+# nums.ts · facesOf
+[nums.ts:116] 주사위 표기 오류: {dice}
